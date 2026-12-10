@@ -557,6 +557,22 @@ assert {
 PY
 }
 
+test_state_model_rejects_branch_name_rewriting() {
+  local fixture="${TEST_TEMP_ROOT}/branch-naming.json" mutation
+  for mutation in \
+    'del payload["branchNamingPolicy"]' \
+    'payload["branchNamingPolicy"]["automaticCodexPrefix"] = True' \
+    'payload["branchNamingPolicy"]["generated"] = "host-default"' \
+    'payload["branchNamingPolicy"]["userProvided"] = "strip-prefix"' \
+    'payload["branchNamingPolicy"]["checkout"] = "allow-renaming"'; do
+    mutate_json "${STATE_MODEL}" "${fixture}" "${mutation}" || return 1
+    if python3 "${ROOT_DIR}/scripts/validate_state_machine.py" "${fixture}" >/dev/null 2>&1; then
+      echo "Unexpectedly accepted: ${mutation}" >&2
+      return 1
+    fi
+  done
+}
+
 test_state_model_rejects_batched_grill_questions() {
   local fixture="${TEST_TEMP_ROOT}/batched-grill-questions.json"
   mutate_json "${STATE_MODEL}" "${fixture}" \
@@ -1998,6 +2014,7 @@ run_test "state model includes the ledger at Delivery Gate" test_state_model_rej
 run_test "state model requires reasons for inapplicable checks" test_state_model_rejects_unexplained_not_applicable
 run_test "state model rejects a substituted stage Skill" test_state_model_rejects_wrong_stage_skill
 run_test "state model requires reply progress and one Grill question" test_state_model_requires_reply_progress_and_one_grill_question
+run_test "state model rejects branch name rewriting" test_state_model_rejects_branch_name_rewriting
 run_test "state model rejects batched Grill questions" test_state_model_rejects_batched_grill_questions
 run_test "state model rejects missing reply progress" test_state_model_rejects_missing_reply_progress
 run_test "state model rejects a duplicate transition" test_state_model_rejects_duplicate_transition
