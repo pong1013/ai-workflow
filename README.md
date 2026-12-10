@@ -144,7 +144,7 @@ GitHub stores the canonical parent specification and ticket sub-issues. Ignored 
 Configuration reconciliation validates action-level provenance against the live Git diff before feature review. Canceled historical actions remain in the ledger and pass only with independently proven base/live restoration; equal endpoint hashes alone are insufficient. Delivery allows a clean index/worktree or exact unchanged baseline unrelated hunks disclosed in the existing Delivery Gate; that single approval also covers their continued presence. Deferred configuration requires an Exception-approved standalone GitHub follow-up, and a later run requires a new Workspace Gate after the originating PR merges. See the [complete configuration reconciliation guide](docs/configuration-reconciliation.md) for receipt and ledger schemas, routing, cancellation limits, trust boundaries, resume, and troubleshooting.
 
 - **Setup Confirmation Gate:** authorizes only the displayed per-repository setup files.
-- **Workspace Gate:** authorizes the displayed branch/worktree or ownership change.
+- **Workspace Gate:** authorizes the displayed branch/worktree or ownership change. The workflow preserves a name you supply or follows the repository convention (for example, `bugfix/SEARCH-2005-cloud-disconnect` or `feature/user-login`). It skips the automatic `codex/` prefix and verifies the checked-out name against your approval.
 - **Contract Persistence Gate:** authorizes only the displayed Project Contract.
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
