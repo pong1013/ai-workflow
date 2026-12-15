@@ -149,6 +149,12 @@
     "preserveFailedRounds": true,
     "reportSurfaces": ["checkpoint", "stopped-run", "delivery-gate", "final"]
   },
+  "branchNamingPolicy": {
+    "generated": "repository-convention",
+    "automaticCodexPrefix": false,
+    "userProvided": "verbatim",
+    "checkout": "exact-approved-name"
+  },
   "workspaceBaselinePolicy": {
     "granularity": "path-hunk-hash",
     "requiredFields": ["path", "hunk", "contentHash"]

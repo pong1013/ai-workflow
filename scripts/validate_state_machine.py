@@ -242,6 +242,13 @@ EXPECTED_RECONCILIATION_POLICY = {
         "unexplained-mutation",
     ],
 }
+EXPECTED_BRANCH_NAMING_POLICY = {
+    "generated": "repository-convention",
+    "automaticCodexPrefix": False,
+    "userProvided": "verbatim",
+    "checkout": "exact-approved-name",
+}
+
 EXPECTED_INTERACTION_POLICY = {
     "workflowReply": {
         "requiredFields": ["stage", "progress", "pendingDecisionOrBlocker", "nextStep"],
@@ -1055,6 +1062,8 @@ def main() -> None:
         errors.append("mutation ledger policy differs from the workflow contract")
     if model.get("reconciliationPolicy") != EXPECTED_RECONCILIATION_POLICY:
         errors.append("reconciliation policy differs from the workflow contract")
+    if model.get("branchNamingPolicy") != EXPECTED_BRANCH_NAMING_POLICY:
+        errors.append("branch naming policy differs from the workflow contract")
     if model.get("interactionPolicy") != EXPECTED_INTERACTION_POLICY:
         errors.append("interaction policy differs from the workflow contract")
     if model.get("deliveryPolicy") != EXPECTED_DELIVERY_POLICY:
