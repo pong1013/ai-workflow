@@ -17,6 +17,14 @@ Read existing evidence rather than guessing:
 - `docs/agents/` and `.scratch/`;
 - genuine monorepo signals such as workspace manifests and multiple populated packages.
 
+## Upgrade checks
+
+When upgrading an existing GitHub project, first run
+`python3 <skill-root>/scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract`.
+Confirm the current instructions, verification capabilities and policy still agree with that evidence. If compatible, stop without rewriting files, refreshing a receipt or repeating setup questions. A new Skill alone does not invalidate setup. Resolve conflicting identities, instructions or policies with the user before changing anything.
+
+For a missing capability, use the preview and apply commands below with `--migrate` on **both** calls. Reuse the existing tracker, domain layout, instruction files and every Home pointer. Supply the existing complete Contract as the draft or prepare the missing or incomplete Contract from project evidence. Preserve restrictions and custom text. Show the minimal diff and require the same approvals as initial setup. Migration keeps compatible tracker/domain documents bound to the plan, and refuses conflicting identity, replacement of a complete Contract or changes to existing managed instruction blocks. If a document itself requires repair, explain the conflict and agree on a separate explicit setup change preserving custom text. Never fall back to overwriting files automatically.
+
 ## Confirm the configuration
 
 Take one section at a time and lead with the evidence-backed recommendation.

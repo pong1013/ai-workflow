@@ -95,6 +95,12 @@ Keep project-specific instructions, verification and trackers in those checkouts
 
 Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for the format. Start a session in Home and name the project, for example `$ai-workflow Add a health endpoint to api`. The controller checks the local checkout against its GitHub identity, then loads relevant instructions. Project conventions override Home defaults. Safety restrictions always apply together. Missing or conflicting evidence stops the workflow before writes.
 
+## Upgrade an existing project
+
+After updating Skills, start the workflow normally. Preflight validates the current checkout without writing files. Compatible projects keep their settings and require no setup action. A stale checkpoint never restores approval.
+
+If validation reports a missing capability, explicitly invoke `$setup-matt-pocock-skills` in that checkout and request migration. Review only the missing or incomplete parts. Keep the existing tracker, domain notes and project restrictions. A remote conflict requires a decision before migration. See [upgrade checks](skills/setup-matt-pocock-skills/SKILL.md#upgrade-checks).
+
 ## Configure each repository once
 
 In each repository, explicitly run:

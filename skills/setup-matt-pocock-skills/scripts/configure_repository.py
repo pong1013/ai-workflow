@@ -315,6 +315,38 @@ def home_block(projects: list[list[str]]) -> str:
     return section
 
 
+def contract_instructions(text: str):
+    """Keep each original instruction in order under its original heading."""
+    section = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            section = line
+        if section == "## Verification" and line.startswith(("- Status: ", "- Complete verification: ")):
+            continue
+        if line.strip():
+            yield section, line
+
+
+def migration_inputs(root: Path, changes: dict[Path, str]) -> None:
+    """Retain existing compatible documents as token-bound identity inputs."""
+    for name in ("issue-tracker.md", "domain.md"):
+        path = root / "docs/agents" / name
+        ensure_safe_target(root, path)
+        if not path.exists():
+            continue
+        current = path.read_text(encoding="utf-8")
+        if any(pattern.search(current) for pattern in SECRET_PATTERNS):
+            raise SetupError(f"possible credential in {name}")
+        if name == "issue-tracker.md":
+            fields = r"^(?:# Issue tracker: |- \*\*(?:Repository|Configured from remote|Root):\*\* ).*$"
+            if ("<confirmed-" in current or
+                    re.findall(fields, current, re.M) != re.findall(fields, changes[path], re.M)):
+                raise SetupError("tracker identity conflict; resolve before migration")
+        elif not current.startswith("# Domain Docs"):
+            raise SetupError("incompatible domain.md; review before migration")
+        changes[path] = current
+
+
 def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, ...]]:
     root = args.repository_root.resolve()
     if not root.is_dir() or not (root / ".git").exists():
@@ -373,13 +405,25 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
         ),
         root / "docs/agents/domain.md": domain_template,
     }
-    if getattr(args, "contract_file", None) is not None:
+    migrating = getattr(args, "migrate", False)
+    if migrating:
+        migration_inputs(root, changes)
+    if getattr(args, "contract_file", None) is not None or migrating:
         target = root / CONTRACT_PATH
         ensure_safe_target(root, target)
         existing = target.read_text(encoding="utf-8") if target.exists() else ""
         if any(pattern.search(existing) for pattern in SECRET_PATTERNS):
             raise SetupError("refusing to preview a Project Contract containing credentials")
-        changes[target] = read_contract(args.contract_file)
+        changes[target] = read_contract(args.contract_file or target)
+        if migrating and existing and existing != changes[target]:
+            try:
+                read_contract(target)
+            except SetupError:
+                proposed = contract_instructions(changes[target])
+                if any(item not in proposed for item in contract_instructions(existing)):
+                    raise SetupError("migration must preserve existing Project Contract instructions")
+            else:
+                raise SetupError("migration cannot replace an already complete Project Contract")
     targets = instruction_targets(root, args.instruction_file)
     projects = getattr(args, "home_project", None)
     if projects:
@@ -392,6 +436,8 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
         if not projects and START in original and "## Other Repos" in original.split(START, 1)[1].split(END, 1)[0]:
             raise SetupError("repeat --home-project with all managed pointers to preserve Home Repo mode")
         changes[target] = update_instruction(original, block, target.name)
+        if migrating and START in original and changes[target] != original:
+            raise SetupError(f"migration cannot replace the existing {target.name} block; review layout and pointers")
         if target.name == "AGENTS.md":
             navigation(changes[target])
     for target in changes:
@@ -430,6 +476,7 @@ def setup_plan_payload(
 ) -> dict[str, object]:
     root = args.repository_root.resolve()
     return {
+        **({"migrate": True} if getattr(args, "migrate", False) else {}),
         "repositoryRoot": str(root),
         "tracker": args.tracker,
         "githubRepository": args.github_repository,
@@ -535,7 +582,8 @@ def write_setup_receipt(
         "approvedPlan": {
             "token": plan_token,
             "homeProjects": args.home_project,
-            "includesContract": args.contract_file is not None,
+            "includesContract": args.contract_file is not None or args.migrate,
+            "migrate": args.migrate,
             "tracker": args.tracker,
             "githubRepository": args.github_repository,
             "trackerRepository": args.tracker_repository,
@@ -574,6 +622,8 @@ def main() -> None:
     parser.add_argument("--domain-layout", choices=("single", "multi"), default="single")
     parser.add_argument("--instruction-file", choices=("AGENTS.md", "CLAUDE.md"))
     parser.add_argument("--home-project", nargs=3, action="append", metavar=("ALIAS", "PATH", "OWNER/REPO"))
+    parser.add_argument("--migrate", action="store_true",
+                        help="fill setup gaps and preserve compatible project documents")
     parser.add_argument("--contract-file", type=Path, help="reviewed project contract draft")
     parser.add_argument("--workspace-confirmed", action="store_true")
     parser.add_argument("--contract-confirmed", action="store_true")

@@ -2,6 +2,10 @@
 
 Complete this preflight before creating a Feature Run.
 
+## Upgrade compatibility
+
+Check capabilities on each applicable checkout even after a Skills upgrade. Reuse compatible setup regardless of its age. Never require a new receipt or rewrite settings simply because a new workflow is installed. If required evidence is missing, identify the affected checkout and missing capability, then stop before mutation and request [explicit migration](../../setup-matt-pocock-skills/SKILL.md#upgrade-checks). Resolve contradictions at the Exception Gate. Compatibility does not verify prior work or confer authority. Apply [checkpoint validation](checkpoints.md) independently, including the Resume Gate for missing approvals.
+
 ## Select a project
 
 Resolve `projectResolver` relative to the installed ai-workflow Skill. Require [the bundled Setup resolver](../../setup-matt-pocock-skills/scripts/resolve_project.py) and stop before mutation on a missing or substituted mapping. Run `python3 <resolver> <launch-root>` from a standalone repository. For Home Repo navigation read only its instructions, ask for the intended project if unclear, then add `--target <exact-alias>` for each requested project. The JSON identifies the mode, absolute target root and GitHub repository. An unknown or ambiguous pointer, duplicate alias, missing checkout or identity mismatch stops resolution. Never silently fall back to another target, clone, or run Setup. Request explicit Setup in the affected repository if required.

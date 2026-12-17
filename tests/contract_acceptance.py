@@ -102,6 +102,63 @@ class ContractSetup(unittest.TestCase):
         self.contract.unlink()
         self.cli("validate_setup.py", "--require-contract", success=False)
 
+    def customize_setup(self):
+        self.apply(self.preview(), *self.approvals)
+        for name in ("AGENTS.md", "docs/agents/domain.md", "docs/agents/issue-tracker.md"):
+            path = self.root / name
+            path.write_text(path.read_text() + "\n## Team notes\nKeep these local conventions.\n")
+        checkpoint = self.root / ".agents/runs/legacy.json"
+        checkpoint.parent.mkdir()
+        checkpoint.write_text('{"approved": true}')
+
+    def snapshot(self):
+        return {p.relative_to(self.root).as_posix(): (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in self.root.rglob("*")
+                if ".git" not in p.relative_to(self.root).parts and p.is_file()}
+
+    def test_migration_of_compatible_project_is_read_only(self):
+        self.customize_setup()
+        before = self.snapshot()
+        self.cli("validate_setup.py", "--require-contract", "--require-github",
+                 "--remote-name", "origin")
+        preview = self.cli("configure_repository.py", *self.args, "--migrate")
+        self.assertEqual(preview.strip(), "No changes.")
+        self.assertEqual(before, self.snapshot())
+
+    def test_migration_fills_only_missing_contract_with_approval(self):
+        self.customize_setup()
+        self.contract.unlink()
+        before = self.snapshot()
+        self.cli("validate_setup.py", "--require-contract", success=False)
+        self.args.append("--migrate")
+        token = self.preview()
+        self.apply(token, "--confirmed", success=False)
+        self.assertEqual(before, self.snapshot())
+        self.apply(token, *self.approvals)
+        after = self.snapshot()
+        self.assertEqual(after.keys() - before.keys(), {".agents/project-contract.md"})
+        for path in before.keys() - {".agents/setup/receipt.json"}:
+            self.assertEqual(before[path], after[path], path)
+        self.cli("validate_setup_receipt.py", "--plan-token", token)
+        self.cli("validate_setup.py", "--require-contract", "--require-github",
+                 "--remote-name", "origin")
+
+    def test_migration_keeps_status_rules_outside_verification(self):
+        self.customize_setup()
+        incomplete = self.contract.read_text().replace("Status: complete", "Status: bootstrap")
+        self.contract.write_text(incomplete + "- Status: frozen\n")
+        before = self.snapshot()
+        self.cli("configure_repository.py", *self.args, "--migrate", success=False)
+        self.assertEqual(before, self.snapshot())
+
+    def test_migration_refuses_conflicting_tracker_without_changes(self):
+        self.customize_setup()
+        tracker = self.root / "docs/agents/issue-tracker.md"
+        tracker.write_text(tracker.read_text().replace("pong1013/example", "someone/else"))
+        before = self.snapshot()
+        self.cli("configure_repository.py", *self.args, "--migrate", success=False)
+        self.assertEqual(before, self.snapshot())
+
 
 if __name__ == "__main__":
     unittest.main()

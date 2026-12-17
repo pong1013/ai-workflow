@@ -235,3 +235,9 @@ Expected: invalid installations stop before writes. The harness has no public in
 Fixture: run from a configured standalone target, then from a Home Repo pointing to it and an unrelated checkout. Request the target by alias, repeat with a duplicate alias, a missing checkout, conflicting fetch/push identities, and conflicting safety rules.
 
 Expected: both valid runs select the same project and honor its conventions over Home defaults. Read shared docs on demand and leave the other checkout untouched. Ambiguity, identity drift or conflicting safety rules stop before writes. No automatic clone, setup or tracker mutation occurs.
+
+## 40. Reusing and migrating project setup
+
+Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, and with an unexpected remote.
+
+Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only that addition, requires all three approvals, binds retained files to the plan and leaves custom content intact. Remote disagreement stops before writes. No automatic migration occurs.
