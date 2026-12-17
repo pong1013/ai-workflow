@@ -91,6 +91,8 @@ In each repository, explicitly run:
 $setup-matt-pocock-skills
 ```
 
+Setup discovers project capabilities, workspace safety constraints and the complete verification command. It includes `.agents/project-contract.md` in the same preview, bound to the approved plan via `--contract-file <draft-path>`. Changing this shared Contract requires Setup Confirmation, bootstrap Workspace approval and Contract Persistence approval. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for exact commands.
+
 The setup Skill inspects remotes, repository instructions, domain docs, and ADRs; previews the preserved-content `.gitignore` rule for `.agents/setup/`, `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and bounded `AGENTS.md`/`CLAUDE.md` changes; then waits for confirmation before writing. The preview emits a plan token, and apply refuses any changed file set, content, option, or fetch/push remote until the new diff is approved. The ignore rule is part of that exact approved file set and is never written silently to `.git/info/exclude`. Setup asks Git in an isolated temporary repository, with relevant nested `.agents` ignore files mirrored, to verify the proposed `.gitignore` effectively ignores the receipt. A later root negation is repaired in the preview; an incompatible lower-level negation stops before any repository write. Apply repeats the check before writing. Setup validates and shows the diff but never commits or pushes.
 
 A successful mutating apply writes an ignored `.agents/setup/receipt.json` for handoff to a later Codex task. Existing effective broader ignore rules such as `.agents/` are preserved; setup validation uses the same isolated Git check as preview and apply rather than requiring a literal `.agents/setup/` rule. The receipt records only the outputs changed by that apply, with `setup/configuration` provenance and path/hunk before-and-after hashes; unchanged managed outputs remain part of the approved plan and are re-rendered during validation. A no-op apply does not create or replace a receipt. Before handoff, validate the live repository and, when retaining the preview token, its exact approved plan:
@@ -135,7 +137,7 @@ The workflow reads:
 - `.agents/project-contract.md` for verification, workspace, artifacts, and delivery;
 - applicable `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, and ADRs.
 
-If Matt setup is missing, `$ai-workflow` stops before creating a Feature Run. If the Project Contract is missing, it performs Contract Discovery and obtains approval before persistence.
+If Matt setup is missing, `$ai-workflow` stops before creating a Feature Run. A missing or incomplete Project Contract also blocks run creation. Explicitly run `$setup-matt-pocock-skills` to review it.
 
 GitHub stores the canonical parent specification and ticket sub-issues. Ignored `.agents/runs/<feature-id>.json` files store disposable local controller checkpoints, while ignored `.agents/setup/receipt.json` carries non-authoritative setup provenance across tasks. Losing either local artifact never restores or implies approval; an explicit GitHub parent issue can reconstruct work facts, but old approvals are not silently restored.
 
@@ -161,7 +163,6 @@ The approved scope, sequence, acceptance criteria, and cross-repository rollout 
 
 ## Possible future improvements
 
-- Evaluate whether a unified `$setup-ai-workflow` command materially simplifies per-repository onboarding. The current design already combines `$setup-matt-pocock-skills` with Project Contract discovery at runtime, so this is not a promised next-version feature.
 - Evaluate a separate quick workflow only after the complete GitHub path is proven end to end.
 
 ## Development

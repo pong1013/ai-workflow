@@ -8,7 +8,7 @@ Complete this preflight before creating a Feature Run.
 4. Require the configured issue tracker to be GitHub for this release. An unsupported tracker enters the Exception Gate from `repository-setup`; it does not create a Feature Run or checkpoint.
 5. Compare the configured owner/repository with current Git remotes. A missing, ambiguous, fork/upstream, or conflicting target enters the same pre-run Exception Gate.
 6. Check that `gh` is available. Check authentication and repository access before the first GitHub-dependent read or write; never store credentials in repository files or checkpoints.
-7. Read `.agents/project-contract.md`. If it is absent, continue to approved Contract Discovery using [workspace-and-contract.md](workspace-and-contract.md).
+7. Read `.agents/project-contract.md`. Run the bundled Setup helper `scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract` from the setup Skill. Check the actual verification command, safety policy and live evidence as described in [workspace-and-contract.md](workspace-and-contract.md). Missing or incomplete Contract blocks run creation. Request explicit `$setup-matt-pocock-skills` and stop without writes. Conflicting evidence enters Exception.
 
 If `.agents/setup/receipt.json` exists, treat it only as a candidate provenance handoff. Validate it with the setup receipt validator against the current repository, approved plan, and live outputs before importing it into a Feature Run. A valid receipt supplies `setup/configuration` evidence but no approval authority. Missing, invalid, stale, or mismatched evidence remains unverified and enters Exception when its changes cannot otherwise be explained.
 

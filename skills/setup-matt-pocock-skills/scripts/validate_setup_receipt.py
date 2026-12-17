@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 from configure_repository import (
+    CONTRACT_PATH,
     END,
     RECEIPT_PATH,
     RECEIPT_SCHEMA_VERSION,
@@ -56,7 +57,10 @@ def receipt_arguments(root: Path, approved_plan: dict[str, object]) -> argparse.
         raise ReceiptError("approvedPlan.domainLayout is unsupported")
     if instruction_file not in {None, "AGENTS.md", "CLAUDE.md"}:
         raise ReceiptError("approvedPlan.instructionFile is unsupported")
+    if not isinstance(approved_plan.get("includesContract", False), bool):
+        raise ReceiptError("invalid contract selection")
     return argparse.Namespace(
+        contract_file=root / CONTRACT_PATH if approved_plan.get("includesContract") else None,
         repository_root=root,
         tracker=tracker,
         github_repository=approved_plan.get("githubRepository"),

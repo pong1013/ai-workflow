@@ -9,6 +9,10 @@ from pathlib import Path
 
 from configure_repository import (
     SetupError,
+    CONTRACT_PATH,
+    SECRET_PATTERNS,
+    ensure_safe_target,
+    read_contract,
     gitignore_ignores_receipt,
     git_remote_urls,
     github_repository,
@@ -25,12 +29,6 @@ TRACKER_REPOSITORY = re.compile(
     re.MULTILINE,
 )
 REMOTE_NAME = re.compile(r"^- \*\*Configured from remote:\*\* `([^`]+)`$", re.MULTILINE)
-SECRET_PATTERNS = (
-    re.compile(r"\bghp_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"(?i)\bauthorization\s*:\s*(?:bearer|token)\s+\S+"),
-    re.compile(r"(?i)\b(?:github[_-]?)?token\s*[:=]\s*[`\"']?[A-Za-z0-9_./+-]{12,}"),
-)
 REQUIRED_BLOCK_PARTS = (
     "## Agent skills",
     "### Issue tracker",
@@ -68,10 +66,17 @@ def main() -> None:
     parser.add_argument("repository", type=Path)
     parser.add_argument("--require-github", action="store_true")
     parser.add_argument("--remote-name")
+    parser.add_argument("--require-contract", action="store_true")
     args = parser.parse_args()
 
     root = args.repository.resolve()
     errors: list[str] = []
+    if args.require_contract:
+        try:
+            ensure_safe_target(root, root / CONTRACT_PATH)
+            read_contract(root / CONTRACT_PATH)
+        except (SetupError, OSError, ValueError) as error:
+            errors.append(str(error))
     tracker_path = root / "docs" / "agents" / "issue-tracker.md"
     domain_path = root / "docs" / "agents" / "domain.md"
     gitignore_path = root / ".gitignore"

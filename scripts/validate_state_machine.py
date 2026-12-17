@@ -47,7 +47,7 @@ EXPECTED_EDGES = {
 }
 EXPECTED_OPERATIONS = {
     ("persist-setup-configuration", "repository-setup", "setup-confirmation"),
-    ("persist-project-contract", "contract", "contract-bootstrap-authority"),
+    ("persist-project-contract", "repository-setup", "contract-bootstrap-authority"),
     ("create-or-switch-feature-branch", "workspace", "workspace"),
     ("create-or-switch-feature-worktree", "workspace", "workspace"),
     ("configure-checkpoint-ignore", "workspace", "workspace"),
@@ -125,7 +125,7 @@ EXPECTED_AUTHORITIES = {
     ),
     "contract-bootstrap-authority": (
         "composite",
-        ("bootstrap-workspace", "contract-persistence"),
+        ("setup-confirmation", "bootstrap-workspace", "contract-persistence"),
     ),
     "feature-request-and-workspace": (
         "composite",

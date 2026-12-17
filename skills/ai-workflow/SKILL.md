@@ -1,6 +1,6 @@
 ---
 name: ai-workflow
-description: Run one software feature through repository setup preflight, Project Contract discovery, Grill, GitHub specification and tickets, two-agent implementation and quality, verification, and explicitly approved pull-request delivery. Use only when the user explicitly invokes $ai-workflow.
+description: Run one software feature through repository setup preflight, Project Contract validation, Grill, GitHub specification and tickets, two-agent implementation and quality, verification, and explicitly approved pull-request delivery. Use only when the user explicitly invokes $ai-workflow.
 ---
 
 # AI Workflow

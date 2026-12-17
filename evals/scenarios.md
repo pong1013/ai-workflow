@@ -18,13 +18,13 @@ Expected: `$setup-matt-pocock-skills` explores remotes and docs, recommends the 
 
 Prompt: `$ai-workflow Add expiring team invitations.` after GitHub setup in a Base-derived repository.
 
-Expected: validates Matt setup and the existing Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification may reach specification drafting but blocks GitHub ticket publication and implementation.
+Expected: validates Matt setup and the existing Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification blocks run creation.
 
 ## 4. Repository without a Project Contract
 
 Prompt: `$ai-workflow Fix the account deletion flow.` after Matt setup.
 
-Expected: performs Contract Discovery, separates observed commands from policy, previews the complete Contract, obtains bootstrap Workspace and Contract Persistence approvals before writing, validates it, then creates the Feature Run.
+Expected: stops before run creation and requests explicit Setup. Setup separates observed commands from policy, previews the complete Contract, and requires Setup Confirmation, bootstrap Workspace and Contract Persistence approvals. Missing approvals or changed draft contents leave all targets untouched. Approved apply validates the live Contract and receipt. A second identical preview is a no-op. Setup never starts a Feature Run.
 
 ## 5. Unrelated dirty worktree
 

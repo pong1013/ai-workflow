@@ -4,9 +4,9 @@
 
 The Project Contract controls verification, knowledge, work artifacts, workspace policy, and delivery. `docs/agents/issue-tracker.md` controls tracker identity and operations; `docs/agents/domain.md` controls domain-document discovery. A disagreement enters the Exception Gate instead of being resolved silently.
 
-When the Contract is missing, use [shared Contract discovery](harness.md#contract) to prepare a draft. Show the complete draft and obtain both the bootstrap Workspace Gate and Contract Persistence Gate before writing `.agents/project-contract.md`. Neither authority is sufficient alone.
+Only explicit `$setup-matt-pocock-skills` can persist the Contract. During Setup use [shared Contract discovery](harness.md#contract) to prepare a draft. Show the complete draft, obtain Setup Confirmation and obtain both the bootstrap Workspace Gate and Contract Persistence Gate before writing `.agents/project-contract.md`. Neither authority is sufficient alone.
 
-A bootstrap Contract may support Grill and specification drafting, but cannot authorize GitHub ticket publication, implementation, ticket commits, push, or pull-request creation. Complete verification must be real and must agree with emitted `HARNESS_VERIFICATION_STATUS` evidence.
+An incomplete or bootstrap Contract blocks Feature Run creation. Complete verification must be real and must agree with emitted `HARNESS_VERIFICATION_STATUS` evidence.
 
 ## Workspace Gate
 
