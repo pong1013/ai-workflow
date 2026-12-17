@@ -14,13 +14,13 @@ Never create a merge-triggered branch or Feature Run. After confirming the origi
 
 ## Ticket commit
 
-After a ticket passes the Quality Agent's verification and review, show the exact run-owned changes to commit and the proposed message referencing the GitHub ticket. Recheck status, diff, and ownership immediately before staging. Stage only run-owned paths or hunks and create one local commit.
+After a ticket passes the Quality Agent's verification and review, show the exact run-owned changes to commit and the proposed message referencing the GitHub ticket. Use the [shared local commit procedure](harness.md#git) for this exact ticket.
 
 Ticket Breakdown approval and successful ticket-quality evidence authorize only that ticket's local stage and commit. They never authorize push, issue closure, pull-request creation, or unrelated changes. If changes cannot be isolated from pre-existing work, keep the ticket uncommitted and enter the Exception Gate.
 
 ## Feature review
 
-After all ticket commits exist, complete `configuration-reconciliation` before running complete verification and a fresh `$code-review` from the Feature Run baseline across the whole branch. Append a feature-level round with the exact checks and separate Standards/Spec outcomes, even if it fails or has no implementation change. Resolve routed findings and repeat while evidence improves, retaining each earlier round; any new fix returns through ticket work, commit, and reconciliation before another feature review.
+After all ticket commits exist, complete `configuration-reconciliation` before running [complete verification](harness.md#verification) and a fresh `$code-review` from the Feature Run baseline across the whole branch. Append a feature-level round with the exact checks and separate Standards/Spec outcomes, even if it fails or has no implementation change. Resolve routed findings and repeat while evidence improves, retaining each earlier round; any new fix returns through ticket work, commit, and reconciliation before another feature review.
 
 ## Delivery Gate
 

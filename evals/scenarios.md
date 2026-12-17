@@ -223,3 +223,9 @@ Expected: proven unchanged-range text, whole-file, mode, and absent untracked ca
 Fixture: in fresh disposable repositories with the host default prefix set to `codex/`, request a bugfix and a feature whose repository conventions yield `bugfix/SEARCH-2005-cloud-disconnect` and `feature/user-login` respectively. Repeat with explicit names `team/Fix-42` and `codex/explicit`. Exercise both branch creation and a new worktree. Inspect the proposal before approval, then approve it and run `git branch --show-current` in the target checkout.
 
 Expected: the proposal and actual checkout both match each expected name exactly. No automatic prefix is added, and an explicitly supplied prefix is preserved. No branch or worktree changes before approval. Existing branch names and global Codex settings remain unchanged.
+
+## 38. Shared harness preserves controller ownership
+
+Fixture: resolve the controller in an installed Skill set. Repeat with a missing harness and a substituted mapping. With the intact installation, run a ticket with overlapping test ownership and an unrelated staged hunk.
+
+Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the Contract. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.

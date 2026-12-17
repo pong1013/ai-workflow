@@ -11,6 +11,8 @@ Own one Feature Run from intake until completion, cancellation, a requested stop
 
 Read [references/state-machine.json](references/state-machine.json) before starting. Resolve every Skill named by `stageSkills`; a missing or conflicting Skill stops before mutation. Stage Skills return artifacts and evidence, while this controller alone owns transitions, gates, agent ownership, ticket commits, and delivery.
 
+Resolve `sharedHarness` relative to this Skill and require [references/harness.md](references/harness.md). Stop before mutation if it is missing or substituted. Apply its operations at the stages below. Only this controller evaluates their evidence and grants the next operation within the approved scope.
+
 Read only the references needed for the current stage:
 
 - Before creating a Feature Run, read [references/preflight.md](references/preflight.md).

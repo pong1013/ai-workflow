@@ -1,5 +1,6 @@
 {
   "version": 3,
+  "sharedHarness": "references/harness.md",
   "initialState": "repository-setup",
   "terminalStates": ["complete", "cancelled", "blocked"],
   "stageSkills": {

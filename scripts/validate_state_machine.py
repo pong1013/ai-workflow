@@ -1062,6 +1062,8 @@ def main() -> None:
         errors.append("mutation ledger policy differs from the workflow contract")
     if model.get("reconciliationPolicy") != EXPECTED_RECONCILIATION_POLICY:
         errors.append("reconciliation policy differs from the workflow contract")
+    if model.get("sharedHarness") != "references/harness.md":
+        errors.append("shared harness must resolve to references/harness.md")
     if model.get("branchNamingPolicy") != EXPECTED_BRANCH_NAMING_POLICY:
         errors.append("branch naming policy differs from the workflow contract")
     if model.get("interactionPolicy") != EXPECTED_INTERACTION_POLICY:

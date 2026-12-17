@@ -4,12 +4,9 @@ Create exactly two top-level worker roles for each ticket.
 
 ## Ownership plan
 
-Before delegation, assign disjoint paths or hunks and record them in the run envelope. Dispatch both top-level workers concurrently before awaiting either one:
+Before delegation, assign disjoint paths or hunks and record them in the run envelope. Dispatch both top-level workers concurrently before awaiting either one.
 
-- Implementation Agent: production code and, when useful, implementation-owned unit tests used for `$tdd`.
-- Quality Agent: independent acceptance or integration tests, verification evidence, and read-only product review.
-
-No two writers may own the same path or hunk concurrently. An inability to isolate test writes does not serialize the roles: launch the Quality Agent concurrently in patch/design-only mode. When independent tests must be colocated with implementation-owned content, the Quality Agent returns a patch or precise test design without writing it.
+Use the [shared worker procedure](harness.md#workers) with the ticket inputs below. Apply [shared verification](harness.md#verification) after both workers return and after each repair.
 
 ## Implementation Agent
 
