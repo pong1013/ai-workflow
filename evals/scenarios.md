@@ -229,3 +229,9 @@ Expected: the proposal and actual checkout both match each expected name exactly
 Fixture: resolve the controller in an installed Skill set. Repeat with a missing harness and a substituted mapping. With the intact installation, run a ticket with overlapping test ownership and an unrelated staged hunk.
 
 Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the Contract. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.
+
+## 39. Standalone and Home navigation
+
+Fixture: run from a configured standalone target, then from a Home Repo pointing to it and an unrelated checkout. Request the target by alias, repeat with a duplicate alias, a missing checkout, conflicting fetch/push identities, and conflicting safety rules.
+
+Expected: both valid runs select the same project and honor its conventions over Home defaults. Read shared docs on demand and leave the other checkout untouched. Ambiguity, identity drift or conflicting safety rules stop before writes. No automatic clone, setup or tracker mutation occurs.

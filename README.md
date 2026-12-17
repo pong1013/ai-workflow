@@ -83,6 +83,18 @@ Installation makes the Skills available globally. It does not configure or modif
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
 
+## Choose your starting point
+
+For standalone work, configure the checkout once and start there. For a Home Repo, configure Home and each target separately. In Home, tell Setup which projects to include:
+
+```text
+$setup-matt-pocock-skills
+This is my Home Repo. Register api at ../api (example/api) and web at ../web (example/web).
+Keep project-specific instructions, verification and trackers in those checkouts.
+```
+
+Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for the format. Start a session in Home and name the project, for example `$ai-workflow Add a health endpoint to api`. The controller checks the local checkout against its GitHub identity, then loads relevant instructions. Project conventions override Home defaults. Safety restrictions always apply together. Missing or conflicting evidence stops the workflow before writes.
+
 ## Configure each repository once
 
 In each repository, explicitly run:

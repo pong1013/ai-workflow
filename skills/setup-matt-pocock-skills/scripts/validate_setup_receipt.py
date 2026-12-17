@@ -59,7 +59,11 @@ def receipt_arguments(root: Path, approved_plan: dict[str, object]) -> argparse.
         raise ReceiptError("approvedPlan.instructionFile is unsupported")
     if not isinstance(approved_plan.get("includesContract", False), bool):
         raise ReceiptError("invalid contract selection")
+    projects = approved_plan.get("homeProjects")
+    if projects is not None and (not isinstance(projects, list) or not projects):
+        raise ReceiptError("invalid Home Repo pointers")
     return argparse.Namespace(
+        home_project=projects,
         contract_file=root / CONTRACT_PATH if approved_plan.get("includesContract") else None,
         repository_root=root,
         tracker=tracker,

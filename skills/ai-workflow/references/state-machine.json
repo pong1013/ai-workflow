@@ -1,5 +1,6 @@
 {
   "version": 3,
+  "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
   "sharedHarness": "references/harness.md",
   "initialState": "repository-setup",
   "terminalStates": ["complete", "cancelled", "blocked"],

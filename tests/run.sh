@@ -2057,6 +2057,7 @@ run_test "GitHub specification and ticket gates are wired" test_github_only_publ
 run_test "GitHub tracker frontier uses current-run blocker completion" test_github_tracker_frontier_uses_current_run_completion
 run_test "README installs the complete staged Skill set" test_readme_installs_complete_staged_set
 run_test "Contract preview, approvals, drift and receipt validation" python3 "${ROOT_DIR}/tests/contract_acceptance.py"
+run_test "Home navigation and standalone resolution" python3 "${ROOT_DIR}/tests/project_resolution.py"
 run_test "valid repository setup passes" test_valid_setup_output
 run_test "setup routes AGENTS and CLAUDE instruction files" test_setup_routes_instruction_files
 run_test "setup previews and refuses unconfirmed writes" test_setup_requires_confirmation_and_previews

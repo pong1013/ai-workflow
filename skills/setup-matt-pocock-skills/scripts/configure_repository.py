@@ -268,6 +268,53 @@ def render_tracker(template: str, repository: str, remote_name: str) -> str:
     )
 
 
+def navigation(text: str) -> dict[str, tuple[str, str]]:
+    """Parse only the Other Repos section. Never execute Markdown or clone a URL."""
+    parts = re.split(r"(?m)^## Other Repos[ \t]*$", text)
+    if len(parts) == 1:
+        return {}
+    if len(parts) != 2:
+        raise SetupError("duplicate Other Repos headings")
+    section = re.split(r"(?m)^(?:#{1,2} |<!-- ai-workflow:agent-skills:)", parts[1])[0]
+    pointers = {}
+    for line in section.strip().splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(
+            r"- ([A-Za-z0-9_.-]+)(?: \([^\n]*\))? — (.+?) — "
+            r"(?:https://github\.com/|git@github\.com:)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)\.git",
+            line.strip(),
+        )
+        if not match:
+            raise SetupError("malformed Other Repos pointer")
+        alias, path, repo = match.groups()
+        if any(a.casefold() == alias.casefold() for a in pointers):
+            raise SetupError("duplicate Other Repos alias")
+        pointers[alias] = (path, repo)
+    if not pointers:
+        raise SetupError("empty Other Repos section")
+    return pointers
+
+
+def home_block(projects: list[list[str]]) -> str:
+    lines = ["## Other Repos", ""]
+    for project in projects:
+        if not isinstance(project, list) or len(project) != 3 or not all(
+            isinstance(item, str) and item.strip() == item and item
+            and item.isprintable() and " — " not in item for item in project
+        ):
+            raise SetupError("invalid Home Repo pointer")
+        alias, path, repo = project
+        if (not re.fullmatch(r"[A-Za-z0-9_.-]+", alias) or not REPOSITORY.fullmatch(repo)
+                or "://" in path or any(c in path for c in "<>") or
+                any(pattern.search(path) for pattern in SECRET_PATTERNS)):
+            raise SetupError("invalid Home Repo alias, local path or GitHub repository")
+        lines.append(f"- {alias} — {path} — https://github.com/{repo}.git")
+    section = "\n".join(lines)
+    navigation(section)
+    return section
+
+
 def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, ...]]:
     root = args.repository_root.resolve()
     if not root.is_dir() or not (root / ".git").exists():
@@ -333,10 +380,20 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
         if any(pattern.search(existing) for pattern in SECRET_PATTERNS):
             raise SetupError("refusing to preview a Project Contract containing credentials")
         changes[target] = read_contract(args.contract_file)
-    for target in instruction_targets(root, args.instruction_file):
+    targets = instruction_targets(root, args.instruction_file)
+    projects = getattr(args, "home_project", None)
+    if projects:
+        if args.tracker != "github" or root / "AGENTS.md" not in targets:
+            raise SetupError("Home Repo requires GitHub and AGENTS.md")
+        block = block.replace(END, "\n" + home_block(projects) + "\n" + END)
+    for target in targets:
         ensure_safe_target(root, target)
         original = target.read_text(encoding="utf-8") if target.exists() else ""
+        if not projects and START in original and "## Other Repos" in original.split(START, 1)[1].split(END, 1)[0]:
+            raise SetupError("repeat --home-project with all managed pointers to preserve Home Repo mode")
         changes[target] = update_instruction(original, block, target.name)
+        if target.name == "AGENTS.md":
+            navigation(changes[target])
     for target in changes:
         ensure_safe_target(root, target)
     return changes, remote_urls
@@ -477,6 +534,7 @@ def write_setup_receipt(
         "repository": repository_identity(args, remote_urls),
         "approvedPlan": {
             "token": plan_token,
+            "homeProjects": args.home_project,
             "includesContract": args.contract_file is not None,
             "tracker": args.tracker,
             "githubRepository": args.github_repository,
@@ -515,6 +573,7 @@ def main() -> None:
     parser.add_argument("--remote-name", default="origin")
     parser.add_argument("--domain-layout", choices=("single", "multi"), default="single")
     parser.add_argument("--instruction-file", choices=("AGENTS.md", "CLAUDE.md"))
+    parser.add_argument("--home-project", nargs=3, action="append", metavar=("ALIAS", "PATH", "OWNER/REPO"))
     parser.add_argument("--contract-file", type=Path, help="reviewed project contract draft")
     parser.add_argument("--workspace-confirmed", action="store_true")
     parser.add_argument("--contract-confirmed", action="store_true")

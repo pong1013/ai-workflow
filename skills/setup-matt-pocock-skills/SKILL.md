@@ -21,6 +21,20 @@ Read existing evidence rather than guessing:
 
 Take one section at a time and lead with the evidence-backed recommendation.
 
+### Home Repo or standalone
+
+Default to standalone when there is no navigation section and no request for a Home Repo. A Home Repo is an independent GitHub checkout with its own tracker, Contract and shared domain documentation. For a Home Repo, confirm the project list and local paths against the user's intent. Keep code, project-specific instructions, tracker, Contract and documentation in each target. Setup acts on one repository only. Run this same Skill separately in each unconfigured target.
+
+Use `AGENTS.md` for navigation. If only CLAUDE.md exists, pause for a decision on creating AGENTS.md before configuring Home mode. For new managed pointers add one `--home-project api ../api example/api` per alias to the GitHub command for preview and apply. Repeat the full list on later updates. This adds a bounded `## Other Repos` section just before the end marker below. Review pointer changes with the rest of the plan. Do not add managed pointers over an existing user-owned list. Preserve a user-owned section outside the managed block, following the same syntax:
+
+```text
+## Other Repos
+
+- api (payments service) — ../api — https://github.com/example/api.git
+```
+
+Use one unique alias, optional parenthesized purpose, local path relative to Home or absolute, and a credential-free GitHub clone URL ending in .git (HTTPS or git@github.com:). After setup, run `python3 <skill-root>/scripts/resolve_project.py <home-root> --target api` to check the selected configured checkout. The helper never clones or modifies targets.
+
 ### Issue tracker
 
 Explain that the tracker is where specs and tickets live. Recommend the provider matching the configured remote, with GitHub as the default when a GitHub remote exists. This release supports exactly three setup choices: GitHub, GitLab, or Local Markdown. Record exactly one choice in `docs/agents/issue-tracker.md`. If the user requests Jira, Linear, or another provider, stop and explain that its configuration contract is not defined in this release; do not hand-write an unvalidated tracker configuration.

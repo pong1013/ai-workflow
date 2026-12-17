@@ -2,6 +2,16 @@
 
 Complete this preflight before creating a Feature Run.
 
+## Select a project
+
+Resolve `projectResolver` relative to the installed ai-workflow Skill. Require [the bundled Setup resolver](../../setup-matt-pocock-skills/scripts/resolve_project.py) and stop before mutation on a missing or substituted mapping. Run `python3 <resolver> <launch-root>` from a standalone repository. For Home Repo navigation read only its instructions, ask for the intended project if unclear, then add `--target <exact-alias>` for each requested project. The JSON identifies the mode, absolute target root and GitHub repository. An unknown or ambiguous pointer, duplicate alias, missing checkout or identity mismatch stops resolution. Never silently fall back to another target, clone, or run Setup. Request explicit Setup in the affected repository if required.
+
+Run the checks below on the launch root and each selected target. Read each repository's own instructions before acting there. Record the launch and resolved identities separately. Use the target root for commands, Contract, branch and checkpoint operations. Re-resolve and compare identities before writes and on resume. Require explicit approval for each affected workspace. A pointer does not grant write authority.
+
+Load relevant knowledge only. Follow the target's domain pointers and consult Home's shared glossary, standards or system ADRs only when the task needs them. For ordinary conventions prefer Target Repo over Home Repo over workflow defaults. Enforce all safety restrictions together. On contradictory restrictions, pause at the Exception Gate before changes and explain the conflict.
+
+## Check repository evidence
+
 1. Resolve the current repository root and read applicable `AGENTS.md` and `CLAUDE.md` instructions.
 2. Require `docs/agents/issue-tracker.md` and `docs/agents/domain.md`.
 3. If either file is missing, stop and ask the user to run `$setup-matt-pocock-skills`. Do not invoke it automatically or create a Feature Run.
