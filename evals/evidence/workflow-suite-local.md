@@ -17,3 +17,7 @@ The canonical Skill validator is the installed `~/.codex/skills/.system/skill-cr
 See [the release matrix](../integration-matrix.md).
 
 Controller history was independently inspected before the final ticket commit: all 13 existing accepted commit groups (413 commit-relative event hashes) matched live Git parent-to-commit evidence. The final commit and approval-bound knowledge snapshot still require the controller’s post-commit reconciliation.
+
+## Feature review correction history
+
+At feature correction base `e0c4797`, after the legacy tracker migration, retained-source handoff and shared-issue reference corrections, `make verify` passed 148/148 and `bash evals/run-local.sh` passed. The controller reran reconciliation against 17 accepted commits and 544 mutation events. Official canonical validation again passed twelve Skills and was blocked at the missing external Plugin validator. Real fresh-session and hosted GitHub integration remain separate external evidence gates.

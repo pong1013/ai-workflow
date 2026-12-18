@@ -202,6 +202,17 @@ class HandoffAcceptance(unittest.TestCase):
             binding["receiptPlanToken"] = json.loads((self.source / receipt).read_bytes())["planToken"]
         self.instance["handoffBindings"].append(binding)
 
+    def explicitly_bind_transfer_actions(self):
+        changed = copy.deepcopy(self.instance)
+        record = changed["commitHistory"][0]
+        selected = [event for event in changed["mutationLedger"]
+                    if event.get("commit") == record["commit"]]
+        record["eventSequences"] = [event["sequence"] for event in selected]
+        for event in selected:
+            del event["commit"]
+            del event["baseline"]
+        return changed
+
     def test_existing_knowledge_handoff_retains_unrelated_source_and_shifted_later_history(self):
         files = self.knowledge_files()
         state = self.surfaces(self.source)
@@ -217,6 +228,9 @@ class HandoffAcceptance(unittest.TestCase):
         self.commit("#13")
         self.validate()
         self.validate(delivery=True)
+        explicit = self.explicitly_bind_transfer_actions()
+        self.validate(explicit)
+        self.validate(explicit, delivery=True)
         self.assertEqual(self.surfaces(self.source)[:3], state[:3])
         self.assertEqual((self.source / "user.txt").read_bytes(), b"unrelated source modification\n")
 
@@ -250,6 +264,9 @@ class HandoffAcceptance(unittest.TestCase):
                  (self.ticket / "AGENTS.md").read_bytes())
         self.commit("#13")
         self.validate()
+        explicit = self.explicitly_bind_transfer_actions()
+        self.validate(explicit)
+        self.validate(explicit, delivery=True)
         altered = copy.deepcopy(self.instance)
         altered["setupReceiptImports"][0]["receiptChecksum"] = sha(b"unverified receipt")
         self.validate(altered, accepted=False)
@@ -349,7 +366,7 @@ class HandoffAcceptance(unittest.TestCase):
 
     def test_model_rejects_substituting_the_handoff_helper_or_weakening_proof(self):
         baseline = json.loads(MODEL.read_text())
-        for key in ("workspace", "reconciliation", "knowledge-authority"):
+        for key in ("workspace", "reconciliation", "action-chain", "knowledge-authority"):
             with self.subTest(key=key):
                 altered = copy.deepcopy(baseline)
                 if key == "workspace":
@@ -360,6 +377,10 @@ class HandoffAcceptance(unittest.TestCase):
                     self.assertEqual(altered["reconciliationPolicy"]["commitHistory"]["handoff"],
                                      "retained-source-exact-file-and-receipt-evidence")
                     altered["reconciliationPolicy"]["commitHistory"]["handoff"] = "receipt-alone"
+                elif key == "action-chain":
+                    self.assertEqual(altered["reconciliationPolicy"]["commitHistory"]["actionChains"],
+                                     "ordered-event-sequences-with-git-anchored-endpoints")
+                    altered["reconciliationPolicy"]["commitHistory"]["actionChains"] = "terminal-hash-only"
                 else:
                     operation = next(item for item in altered["externalOperations"]
                                      if item["operation"] == "write-project-knowledge")
@@ -385,4 +406,3 @@ class HandoffAcceptance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

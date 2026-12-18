@@ -101,6 +101,80 @@ class CommitHistoryAcceptance(unittest.TestCase):
         self.validate()
         self.validate(delivery=True)
 
+    def add_intermediate_repair(self):
+        parent = self.git("rev-parse", "HEAD")
+        self.sample.write_text("new heading\nline one\nline two draft\nline three\n")
+        proc = self.cli("--baseline", parent, "--emit-reconciliation-view")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        entries = json.loads(proc.stdout)["entries"]
+        self.assertEqual(len(entries), 1)
+        draft = entries[0]
+        first = len(self.data["mutationLedger"])
+        self.sample.write_text("new heading\nline one\nline two accepted\nline three\n")
+        self.commit(14)
+        final = self.data["mutationLedger"][first]
+        self.assertEqual(draft["hunk"], final["hunk"])
+        self.assertEqual(draft["beforeHash"], final["beforeHash"])
+        self.assertNotEqual(draft["afterHash"], final["afterHash"])
+        self.data["mutationLedger"].insert(first, {
+            "sequence": final["sequence"], "stage": "ticket-work", "ticket": "#14",
+            "provenance": "ticket-owned", "baseline": parent,
+            **{key: draft[key] for key in ("path", "hunk", "beforeHash", "afterHash")},
+        })
+        final["sequence"] += 1
+        final["beforeHash"] = draft["afterHash"]
+        self.data["commitHistory"][-1]["eventSequences"] = [
+            first + 1, first + 2,
+        ]
+        self.sample.write_text("another heading\n" + self.sample.read_text())
+        self.commit(15)
+        return first
+
+    def test_intermediate_repair_chain_survives_later_ticket_shift(self):
+        self.add_intermediate_repair()
+        self.validate()
+        self.validate(delivery=True)
+
+    def test_intermediate_repair_binding_and_chain_fail_closed(self):
+        first = self.add_intermediate_repair()
+        first_seq = first + 1
+        final_seq = first + 2
+        for mutation in (
+            lambda d: d["commitHistory"][2].pop("eventSequences"),
+            lambda d: d["commitHistory"][2].update(eventSequences=[first_seq]),
+            lambda d: d["commitHistory"][2].update(eventSequences=[final_seq]),
+            lambda d: d["commitHistory"][2].update(eventSequences=[final_seq, first_seq]),
+            lambda d: d["commitHistory"][2].update(eventSequences=[first_seq, first_seq, final_seq]),
+            lambda d: d["commitHistory"][2].update(eventSequences=[True, first_seq, final_seq]),
+            lambda d: d["commitHistory"][3].update(eventSequences=[first_seq, final_seq + 1]),
+            lambda d: d["mutationLedger"][first].update(ticket="#13"),
+            lambda d: d["mutationLedger"][first].update(commit=d["commitHistory"][1]["commit"]),
+            lambda d: d["mutationLedger"][first].update(baseline=self.base),
+            lambda d: d["mutationLedger"][first].update(stage="feature-review"),
+            lambda d: d["mutationLedger"][first].update(provenance="project knowledge"),
+            lambda d: d["mutationLedger"][first].update(beforeHash=sha(b"forged parent")),
+            lambda d: d["mutationLedger"][first].update(afterHash=sha(b"broken intermediate")),
+            lambda d: d["mutationLedger"][first + 1].update(afterHash=sha(b"forged commit")),
+            lambda d: d["mutationLedger"][first].update(hunk="@@ -1 +1 @@"),
+        ):
+            with self.subTest(mutation=mutation):
+                changed = copy.deepcopy(self.data)
+                mutation(changed)
+                self.validate(changed, accepted=False)
+
+    def test_grill_snapshot_binding_accepts_explicit_untagged_commit_actions(self):
+        self.add_knowledge()
+        changed = copy.deepcopy(self.data)
+        record = changed["commitHistory"][-1]
+        selected = [event for event in changed["mutationLedger"]
+                    if event.get("commit") == record["commit"]]
+        record["eventSequences"] = [event["sequence"] for event in selected]
+        for event in selected:
+            del event["commit"]
+            del event["baseline"]
+        self.validate(changed)
+        self.validate(changed, delivery=True)
+
     def test_omitted_commit_or_forged_hunk_and_approval_fail_closed(self):
         for mutation in (
             lambda d: d["commitHistory"].pop(),

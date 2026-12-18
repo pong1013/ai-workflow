@@ -311,6 +311,7 @@ EXPECTED_RECONCILIATION_POLICY = {
     "projectKnowledge": "approved-ticket-or-explicit-alternative",
     "commitHistory": {"scope": "clean-baseline-and-live-surfaces",
                       "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks",
+                      "actionChains": "ordered-event-sequences-with-git-anchored-endpoints",
                       "knowledge": "bound-ticket-and-ignored-terminal-snapshot",
                       "handoff": "retained-source-exact-file-and-receipt-evidence"},
     "legacyCheckpointWithoutEvidence": "unverified",
@@ -791,7 +792,7 @@ def committed_entries(root: Path, parent: str, commit: str) -> dict[tuple[str, s
 
 def validate_handoff_bindings(root: Path, instance: dict[str, Any], base: str,
                               events: dict[int, dict[str, Any]], consumed: set[int],
-                              commits: list[str], scopes: dict) -> None:
+                              commits: list[str], scopes: dict, first_event_by_commit: dict[str, int]) -> None:
     """Bind pre-ticket changes in a retained source checkout to accepted transfers."""
     bindings = require_list(instance.get("handoffBindings", []), "handoffBindings")
     imports = require_list(instance.get("setupReceiptImports"), "setupReceiptImports")
@@ -851,7 +852,7 @@ def validate_handoff_bindings(root: Path, instance: dict[str, Any], base: str,
                     or git(source, "diff", "--cached", "--name-only", "-z", "--", f":(literal){path}")):
                 raise ReconciliationError("handoff bytes, mode, source index or commit drift")
             chain = [events[n] for n in sequence]
-            first_commit_sequence = min(n for n in consumed if events[n].get("commit") == commit)
+            first_commit_sequence = first_event_by_commit[commit]
             category = chain[0]["provenance"]
             if (sequence[-1] >= first_commit_sequence
                     or category not in {"project knowledge", "setup/configuration"}
@@ -941,6 +942,7 @@ def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
     parent = base
     consumed: set[int] = set()
     scopes = {}
+    first_event_by_commit = {}
     previous_event = 0
     for actual, value in zip(commits, history):
         record = require_mapping(value, "commitHistory record")
@@ -986,23 +988,39 @@ def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
             if not passed:
                 raise ReconciliationError("commit-history requires both accepted review axes")
         expected = committed_entries(root, parent, actual)
+        # Existing records are implicit groups of commit-tagged events. An
+        # accepted commit can also bind already-recorded worker actions by
+        # their original sequence numbers, without editing the prior events.
+        tagged = [sequence for sequence, event in events.items() if event.get("commit") == actual]
+        sequences = require_list(record.get("eventSequences", tagged), "commit-history event sequences")
+        if (not sequences or any(type(seq) is not int or seq not in events for seq in sequences)
+                or sequences != sorted(set(sequences)) or set(tagged) - set(sequences)):
+            raise ReconciliationError("commit-history event sequences are missing, unordered or duplicated")
         actual_events = {}
-        for sequence, event in events.items():
-            if event.get("commit") != actual:
-                continue
-            if (event.get("baseline") != parent or event.get("ticket") != ticket
+        for sequence in sequences:
+            event = events[sequence]
+            event_commit = event.get("commit")
+            event_parent = event.get("baseline")
+            if (event_commit not in (None, actual) or event_parent not in (None, parent)
+                    or (event_commit == actual and event_parent != parent)
+                    or event.get("ticket") != ticket
                     or event["provenance"] != "ticket-owned" or event["stage"] != "ticket-work"
-                    or sequence <= previous_event
-                    or sequence in consumed):
+                    or sequence <= previous_event or sequence in consumed):
                 raise ReconciliationError("commit-history event authority, order or baseline mismatch")
             key = entry_key(event)
+            before, after = event["beforeHash"], event["afterHash"]
             if key in actual_events:
-                raise ReconciliationError("duplicate commit-history hunk")
-            actual_events[key] = (event["beforeHash"], event["afterHash"])
+                initial, terminal = actual_events[key]
+                if terminal != before:
+                    raise ReconciliationError("commit-history action hash chain is broken")
+                actual_events[key] = (initial, after)
+            else:
+                actual_events[key] = (before, after)
             consumed.add(sequence)
             previous_event = sequence
         if not expected or expected != actual_events:
             raise ReconciliationError("commit-history diff and mutation ledger do not match")
+        first_event_by_commit[actual] = sequences[0]
         scopes[actual] = (parent, ticket, approval, expected)
         parent = actual
 
@@ -1048,14 +1066,14 @@ def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
                or event.get("ticket") not in (None, ticket) or event.get("commit") is not None
                or event.get("baseline") is not None for event in chain):
             raise ReconciliationError("knowledge binding does not cover whole-file Grill history")
-        first_commit_sequence = min(seq for seq in consumed if events[seq].get("commit") == commit)
+        first_commit_sequence = first_event_by_commit[commit]
         if (sequences[-1] >= first_commit_sequence
                 or chain[0]["beforeHash"] != sha256_bytes(b"")
                 or any(a["afterHash"] != b["beforeHash"] for a, b in zip(chain, chain[1:]))
                 or chain[-1]["afterHash"] != sha256_bytes(target.read_bytes())):
             raise ReconciliationError("knowledge snapshot does not anchor the complete historical hash chain")
         consumed.update(sequences)
-    validate_handoff_bindings(root, instance, base, events, consumed, commits, scopes)
+    validate_handoff_bindings(root, instance, base, events, consumed, commits, scopes, first_event_by_commit)
     if consumed != set(events):
         raise ReconciliationError("unexplained commit-history or knowledge mutation event")
 

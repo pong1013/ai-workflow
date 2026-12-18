@@ -209,7 +209,7 @@
       "semanticOrScopeOrContractConflict": "exception"
     },
     "projectKnowledge": "approved-ticket-or-explicit-alternative",
-    "commitHistory": {"scope": "clean-baseline-and-live-surfaces", "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks", "knowledge": "bound-ticket-and-ignored-terminal-snapshot", "handoff": "retained-source-exact-file-and-receipt-evidence"},
+    "commitHistory": {"scope": "clean-baseline-and-live-surfaces", "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks", "actionChains": "ordered-event-sequences-with-git-anchored-endpoints", "knowledge": "bound-ticket-and-ignored-terminal-snapshot", "handoff": "retained-source-exact-file-and-receipt-evidence"},
     "legacyCheckpointWithoutEvidence": "unverified",
     "blocksOn": ["invalid-provenance", "broken-hash-chain", "missing-event", "changed-baseline-hunk", "unexplained-mutation"]
   },
