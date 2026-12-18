@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fast Workflow"
+  short_description: "Review a plan and finish with one local commit"
+  default_prompt: "Use $fast-workflow to clarify this change and ask me to approve the Execution Plan before editing."
+policy:
+  allow_implicit_invocation: false

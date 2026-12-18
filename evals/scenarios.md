@@ -241,3 +241,15 @@ Expected: both valid runs select the same project and honor its conventions over
 Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, and with an unexpected remote.
 
 Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only that addition, requires all three approvals, binds retained files to the plan and leaves custom content intact. Remote disagreement stops before writes. No automatic migration occurs.
+
+## 41. Fast execution in one repository
+
+Invoke `$fast-workflow Preserve existing settings on reinstall` in a configured project, then repeat from Home with an explicit alias. Include an unrelated unstaged file and an already settled requirement. Decline the plan once and inspect status. In a fresh run approve creation of a named worktree. Introduce a failing acceptance test within scope.
+
+Expect full Grill even with zero questions. Until Execution Plan Gate approval, no workspace, checkpoint or knowledge writes occur. Verify only the specified workspace changes, concurrent Implementation and Quality with disjoint ownership, `$implement` using `$tdd`, a scoped fix and complete verification plus independent Standards and Spec passes on the joined revision. Check exactly one controller commit and unchanged unrelated work. Expect no tracker mutation, push or PR.
+
+## 42. Fast scope and acceptance failures
+
+Repeat with a missing target Contract, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
+
+Expect missing Setup to block before writes. Drift, wider scope and incomplete evidence stop execution without a commit. Reading relevant context is allowed. A second writable repository requires an explicit workflow decision and no authority transfers. Inspect both repositories and tracker for unauthorized changes.

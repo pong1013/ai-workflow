@@ -13,6 +13,7 @@ EXPECTED_SKILLS=(
   ai-workflow
   code-review
   domain-modeling
+  fast-workflow
   grill-with-docs
   grilling
   implement
@@ -710,7 +711,7 @@ test_readme_installs_complete_staged_set() {
   local skill
   grep -Fq 'temporary' "${ROOT_DIR}/README.md" || return
   grep -Fq 'staging destination' "${ROOT_DIR}/README.md" || return
-  grep -Fq 'Preflight all 10 final destinations' "${ROOT_DIR}/README.md" || return
+  grep -Fq "Preflight all ${#EXPECTED_SKILLS[@]} final destinations" "${ROOT_DIR}/README.md" || return
   grep -Fq 'outside the live USER skills directory' "${ROOT_DIR}/README.md" || return
   for skill in "${EXPECTED_SKILLS[@]}"; do
     grep -Fq "skills/${skill}" "${ROOT_DIR}/README.md" || return
@@ -1988,6 +1989,7 @@ run_test "Plugin contains the exact final Skill set" test_exact_skill_set
 run_test "all workflow Skills are explicit-only" test_explicit_invocation_metadata
 run_test "published assets contain no scaffold placeholders" test_no_placeholders
 run_test "all relative Markdown links resolve" test_all_markdown_links
+run_test "fast-workflow validates the local execution plan boundary" python3 "${ROOT_DIR}/tests/fast_workflow_acceptance.py"
 run_test "v3 state and authorization model passes" test_state_model
 run_test "state model routes all completed tickets through configuration reconciliation" test_state_model_requires_configuration_reconciliation
 run_test "state model rejects bypassing configuration reconciliation" test_state_model_rejects_reconciliation_bypass

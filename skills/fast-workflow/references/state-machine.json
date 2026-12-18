@@ -1,0 +1,20 @@
+{
+  "preflight": "../ai-workflow/references/preflight.md",
+  "sharedHarness": "../ai-workflow/references/harness.md",
+  "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
+  "stageSkills": {
+    "grill": ["grill-with-docs"],
+    "implementation": ["implement", "tdd"],
+    "review": ["code-review"]
+  },
+  "states": ["preflight", "grill", "execution-plan-gate", "workspace", "parallel-work", "verification", "review", "local-commit", "complete", "exception"],
+  "constraints": {
+    "writableRepositories": 1,
+    "beforeApproval": "read-only",
+    "approval": "explicit-execution-plan",
+    "parallelWorkers": ["implementation", "quality"],
+    "commitRequires": ["approved-plan", "verified-diff", "standards-pass", "spec-pass"],
+    "commitLimit": 1
+  },
+  "effects": {"commit": "controller", "issues": false, "push": false, "pullRequest": false}
+}

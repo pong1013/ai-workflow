@@ -10,6 +10,7 @@ EXPECTED_SKILLS=(
   ai-workflow
   code-review
   domain-modeling
+  fast-workflow
   grill-with-docs
   grilling
   implement
@@ -47,6 +48,7 @@ validate_scope() {
     python3 "${ROOT_DIR}/scripts/validate_skill.py" "${scope}/${skill}" >/dev/null
   done
   python3 "${ROOT_DIR}/scripts/validate_markdown_links.py" "${scope}" >/dev/null
+  python3 "${ROOT_DIR}/scripts/validate_fast_workflow.py" "${scope}"
   python3 "${ROOT_DIR}/scripts/validate_state_machine.py" \
     "${scope}/ai-workflow/references/state-machine.json" >/dev/null
   [[ -f "${scope}/setup-matt-pocock-skills/scripts/validate_setup.py" ]]

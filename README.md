@@ -2,7 +2,11 @@
 
 A Codex-only Plugin that runs one software feature through pinned Matt Pocock-derived engineering methods, Project Contract safety, GitHub specification and tickets, two-agent implementation and quality, and explicitly approved pull-request delivery.
 
-## Workflow
+## Choose a controller
+
+Use `$fast-workflow` for a change that ends at one local commit in one repository. Use `$ai-workflow` for a feature with GitHub specification, tickets and approved pull-request delivery.
+
+## Full workflow
 
 ```mermaid
 flowchart LR
@@ -27,7 +31,7 @@ flowchart LR
     D --> PR["Push + pull request"]
 ```
 
-The public controller is `$ai-workflow`. The methods remain independently invokable:
+Invoke either controller explicitly. The methods remain independently invokable:
 
 ```text
 $setup-matt-pocock-skills
@@ -45,6 +49,18 @@ $code-review
 
 `$triage`, GitLab, Linear, Jira, local-Markdown tracker execution, multi-ticket parallelism, automatic merge, and direct issue closure are outside this release.
 
+## Fast workflow
+
+After [installation](#install-at-user-scope) and the same per-repository Setup, invoke the [fast controller](skills/fast-workflow/SKILL.md) in the project or name the target from Home.
+
+```text
+$fast-workflow Preserve existing settings when the installer runs twice.
+```
+
+Preflight and the full Grill stay read-only. Review the target, branch, worktree operations, scope, acceptance criteria, verification and local commit at the **Execution Plan Gate**. Even a Grill with zero questions requires explicit plan approval.
+
+That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. Other repositories may supply context. Scope expansion stops execution and a second writable target requires a separate workflow decision.
+
 ## Install at USER scope
 
 Ask the built-in installer to review and install the complete set from one commit:
@@ -56,6 +72,7 @@ https://github.com/pong1013/ai-workflow into my USER skill scope:
 skills/ai-workflow
 skills/code-review
 skills/domain-modeling
+skills/fast-workflow
 skills/grill-with-docs
 skills/grilling
 skills/implement
@@ -68,8 +85,8 @@ Review and pin one source commit for the complete set first.
 Review the Matt Pocock provenance and adaptations in UPSTREAM.md.
 Do not modify the current repository.
 Use one multi-path installer invocation with that pinned ref and a temporary
-staging destination. Validate all 10 staged Skills before changing USER scope.
-Preflight all 10 final destinations and stop before promotion if any exists.
+staging destination. Validate all 11 staged Skills before changing USER scope.
+Preflight all 11 final destinations and stop before promotion if any exists.
 If a legacy ship-feature Skill exists, move only that directory to a clearly
 named recoverable backup outside the live USER skills directory (for example,
 $CODEX_HOME/skill-backups/ship-feature-<timestamp>) after staging succeeds and
@@ -178,10 +195,6 @@ The controller keeps an ordered record of every ticket implementation/quality at
 ## Implementation plan
 
 The approved scope, sequence, acceptance criteria, and cross-repository rollout are in [Full Workflow v1 Implementation Plan](docs/plans/full-workflow-v1.md).
-
-## Possible future improvements
-
-- Evaluate a separate quick workflow only after the complete GitHub path is proven end to end.
 
 ## Development
 
