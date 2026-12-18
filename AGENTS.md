@@ -14,9 +14,9 @@ This is a single-context repository with lazy root domain documentation. See `do
 
 ## Architecture
 
-- Keep cross-stage state, transitions, authorities, Feature Run ownership, ticket commits, and delivery semantics in `skills/ai-workflow/`.
+- Keep full-workflow state, shared harness, transitions, authorities and delivery in `skills/ai-workflow/` and the fast controller state and local commit semantics in `skills/fast-workflow/`.
 - Keep Matt-derived method decisions in their own Skills; the controller must load the exact Skill names registered in `state-machine.json` rather than recreating them from memory.
-- Preserve `$ai-workflow` as the Feature Run controller while keeping every bundled Skill independently invokable and explicit-only.
+- Preserve `$ai-workflow` as the Feature Run controller and `$fast-workflow` as the single-repository local-only controller. Keep all bundled Skills independently invokable and explicit-only.
 - Treat `docs/agents/issue-tracker.md` as tracker configuration, `.agents/project-contract.md` as repository safety/delivery policy, and `.agents/runs/` as ignored disposable runtime state.
 - Treat `.codex-plugin/plugin.json` and `skills/*/agents/openai.yaml` as product metadata, not runtime instructions.
 

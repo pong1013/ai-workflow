@@ -1,6 +1,6 @@
 # AI Workflow
 
-A Codex-only Plugin that runs one software feature through pinned Matt Pocock-derived engineering methods, Project Contract safety, GitHub specification and tickets, two-agent implementation and quality, and explicitly approved pull-request delivery.
+A Codex-only Plugin with two explicitly invoked engineering controllers, shared Project Contract safety and pinned Matt Pocock-derived methods. Full Workflow supports one or more repositories with GitHub tracking and approved PR delivery. Fast Workflow completes one reviewed local commit.
 
 ## Choose a controller
 
@@ -34,8 +34,8 @@ flowchart LR
     F --> V["Combined integration verification"]
     V --> D["Delivery Gate per changed repo"]
     D --> PR["Final push + update draft + ready"]
-    PR --> C["All required deliveries verified"]
-    V -->|"verified no changes"| C
+    PR --> DONE["All required deliveries verified"]
+    V -->|"verified no changes"| DONE
 ```
 
 Invoke either controller explicitly. The methods remain independently invokable:
@@ -67,7 +67,7 @@ $fast-workflow Preserve existing settings when the installer runs twice.
 
 Preflight and the full Grill stay read-only. Review the target, branch, worktree operations, scope, acceptance criteria, verification and local commit at the **Execution Plan Gate**. Even a Grill with zero questions requires explicit plan approval.
 
-That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. Other repositories may supply context. Scope expansion stops execution and a second writable target requires a separate workflow decision.
+That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. Other repositories may supply context. Scope expansion stops execution and a second writable target requires a separate workflow decision. Resume with `$fast-workflow Continue the paused run` and the exact prior plan, workspace and checkpoint.
 
 ## Install at USER scope
 
@@ -108,6 +108,8 @@ Verify every installed file matches the reviewed source.
 Installation makes the Skills available globally. It does not configure or modify the repository that happens to be open.
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
+
+For an existing USER installation, first review and pin the new complete source set, stage all twelve Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
 
 ## Choose your starting point
 
@@ -181,13 +183,13 @@ The workflow reads:
 - `.agents/project-contract.md` for verification, workspace, artifacts, and delivery;
 - applicable `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, and ADRs.
 
-If Matt setup is missing, `$ai-workflow` stops before creating a Feature Run. A missing or incomplete Project Contract also blocks run creation. Explicitly run `$setup-matt-pocock-skills` to review it.
+If Matt setup is missing, either controller stops before creating a run. A missing or incomplete Project Contract also blocks run creation. Explicitly run `$setup-matt-pocock-skills` to review it.
 
 The full workflow uses GitHub for its canonical parent specification and ticket sub-issues. Fast Workflow retains the exact locally approved Execution Plan and uses the same ignored checkpoint location. To resume a paused Fast run, explicitly invoke `$fast-workflow Continue the paused run` in its task/workspace with the recoverable plan and evidence. See the [shared checkpoint procedure](skills/ai-workflow/references/checkpoints.md). Ignored `.agents/runs/<feature-id>.json` files store disposable local controller checkpoints, while ignored `.agents/setup/receipt.json` carries non-authoritative setup provenance across tasks. Losing either local artifact never restores or implies approval; an explicit GitHub parent issue can reconstruct work facts, but old approvals are not silently restored.
 
 ## Gates and delivery
 
-Configuration reconciliation validates action-level provenance against the live Git diff before feature review. Canceled historical actions remain in the ledger and pass only with independently proven base/live restoration; equal endpoint hashes alone are insufficient. Delivery allows a clean index/worktree or exact unchanged baseline unrelated hunks disclosed in the existing Delivery Gate; that single approval also covers their continued presence. Deferred configuration requires an Exception-approved standalone GitHub follow-up, and a later run requires a new Workspace Gate after the originating PR merges. See the [complete configuration reconciliation guide](docs/configuration-reconciliation.md) for receipt and ledger schemas, routing, cancellation limits, trust boundaries, resume, and troubleshooting.
+Configuration reconciliation validates action-level provenance against the live Git diff before feature review. For clean baselines and live surfaces, exact contiguous commit history can prove commit-relative hunk coordinates across successive integrated tickets. Canceled historical actions remain in the ledger and pass only with independently proven base/live restoration; equal endpoint hashes alone are insufficient. Delivery allows a clean index/worktree or exact unchanged baseline unrelated hunks disclosed in the existing Delivery Gate; that single approval also covers their continued presence. Deferred configuration requires an Exception-approved standalone GitHub follow-up, and a later run requires a new Workspace Gate after the originating PR merges. See the [complete configuration reconciliation guide](docs/configuration-reconciliation.md) for receipt and ledger schemas, routing, cancellation limits, trust boundaries, resume, and troubleshooting.
 
 - **Setup Confirmation Gate:** authorizes only the displayed per-repository setup files.
 - **Workspace Gate:** authorizes the displayed branch/worktree or ownership change. The workflow preserves a name you supply or follows the repository convention (for example, `bugfix/SEARCH-2005-cloud-disconnect` or `feature/user-login`). It skips the automatic `codex/` prefix and verifies the checked-out name against your approval.
@@ -206,7 +208,7 @@ The controller keeps an ordered record of every ticket implementation/quality at
 
 ## Implementation plan
 
-The approved scope, sequence, acceptance criteria, and cross-repository rollout are in [Full Workflow v1 Implementation Plan](docs/plans/full-workflow-v1.md).
+The [architecture review guide](docs/README.md) records the 26 design decisions for Home Repo, shared harness and both controllers. The earlier [Full Workflow v1 Implementation Plan](docs/plans/full-workflow-v1.md) is historical. See the [integration matrix](evals/integration-matrix.md) for current validation and release blockers.
 
 ## Development
 

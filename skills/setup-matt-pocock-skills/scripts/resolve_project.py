@@ -68,9 +68,11 @@ def resolve(root: Path, alias: str | None) -> dict[str, str]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--target")
+    parser.add_argument("--target", action="append", default=[])
     args = parser.parse_args()
     try:
-        print(json.dumps(resolve(args.root, args.target)))
+        if len(args.target) > 1:
+            raise SetupError("Fast or standalone resolution requires at most one --target selector")
+        print(json.dumps(resolve(args.root, args.target[0] if args.target else None)))
     except (SetupError, OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(f"Project resolution failed: {exc}") from exc

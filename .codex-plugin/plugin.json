@@ -13,12 +13,12 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "AI Workflow",
-    "shortDescription": "Run features through a gated AI workflow.",
+    "shortDescription": "Run local and full engineering workflows.",
     "longDescription": "Use Fast Workflow for one reviewed local commit in a single repository. Use AI Workflow to drive one feature through repository setup, Project Contract discovery, Grill, GitHub specification and tickets, implement-spec planning, direct TDD with independent quality, ticket commits, verification, review, and explicitly approved pull-request delivery.",
     "developerName": "pong1013",
     "category": "Productivity",
     "capabilities": ["Interactive", "Write", "Multi-agent"],
     "websiteURL": "https://github.com/pong1013/ai-workflow",
-    "defaultPrompt": ["Use $ai-workflow to run this feature through review and explicitly approved delivery."]
+    "defaultPrompt": ["Use $ai-workflow for a feature through approved delivery, or $fast-workflow for one reviewed local commit."]
   }
 }

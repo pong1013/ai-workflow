@@ -1,0 +1,170 @@
+"""Compose staged workflow helpers against isolated Git fixtures.
+
+The fixture drives helper boundaries and performs local Git operations as the
+test controller. It does not invoke a Codex session or contact GitHub.
+"""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class StagedWorkflowFixture(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.folder = Path(workspace.name).resolve()
+        self.skills = shutil.copytree(ROOT / "skills", self.folder / "skills")
+        self.setup_scripts = self.skills / "setup-matt-pocock-skills/scripts"
+        self.full_scripts = self.skills / "ai-workflow/scripts"
+        self.backend = self.project("backend")
+        self.frontend = self.project("frontend")
+        self.home = self.project(
+            "home",
+            "--home-project", "api", "../backend", "example/backend",
+            "--home-project", "web", "../frontend", "example/frontend",
+        )
+
+    def cli(self, script, *args, ok=True):
+        proc = subprocess.run([sys.executable, str(script), *map(str, args)],
+                              text=True, capture_output=True)
+        self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        return proc.stdout
+
+    def git(self, folder, *args):
+        return subprocess.check_output(
+            ["git", "-C", str(folder), *args],
+            text=True, stderr=subprocess.PIPE,
+        ).strip()
+
+    def project(self, name, *options):
+        root = self.folder / name
+        root.mkdir()
+        self.git(root, "init", "-q", "-b", "main")
+        self.git(root, "config", "user.name", "Fixture")
+        self.git(root, "config", "user.email", "fixture@example.invalid")
+        self.git(root, "remote", "add", "origin", f"git@github.com:example/{name}.git")
+        setup = self.setup_scripts / "configure_repository.py"
+        args = (root, "--github-repository", f"example/{name}", "--contract-file",
+                ROOT / ".agents/project-contract.md", "--instruction-file", "AGENTS.md",
+                *options)
+        output = self.cli(setup, *args)
+        token = next(line.removeprefix("Setup plan token: ")
+                     for line in output.splitlines() if line.startswith("Setup plan token: "))
+        self.assertEqual(self.git(root, "status", "--porcelain"), "")
+        self.cli(setup, *args, "--apply", "--confirmed", "--workspace-confirmed",
+                 "--contract-confirmed", "--plan-token", token)
+        self.git(root, "add", ".")
+        self.git(root, "commit", "-qm", "initial fixture")
+        return root
+
+    def json_cli(self, script, data, *args):
+        fixture = self.folder / "helper-input.json"
+        fixture.write_text(json.dumps(data))
+        return json.loads(self.cli(script, fixture, *args))
+
+    def test_fast_staged_install_resolves_single_target_without_git_writes(self):
+        self.cli(ROOT / "scripts/validate_fast_workflow.py", self.skills)
+        before = {p: self.git(p, "show-ref") for p in (self.home, self.backend, self.frontend)}
+        result = json.loads(self.cli(self.setup_scripts / "resolve_project.py",
+                                     self.home, "--target", "api"))
+        self.assertEqual(result, {"mode": "home", "root": str(self.backend),
+                                  "repository": "example/backend"})
+        standalone = json.loads(self.cli(self.setup_scripts / "resolve_project.py", self.backend))
+        self.assertEqual(standalone["mode"], "standalone")
+        self.cli(self.setup_scripts / "resolve_project.py", self.home,
+                 "--target", "api", "--target", "web", ok=False)
+        for p, refs in before.items():
+            self.assertEqual(self.git(p, "show-ref"), refs)
+            self.assertEqual(self.git(p, "status", "--porcelain"), "")
+
+    def test_full_staged_resolution_schedule_and_verified_local_integration(self):
+        model = self.skills / "ai-workflow/references/state-machine.json"
+        self.cli(ROOT / "scripts/validate_state_machine.py", model)
+        plan = self.folder / "plan.json"
+        plan.write_text(json.dumps({
+            "specRepositories": ["example/backend", "example/frontend"],
+            "specificationIssue": "example/home#10",
+            "tickets": [
+                {"id": "A", "repositories": ["example/backend"], "blockers": [],
+                 "issue": "example/backend#1"},
+                {"id": "B", "repositories": ["example/frontend"], "blockers": [],
+                 "issue": "example/frontend#1"},
+                {"id": "C", "repositories": ["example/backend", "example/frontend"],
+                 "blockers": ["A", "B"], "issue": "example/home#11"},
+            ],
+        }))
+        result = json.loads(self.cli(self.full_scripts / "resolve_feature.py", self.home,
+                                     "--target", "api", "--target", "web", "--plan", plan))
+        self.assertEqual(result["specification"]["issue"], "example/home#10")
+        ticket_ids = [t["issue"] for t in result["tickets"]]
+        self.assertEqual(result["tickets"][2]["issueBlockers"], ticket_ids[:2])
+
+        snapshots = []
+        ready_tickets = []
+        for project, name in zip(result["projects"], ("backend", "frontend")):
+            root = Path(project["root"])
+            self.assertEqual(project["repository"], f"example/{name}")
+            base = self.git(root, "rev-parse", "HEAD")
+            self.git(root, "switch", "-qc", "feature/integration")
+            snapshot = {
+                "repositoryRoot": str(root), "integrationBranch": "feature/integration",
+                "ticketRoot": str(self.folder / f"ticket-{name}"),
+                "ticketBranch": "feature/ticket-1", "protectedBranches": ["main"],
+                "integrationHead": base, "ticketBase": base, "ticketHead": base,
+                "phase": "prepare", "approvedOperations": ["create-ticket-worktree",
+                "integrate-ticket-fast-forward"], "verifiedCommit": None,
+            }
+            prepared = self.json_cli(self.full_scripts / "ticket_workspace.py", snapshot)
+            self.assertFalse(Path(snapshot["ticketRoot"]).exists())
+            subprocess.run(prepared["argv"], check=True, capture_output=True)
+            snapshot["phase"] = "ready"
+            self.assertIsNone(self.json_cli(self.full_scripts / "ticket_workspace.py",
+                                           snapshot)["argv"])
+            snapshots.append(snapshot)
+            ready_tickets.append({
+                "id": f"example/{name}#1", "repository": f"example/{name}",
+                "blockers": [], "ownership": {"implementation": ["feature.txt"],
+                "quality": ["checks.txt"]}, "workspaceReady": True,
+            })
+
+        schedule = {"tickets": ready_tickets + [{
+            "id": ticket_ids[2], "blockers": ticket_ids[:2],
+            "ownershipByRepository": {name: {"implementation": ["feature.txt"], "quality": []}
+                                      for name in ("example/backend", "example/frontend")},
+            "workspaceReady": False,
+        }], "active": [], "completed": [], "availableSlots": 4}
+        initial = self.json_cli(self.full_scripts / "schedule_tickets.py", schedule)
+        self.assertEqual(initial["dispatch"], ticket_ids[:2])
+        self.assertEqual(initial["remainingSlots"], 0)
+        self.assertEqual(initial["waiting"], {ticket_ids[2]: "dependencies"})
+
+        for snapshot in snapshots:
+            ticket_root = Path(snapshot["ticketRoot"])
+            (ticket_root / "feature.txt").write_text("change\n")
+            (ticket_root / "checks.txt").write_text("fixture acceptance\n")
+            self.git(ticket_root, "add", "feature.txt", "checks.txt")
+            self.git(ticket_root, "commit", "-qm", "fixture accepted work")
+            tip = self.git(ticket_root, "rev-parse", "HEAD")
+            snapshot.update(phase="integrate", ticketHead=tip, verifiedCommit=tip)
+            verdict = self.json_cli(self.full_scripts / "ticket_workspace.py", snapshot)
+            subprocess.run(verdict["argv"], check=True, capture_output=True)
+            repository = Path(snapshot["repositoryRoot"])
+            self.assertEqual(self.git(repository, "rev-parse", "HEAD"), tip)
+            self.assertEqual(self.git(repository, "rev-parse", "main"), snapshot["ticketBase"])
+            self.assertEqual(self.git(repository, "status", "--porcelain"), "")
+        schedule["completed"] = ticket_ids[:2]
+        schedule["tickets"][2]["workspaceReady"] = True
+        self.assertEqual(self.json_cli(self.full_scripts / "schedule_tickets.py",
+                                       schedule)["dispatch"], [ticket_ids[2]])
+        self.assertEqual(self.git(self.home, "status", "--porcelain"), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

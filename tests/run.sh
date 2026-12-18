@@ -1992,6 +1992,7 @@ run_test "all workflow Skills are explicit-only" test_explicit_invocation_metada
 run_test "published assets contain no scaffold placeholders" test_no_placeholders
 run_test "all relative Markdown links resolve" test_all_markdown_links
 run_test "fast-workflow validates the local execution plan boundary" python3 "${ROOT_DIR}/tests/fast_workflow_acceptance.py"
+run_test "staged workflow helper composition in disposable Git fixtures" python3 "${ROOT_DIR}/tests/staged_workflow_fixture.py"
 run_test "shared retry checkpoint preserves bounded scope history and fails closed on resume" python3 "${ROOT_DIR}/tests/retry_acceptance.py"
 run_test "v3 state and authorization model passes" test_state_model
 run_test "state model routes all completed tickets through configuration reconciliation" test_state_model_requires_configuration_reconciliation
@@ -2125,6 +2126,7 @@ run_test "reconciliation rejects binary baseline mode drift without an event" te
 run_test "reconciliation rejects hidden raw-byte drift with a lossy textconv and visible hunk" test_reconciliation_rejects_stale_textconv_event
 run_test "Delivery validates concrete Git residuals and approved standalone deferral evidence" python3 "${ROOT_DIR}/tests/delivery_acceptance.py"
 run_test "Reconciliation preserves proven canceled action histories and rejects forged anchors" python3 "${ROOT_DIR}/tests/cancellation_acceptance.py"
+run_test "Reconciliation validates commit-relative history and approved knowledge ownership" python3 "${ROOT_DIR}/tests/commit_history_acceptance.py"
 run_test "runtime safety contract is wired" test_runtime_safety_contract
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
 

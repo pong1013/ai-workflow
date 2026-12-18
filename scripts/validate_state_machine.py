@@ -308,6 +308,9 @@ EXPECTED_RECONCILIATION_POLICY = {
         "semanticOrScopeOrContractConflict": "exception",
     },
     "projectKnowledge": "approved-ticket-or-explicit-alternative",
+    "commitHistory": {"scope": "clean-baseline-and-live-surfaces",
+                      "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks",
+                      "knowledge": "bound-ticket-and-ignored-terminal-snapshot"},
     "legacyCheckpointWithoutEvidence": "unverified",
     "blocksOn": [
         "invalid-provenance",
@@ -756,6 +759,175 @@ def cancelled_chain_anchor(
     return sha256_bytes(original)
 
 
+def committed_entries(root: Path, parent: str, commit: str) -> dict[tuple[str, str], tuple[str, str]]:
+    """Read exactly one commit's Git-canonical changed hunk sides and modes."""
+    common = ("--no-ext-diff", "--no-textconv", "--no-renames")
+    records = git(root, "diff", *common, "--raw", "-z", parent, commit, "--").split(b"\0")
+    result = {}
+    for index in range(0, len(records) - 1, 2):
+        fields = records[index].split()
+        relative = records[index + 1].decode("utf-8", errors="surrogateescape")
+        before_mode, after_mode = fields[0][1:], fields[1]
+        if {before_mode, after_mode} - {b"000000", b"100644", b"100755", b"120000"}:
+            raise ReconciliationError("unsupported commit-history path mode")
+        patch = git(root, "diff", *common, "--binary", "--unified=0", parent, commit,
+                    "--", f":(literal){relative}")
+        hunks = text_hunks(patch)
+        if hunks and b"GIT binary patch" not in patch and b"Binary files " not in patch:
+            for identifier, _, before, after in hunks:
+                result[relative, identifier] = (sha256_bytes(before), sha256_bytes(after))
+        else:
+            before = commit_file_bytes(root, parent, relative)
+            after = commit_file_bytes(root, commit, relative)
+            result[relative, "whole-file"] = (sha256_bytes(before), sha256_bytes(after))
+        if before_mode != after_mode:
+            result[relative, "file-mode"] = (sha256_bytes(before_mode), sha256_bytes(after_mode))
+    return result
+
+
+def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
+                               baseline: dict[str, Any], events: dict[int, dict[str, Any]]) -> None:
+    """Prove shifted commit-relative identities without changing their recorded coordinates."""
+    root = root.resolve()
+    empty_hashes = dict.fromkeys(("staged", "unstaged", "untracked"), sha256_bytes(b""))
+    if (baseline["entries"] or baseline.get("pendingDiffHashes") != empty_hashes
+            or pending_diff_hashes(root) != empty_hashes):
+        raise ReconciliationError("commit-history evidence requires clean baseline and live surfaces")
+    # The old hunk-chain validator remains the route for pending or imported changes.
+    if instance.get("setupReceiptImports") != [] or instance.get("approvedAlternatives", []):
+        raise ReconciliationError("commit-history evidence does not cover receipts or Exception alternatives")
+    flags = git(root, "ls-files", "-v", "-z").split(b"\0")
+    if any(flag and (flag[:1].islower() or flag[:1] == b"S") for flag in flags):
+        raise ReconciliationError("commit-history evidence requires visible tracked files")
+    if git(root, "replace", "-l"):
+        raise ReconciliationError("commit-history evidence cannot use Git replacement objects")
+
+    history = require_list(instance.get("commitHistory"), "commitHistory")
+    rounds = require_list(instance.get("roundLedger"), "roundLedger")
+    commits = git(root, "rev-list", "--reverse", "--first-parent", f"{base}..HEAD").decode().splitlines()
+    if len(commits) != len(history):
+        raise ReconciliationError("commit-history coverage must match every commit")
+    parent = base
+    consumed: set[int] = set()
+    scopes = {}
+    previous_event = 0
+    for actual, value in zip(commits, history):
+        record = require_mapping(value, "commitHistory record")
+        ticket = require_string(record.get("ticket"), "commitHistory.ticket")
+        approval = require_string(record.get("approvalReference"), "commitHistory.approvalReference")
+        if not approval.strip():
+            raise ReconciliationError("commit-history approval reference is blank")
+        require_string(record.get("commit"), "commitHistory.commit")
+        require_string(record.get("baseline"), "commitHistory.baseline")
+        parents = git(root, "rev-list", "--parents", "-n", "1", actual).decode().split()
+        if (record["commit"] != actual or record["baseline"] != parent
+                or parents != [actual, parent]):
+            raise ReconciliationError("commit-history must bind exact contiguous single-parent commits")
+        matching = [v for v in rounds if isinstance(v, dict)
+                    and v.get("sequence") == record.get("roundSequence")]
+        if len(matching) != 1 or type(record.get("roundSequence")) is not int:
+            raise ReconciliationError("commit-history requires a unique accepted round")
+        attempt = matching[0]
+        round_ticket = str(attempt.get("ticket"))
+        if round_ticket.isdecimal():
+            round_ticket = "#" + round_ticket
+        # Historical rounds may omit outcome. Concrete accepted commit, check
+        # and review evidence below still must verify independently.
+        if (attempt.get("scope") != "ticket" or round_ticket != ticket
+                or attempt.get("baseline") != parent
+                or attempt.get("commit") != actual or attempt.get("outcome", "pass") != "pass"):
+            raise ReconciliationError("commit-history approval and accepted round do not bind the commit")
+        checks = require_list(attempt.get("checks"), "accepted round checks")
+        if not any(isinstance(c, dict) and c.get("outcome") == "pass" for c in checks):
+            raise ReconciliationError("commit-history accepted round has no passing check")
+        for check in checks:
+            check = require_mapping(check, "accepted round check")
+            require_string(check.get("command"), "accepted round check command")
+            if check.get("outcome") == "not-applicable":
+                require_string(check.get("reason"), "accepted round check reason")
+            elif check.get("outcome") != "pass":
+                raise ReconciliationError("commit-history accepted round has failing checks")
+        for key in ("standardsReview", "specReview"):
+            review = attempt.get(key)
+            passed = (review == "pass" or isinstance(review, str) and review.startswith("pass:"))
+            if isinstance(review, dict):
+                passed = review.get("outcome") == "pass"
+            if not passed:
+                raise ReconciliationError("commit-history requires both accepted review axes")
+        expected = committed_entries(root, parent, actual)
+        actual_events = {}
+        for sequence, event in events.items():
+            if event.get("commit") != actual:
+                continue
+            if (event.get("baseline") != parent or event.get("ticket") != ticket
+                    or event["provenance"] != "ticket-owned" or event["stage"] != "ticket-work"
+                    or sequence <= previous_event
+                    or sequence in consumed):
+                raise ReconciliationError("commit-history event authority, order or baseline mismatch")
+            key = entry_key(event)
+            if key in actual_events:
+                raise ReconciliationError("duplicate commit-history hunk")
+            actual_events[key] = (event["beforeHash"], event["afterHash"])
+            consumed.add(sequence)
+            previous_event = sequence
+        if not expected or expected != actual_events:
+            raise ReconciliationError("commit-history diff and mutation ledger do not match")
+        scopes[actual] = (parent, ticket, approval, expected)
+        parent = actual
+
+    bindings = require_list(instance.get("knowledgeBindings", []), "knowledgeBindings")
+    bound_paths = set()
+    for value in bindings:
+        binding = require_mapping(value, "knowledge binding")
+        path = require_string(binding.get("path"), "knowledge binding path")
+        commit = require_string(binding.get("commit"), "knowledge binding commit")
+        ticket = require_string(binding.get("ticket"), "knowledge binding ticket")
+        approval = require_string(binding.get("approvalReference"), "knowledge binding approval")
+        snapshot = Path(require_string(binding.get("snapshotPath"), "knowledge binding snapshot"))
+        sequences = require_list(binding.get("eventSequences"), "knowledge binding sequences")
+        if (path in bound_paths or not sequences
+                or any(type(seq) is not int or seq not in events or seq in consumed for seq in sequences)
+                or sequences != sorted(set(sequences))):
+            raise ReconciliationError("invalid or duplicate knowledge binding sequence")
+        bound_paths.add(path)
+        if commit not in scopes or scopes[commit][1:3] != (ticket, approval):
+            raise ReconciliationError("knowledge binding lacks matching approved commit")
+        parent, _, _, diff = scopes[commit]
+        # A pending whole-file Grill artifact cannot share its path with
+        # intervening committed history, even if a later commit removed it.
+        previous_commits = commits[:commits.index(commit)]
+        if any(key[0] == path for previous in previous_commits for key in scopes[previous][3]):
+            raise ReconciliationError("knowledge binding path changed before its approved addition")
+        if (not any(key[0] == path for key in diff)
+                or git(root, "ls-tree", "-z", base, "--", f":(literal){path}")
+                or git(root, "ls-tree", "-z", parent, "--", f":(literal){path}")
+                or not git(root, "ls-tree", "-z", commit, "--", f":(literal){path}")):
+            raise ReconciliationError("knowledge binding must name a newly added path")
+        if (snapshot.is_absolute() or ".." in snapshot.parts
+                or snapshot.parts[:2] != (".agents", "runs")):
+            raise ReconciliationError("knowledge snapshot must be repository-local ignored runtime evidence")
+        target = root / snapshot
+        if (target.resolve() != target or not target.is_file()
+                or git(root, "ls-files", "-z", "--", f":(literal){snapshot.as_posix()}")):
+            raise ReconciliationError("missing, tracked or unsafe knowledge snapshot")
+        git(root, "check-ignore", "--", snapshot.as_posix())
+        chain = [events[sequence] for sequence in sequences]
+        if any(event["path"] != path or event["hunk"] != "whole-file"
+               or event["stage"] != "grill" or event["provenance"] != "project knowledge"
+               or event.get("ticket") not in (None, ticket) or event.get("commit") is not None
+               or event.get("baseline") is not None for event in chain):
+            raise ReconciliationError("knowledge binding does not cover whole-file Grill history")
+        first_commit_sequence = min(seq for seq in consumed if events[seq].get("commit") == commit)
+        if (sequences[-1] >= first_commit_sequence
+                or chain[0]["beforeHash"] != sha256_bytes(b"")
+                or any(a["afterHash"] != b["beforeHash"] for a, b in zip(chain, chain[1:]))
+                or chain[-1]["afterHash"] != sha256_bytes(target.read_bytes())):
+            raise ReconciliationError("knowledge snapshot does not anchor the complete historical hash chain")
+        consumed.update(sequences)
+    if consumed != set(events):
+        raise ReconciliationError("unexplained commit-history or knowledge mutation event")
+
+
 def validate_reconciliation_instance(root: Path, instance_path: Path) -> None:
     try:
         instance = require_mapping(
@@ -818,6 +990,10 @@ def validate_reconciliation_instance(root: Path, instance_path: Path) -> None:
         require_hash(event.get("afterHash"), f"mutationLedger[{index - 1}].afterHash")
         event_by_sequence[index] = event
         chains.setdefault(entry_key(event), []).append(event)
+
+    if "commitHistory" in instance:
+        validate_committed_history(root, instance, resolved_instance_base, baseline, event_by_sequence)
+        return
 
     alternatives = require_list(instance.get("approvedAlternatives", []), "approvedAlternatives")
     alternative_sequences: set[int] = set()
