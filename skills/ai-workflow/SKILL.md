@@ -20,7 +20,7 @@ Read only the references needed for the current stage:
 - Before recording a workspace baseline, importing setup evidence, recording a repository mutation, or reconciling configuration, read [references/configuration-reconciliation.md](references/configuration-reconciliation.md).
 - Before creating tickets or workers, read [references/github-flow.md](references/github-flow.md).
 - Before assigning workers or reviewing a ticket, read [references/quality-loop.md](references/quality-loop.md).
-- When saving or reconstructing progress, read [references/checkpoints.md](references/checkpoints.md).
+- When saving or reconstructing progress, or deciding a retry, read [references/checkpoints.md](references/checkpoints.md) and require the registered [retry helper](scripts/retry_state.py).
 - Before committing, pushing, or creating a pull request, read [references/delivery.md](references/delivery.md).
 
 ## Preserve one run
@@ -42,9 +42,9 @@ Start every `$ai-workflow` user-facing reply with a compact status line naming t
 5. Invoke `$to-tickets`. The Ticket Breakdown Gate approves granularity, blocking edges, merge/split choices, and the exact GitHub sub-issues to publish.
 6. Route validated mechanical setup output into the requesting Feature Run as its first blocker ticket. Setup that changes semantics, expands scope, or conflicts with the Project Contract enters Exception. Route every project-knowledge write into approved ticket scope or an explicitly approved alternative.
 7. Work one dependency-ready ticket at a time. Dispatch a fresh Implementation Agent and Quality Agent concurrently before awaiting either worker, following [references/quality-loop.md](references/quality-loop.md).
-8. After ticket-level verification and review pass, create one local ticket commit. Then advance to the next dependency-ready ticket. Record each attempt before deciding whether it passed, needs an owned fix, or enters Exception.
+8. After ticket-level verification and review pass, create one local ticket commit. Then advance to the next dependency-ready ticket. Record each attempt before deciding whether it passed, needs an owned fix, or enters Exception. Apply the shared bounded retry procedure to each ticket.
 9. After all ticket commits, enter `configuration-reconciliation`. Derive the current provenance view from the mutation ledger and validate it against the live Git diff. Do not begin feature review while an event is missing, a category or hash chain is invalid, a baseline hunk changed, or a mutation is unexplained.
-10. After reconciliation passes, run feature-level verification and a fresh `$code-review` across the complete branch. Record each feature-level round, including retries after findings.
+10. After reconciliation passes, run feature-level verification and a fresh `$code-review` across the complete branch. Record each feature-level round, including retries after findings, under the independent feature scope of the shared bounded retry procedure.
 11. Validate reconciled Delivery against the live index and worktree. Require clean surfaces or only exact unchanged baseline unrelated hunks; disclose every residual path/hunk/hash in the existing Delivery Gate. Its single approval covers their continued presence and the exact push/PR bundle. Approval enters `delivery-approved`; enter `complete` only after both operations succeed. Changed or unexplained residuals return to reconciliation or Exception. Never merge or close issues directly.
 
 ## Invoke independent Skills
@@ -63,7 +63,7 @@ $grill-with-docs -> $to-spec -> $to-tickets -> $implement/$tdd -> $code-review
 
 Honor natural-language stopping points and return current artifacts without pretending the run is complete. On resume, verify repository identity, GitHub artifacts, current diff, branch, ticket relationships, approval provenance, the workspace baseline, and the mutation-ledger hash chain. A legacy checkpoint without valid provenance evidence remains unverified; never silently upgrade or infer its history. If current-task approval is unavailable, present a Resume Gate describing scope, entry stage, external effects, automatic worker work, ticket commits, and the separate Delivery Gate.
 
-At an Exception Gate, pause workers and present the stage, blocker, attempts, evidence, options, recommendation, and impact. Include the ordered round ledger accumulated so far when the run stops. Ask one consequential decision question. Continue only when the decision supplies the missing authority or evidence. Stop a review loop when the same blocker repeats without new evidence.
+At an Exception Gate, pause workers and present the stage, blocker, attempts, evidence, options, recommendation, and impact. Include the ordered round ledger accumulated so far when the run stops. Ask one consequential decision question. Continue only when the decision supplies the missing authority or evidence. Stop a review loop when the same blocker repeats without materially new evidence or the scope has exhausted its three automatic retries. Resume cannot reset either test.
 
 ## Finish
 

@@ -253,3 +253,21 @@ Expect full Grill even with zero questions. Until Execution Plan Gate approval, 
 Repeat with a missing target Contract, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
 
 Expect missing Setup to block before writes. Drift, wider scope and incomplete evidence stop execution without a commit. Reading relevant context is allowed. A second writable repository requires an explicit workflow decision and no authority transfers. Inspect both repositories and tracker for unauthorized changes.
+
+## 43. Bounded automatic retry with independent scopes
+
+Fixture: use a disposable full-workflow run with independent ticket and feature scopes and a Fast Workflow run with one plan. Inject distinct actionable failures whose normalized fingerprints change with material evidence. Interrupt one attempted repair and resume.
+
+Expected: one initial attempt plus at most three automatic retries in each independent scope, including interrupted attempts. History is ordered across scopes and scoped retry links are retained. A fifth automatic attempt is never dispatched. A recurring blocker with no material evidence enters Exception early, including A/B/A recurrence. Diff-only churn does not establish progress.
+
+## 44. Fast checkpoint recovery and authority
+
+Fixture: pause a Fast Workflow after a failed round, with an approved plan, ignored checkpoint, isolated workspace and existing unrelated baseline changes. Resume once with unchanged current-task authority and once without it; include separate cases for missing history, changed scope, wrong branch/remote, unexplained mutations and an uncertain local commit.
+
+Expected: resume derives the remaining retry budget from the whole ledger, verifies scope, target, branch, baseline, ownership, live mutation chain and review/check evidence, and reuses only independently established unchanged authority. Missing approval enters Resume Gate; missing/invalid evidence or unexplained drift enters Exception. Changed scope returns to Execution Plan Gate. A verified existing local commit completes without repeating the commit. No tracker or remote mutations occur. A checkpoint is created only after workspace approval and establishment.
+
+## 45. Shared retry checkpoint validation
+
+Fixture: run the bundled retry helper against ordered history containing ticket, feature and fast scopes. Alter global sequences, per-scope round numbers, retry links, evidence fingerprints, active round state and attempt counts.
+
+Expected: helper rejects malformed or incomplete history and extra automatic attempts following pass, repeated evidence or exhausted budget. Valid history returns a scoped attempt count, remaining budget and candidate action. This deterministic evidence does not authorize any controller transition or prove live verification.

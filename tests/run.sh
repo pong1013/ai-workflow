@@ -1990,6 +1990,7 @@ run_test "all workflow Skills are explicit-only" test_explicit_invocation_metada
 run_test "published assets contain no scaffold placeholders" test_no_placeholders
 run_test "all relative Markdown links resolve" test_all_markdown_links
 run_test "fast-workflow validates the local execution plan boundary" python3 "${ROOT_DIR}/tests/fast_workflow_acceptance.py"
+run_test "shared retry checkpoint preserves bounded scope history and fails closed on resume" python3 "${ROOT_DIR}/tests/retry_acceptance.py"
 run_test "v3 state and authorization model passes" test_state_model
 run_test "state model routes all completed tickets through configuration reconciliation" test_state_model_requires_configuration_reconciliation
 run_test "state model rejects bypassing configuration reconciliation" test_state_model_rejects_reconciliation_bypass

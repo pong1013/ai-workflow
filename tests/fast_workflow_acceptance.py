@@ -45,6 +45,11 @@ class FastWorkflowAcceptance(unittest.TestCase):
             ("effects", "issues", True),
             ("effects", "push", True),
             ("effects", "pullRequest", True),
+            ("retryPolicy", "maximumAutomaticRetries", 4),
+            ("retryPolicy", "noProgress", "retry"),
+            ("retryPolicy", "counter", "reset-on-resume"),
+            ("retryPolicy", "resume", "trust-checkpoint"),
+            ("retryPolicy", "helper", "different.py"),
         ):
             with self.subTest(field=field):
                 model = json.loads(original)
@@ -62,6 +67,8 @@ class FastWorkflowAcceptance(unittest.TestCase):
         for dependency in (
             "ai-workflow/references/harness.md",
             "ai-workflow/references/preflight.md",
+            "ai-workflow/references/checkpoints.md",
+            "ai-workflow/scripts/retry_state.py",
             "setup-matt-pocock-skills/scripts/resolve_project.py",
             "domain-modeling/SKILL.md",
             "grilling/SKILL.md",

@@ -164,6 +164,14 @@ EXPECTED_QUALITY_POLICY = {
         "sameBlockerWithoutNewEvidence": "exception",
     },
 }
+EXPECTED_RETRY_POLICY = {
+    "maximumAutomaticRetries": 3,
+    "scopes": ["ticket", "feature", "fast"],
+    "counter": "derive-from-ordered-history",
+    "noProgress": "exception",
+    "resume": "verify-live-evidence-and-current-authority",
+    "helper": "scripts/retry_state.py",
+}
 EXPECTED_ROUND_LEDGER_POLICY = {
     "ordered": True,
     "scopes": ["ticket", "feature"],
@@ -176,6 +184,7 @@ EXPECTED_ROUND_LEDGER_POLICY = {
         "checks",
         "standardsReview",
         "specReview",
+        "outcome",
         "nextAction",
     ],
     "checkRequiredFields": ["command", "outcome"],
@@ -1054,6 +1063,8 @@ def main() -> None:
 
     if model.get("qualityPolicy") != EXPECTED_QUALITY_POLICY:
         errors.append("quality policy differs from the v1 contract")
+    if json.dumps(model.get("retryPolicy"), sort_keys=True) != json.dumps(EXPECTED_RETRY_POLICY, sort_keys=True):
+        errors.append("retry policy differs from the workflow contract")
     if model.get("roundLedgerPolicy") != EXPECTED_ROUND_LEDGER_POLICY:
         errors.append("round ledger policy differs from the workflow contract")
     if model.get("workspaceBaselinePolicy") != EXPECTED_WORKSPACE_BASELINE_POLICY:

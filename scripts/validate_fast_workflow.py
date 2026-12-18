@@ -9,6 +9,7 @@ import yaml
 
 RESOURCES = {
     "preflight": "../ai-workflow/references/preflight.md",
+    "checkpoints": "../ai-workflow/references/checkpoints.md",
     "sharedHarness": "../ai-workflow/references/harness.md",
     "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
 }
@@ -22,8 +23,16 @@ EXPECTED = {
     "stageSkills": METHODS,
     "states": [
         "preflight", "grill", "execution-plan-gate", "workspace", "parallel-work",
-        "verification", "review", "local-commit", "complete", "exception",
+        "verification", "review", "local-commit", "complete", "resume-gate", "exception",
     ],
+    "retryPolicy": {
+        "maximumAutomaticRetries": 3,
+        "scopes": ["ticket", "feature", "fast"],
+        "counter": "derive-from-ordered-history",
+        "noProgress": "exception",
+        "resume": "verify-live-evidence-and-current-authority",
+        "helper": "../ai-workflow/scripts/retry_state.py",
+    },
     "constraints": {
         "writableRepositories": 1,
         "beforeApproval": "read-only",
@@ -48,6 +57,8 @@ def validate(skills: Path) -> None:
     for resource in RESOURCES.values():
         if not (controller / resource).is_file():
             raise ValueError(f"missing fast-workflow dependency {resource}")
+    if not (controller / EXPECTED["retryPolicy"]["helper"]).is_file():
+        raise ValueError("missing shared retry helper")
     required = {"fast-workflow", "grilling", "domain-modeling", "setup-matt-pocock-skills"}
     for methods in METHODS.values():
         required.update(methods)

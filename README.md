@@ -157,7 +157,7 @@ $ai-workflow Continue from GitHub spec #123.
 $ai-workflow Continue from the existing tickets for #123.
 ```
 
-New features always pass through Grill, which may finish immediately when no consequential decision remains. Resume from a specification or tickets requires current approval provenance or a fresh Resume Gate.
+New features always pass through Grill, which may finish immediately when no consequential decision remains. Resume from a specification or tickets requires current approval provenance or a fresh Resume Gate. Both workflows retain their retry budgets and failed attempts across sessions. Each full-workflow ticket and final feature review, and the Fast Execution Plan as a whole, have one initial attempt and at most three automatic retries when evidence materially advances. A repeated blocker or exhausted budget enters Exception.
 
 For example, a Grill reply begins with `Stage: grill | Progress: workspace established | Pending: Q1 decision | Next: evaluate the answer`, followed by one decision question. A Gate reply names its Gate and shows the exact action awaiting approval. The question number indicates sequence, not a fixed total.
 
@@ -174,7 +174,7 @@ The workflow reads:
 
 If Matt setup is missing, `$ai-workflow` stops before creating a Feature Run. A missing or incomplete Project Contract also blocks run creation. Explicitly run `$setup-matt-pocock-skills` to review it.
 
-GitHub stores the canonical parent specification and ticket sub-issues. Ignored `.agents/runs/<feature-id>.json` files store disposable local controller checkpoints, while ignored `.agents/setup/receipt.json` carries non-authoritative setup provenance across tasks. Losing either local artifact never restores or implies approval; an explicit GitHub parent issue can reconstruct work facts, but old approvals are not silently restored.
+The full workflow uses GitHub for its canonical parent specification and ticket sub-issues. Fast Workflow retains the exact locally approved Execution Plan and uses the same ignored checkpoint location. To resume a paused Fast run, explicitly invoke `$fast-workflow Continue the paused run` in its task/workspace with the recoverable plan and evidence. See the [shared checkpoint procedure](skills/ai-workflow/references/checkpoints.md). Ignored `.agents/runs/<feature-id>.json` files store disposable local controller checkpoints, while ignored `.agents/setup/receipt.json` carries non-authoritative setup provenance across tasks. Losing either local artifact never restores or implies approval; an explicit GitHub parent issue can reconstruct work facts, but old approvals are not silently restored.
 
 ## Gates and delivery
 

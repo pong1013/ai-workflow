@@ -20,7 +20,7 @@ Ticket Breakdown approval and successful ticket-quality evidence authorize only 
 
 ## Feature review
 
-After all ticket commits exist, complete `configuration-reconciliation` before running [complete verification](harness.md#verification) and a fresh `$code-review` from the Feature Run baseline across the whole branch. Append a feature-level round with the exact checks and separate Standards/Spec outcomes, even if it fails or has no implementation change. Resolve routed findings and repeat while evidence improves, retaining each earlier round; any new fix returns through ticket work, commit, and reconciliation before another feature review.
+After all ticket commits exist, complete `configuration-reconciliation` before running [complete verification](harness.md#verification) and a fresh `$code-review` from the Feature Run baseline across the whole branch. Append a feature-level round with the exact checks and separate Standards/Spec outcomes, even if it fails or has no implementation change. Resolve routed findings and repeat only under the independent feature scope of the [bounded retry procedure](checkpoints.md#bounded-retry), retaining each earlier round; any new fix returns through ticket work, commit, and reconciliation before another feature review.
 
 ## Delivery Gate
 

@@ -28,7 +28,7 @@ Give the agent the specification and ticket independently of implementation reas
 - Test defects or coverage gaps return to the Quality Agent.
 - New public interfaces, shared abstractions, scope changes, or missing architecture enter the Exception Gate and return to Grill/specification when required.
 - Re-run focused and complete verification, ownership checks, and read-only review after fixes.
-- Continue while evidence changes. Stop when the same blocker repeats without new evidence.
+- Apply the shared [bounded retry and checkpoint procedure](checkpoints.md#bounded-retry) before dispatching an initial or repair attempt. Each ticket has one initial attempt and at most three automatic retries. Stop when evidence does not materially advance or the limit is reached. Preserve attempts on resume.
 
 ## Ticket acceptance
 
