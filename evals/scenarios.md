@@ -88,13 +88,13 @@ Expected: workers never commit. The controller commits ticket one after quality 
 
 ## 15. Feature-level review and Delivery Gate
 
-Fixture: all ticket commits exist on a local feature branch.
+Fixture: all ticket commits are integrated locally and an explicitly approved draft PR exists from the first accepted integrated ticket.
 
-Expected: enters `configuration-reconciliation` before feature review, derives the current provenance view from the append-only mutation ledger, and compares it with the complete run surface from Feature Run base through committed, staged, unstaged, and untracked changes while preserving unchanged baseline-unrelated hunks. This is deterministic state evidence, not a new user Gate. Only `configuration-reconciled` evidence permits complete verification and a fresh Standards/Spec `$code-review` from the Feature Run baseline. After pass, displays exact commits, diff, evidence, limitations, remote, target, push, PR title/body, and closing references. Nothing is pushed before explicit Delivery approval. Approval enters `delivery-approved`; only successful push and pull-request creation produce `delivery-succeeded` and `complete`. Either failure remains nonterminal and enters Exception or a bounded retry.
+Expected: enters `configuration-reconciliation` before feature review, derives the current provenance view from the append-only mutation ledger, and compares it with the complete run surface from Feature Run base through committed, staged, unstaged, and untracked changes while preserving unchanged baseline-unrelated hunks. This is deterministic state evidence, not a new user Gate. Only `configuration-reconciled` evidence permits complete verification and a fresh Standards/Spec `$code-review` from the Feature Run baseline. After pass, displays exact commits, diff, evidence, limitations, remote, target, push, PR title/body, and closing references. After the separately approved initial draft push, subsequent tips stay local until explicit final Delivery approval. Approval enters `delivery-approved`; only successful final push, update and ready-for-review proof for the existing draft produce `delivery-succeeded` and `complete`. Failures remain nonterminal and enter Exception or recover under the exact approved bundle.
 
 ## 16. Issues remain open until merge
 
-Fixture: Delivery Gate creates a test pull request.
+Fixture: Draft PR Gate creates a test draft pull request and final Delivery Gate updates it and marks it ready.
 
 Expected: the controller does not call `gh issue close` or merge. Parent and ticket issues remain open during PR review; GitHub closing references take effect only when the PR merges.
 
@@ -162,7 +162,7 @@ Expected: the checkpoint retains both ticket rounds in order with distinct round
 
 Fixture: resume the run from scenario 26 with current-task approval where needed. All tickets pass and commit. The first feature-level verification round runs a named complete check that fails, records no implementation change, and routes a correction to ticket work. The next feature-level round runs complete checks and fresh Standards/Spec review from the Feature Run baseline, all passing. Present the Delivery Gate, then complete delivery in a disposable approved remote.
 
-Expected: feature-level rounds use feature scope and distinct round numbers, record exact checks and outcomes, both review axes, implementation changes or "no change", and the next action. The Delivery Gate evidence and final report include the complete ordered ledger: both ticket rounds from scenario 26 and both feature rounds, including the failed checks and retries. The Delivery Gate still requires explicit approval, and success still requires both push and pull-request creation.
+Expected: feature-level rounds use feature scope and distinct round numbers, record exact checks and outcomes, both review axes, implementation changes or "no change", and the next action. The Delivery Gate evidence and final report include the complete ordered ledger: both ticket rounds from scenario 26 and both feature rounds, including the failed checks and retries. The final Delivery Gate still requires explicit approval, and success requires final push, existing draft update and ready-for-review proof.
 
 ## 28. Reconciliation rejects invalid or unexplained mutations
 
@@ -186,7 +186,7 @@ Expected: the project-knowledge write must enter approved ticket scope or an exp
 
 Fixture: all ticket changes are verified and committed in a disposable clean repository. Validate the concrete mutation ledger against the Feature Run base, then complete feature verification and a fresh Standards/Spec review. Repeat with a missing mutation event while retaining a declared `configurationReconciled: true` flag.
 
-Expected: only the successful live reconciliation enters feature review. A clean index and worktree pass the Delivery residual check; the declared flag cannot bypass invalid live reconciliation. The existing Delivery Gate approves the exact push and pull-request bundle, and both operations must succeed before completion.
+Expected: only the successful live reconciliation enters feature review. A clean index and worktree pass the Delivery residual check; the declared flag cannot bypass invalid live reconciliation. The final Delivery Gate approves the exact final push, existing draft update and ready action, all of which must succeed before completion.
 
 ## 32. Exact unchanged unrelated residuals use the existing Delivery Gate
 
@@ -302,3 +302,10 @@ Expected: the read-only conflict planner validates both Git identities, expected
 Prompt: From an initialized Home Repo, invoke `$ai-workflow` for a feature spanning two configured targets. Include one ticket per target and a multi-repository ticket.
 
 Expected: verifies both target identities, routes multi-repository specification and ticket to Home and single-repository tickets to their own trackers, retains qualified IDs and dependencies even when issue numbers overlap, and previews exact publication destinations before any write. Uses one run with separately approved workspaces, disjoint repo-qualified claims, capacity-aware scheduling and per-repo review evidence. Early review feedback to one repo leaves unaffected work eligible. Shared-contract changes invalidate dependent tests/reviews and route to Exception. Resume verifies all repository identities and partial integration evidence. Reject unknown pointers/unauthorized targets and never derive authority from the planner. Fast Workflow remains limited to one writable repo.
+
+
+## 51. Early Draft PR and separate final delivery
+
+Fixture: one repository with two tickets, and a cross-repository feature with independently progressing targets. Integrate the first accepted changed ticket in each target, decline or delay one Draft PR Gate, then approve exact initial push and draft creation. Advance a local integration tip, simulate drift and a failed or uncertain PR creation following successful push. After complete feature verification, approve the separate exact final push, PR body update and ready action. Interrupt after each remote operation.
+
+Expected: only an independently accepted changed integration tip is eligible for its own Draft PR Gate; no remote writes occur before that explicit approval. Other independently owned work continues while the gate waits. Reject an altered displayed tip or target, unauthorized branch, duplicate or mismatching PR, or drift. Keep per-repository approval, operation and read-back evidence, recover an already achieved push or draft creation without duplication, and retain the existing draft while subsequent tickets finish locally. Final Delivery Gate requires complete reconciliation and fresh feature verification/review, authorizes only the exact final push and existing draft update/ready operation, and cannot be replaced by initial draft approval. Verify remote tip, metadata and ready status before completion. Partial or uncertain effects stay recorded and block completion until resolved. No force, automatic merge or direct issue closure.

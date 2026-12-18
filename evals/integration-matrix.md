@@ -29,11 +29,11 @@ This is the release gate, not a roadmap claim. Deterministic checks prove reposi
 | Checkpoint loss and GitHub reconstruction | yes | not run | Requires existing disposable parent/tickets/branch and removal of only the test checkpoint. |
 | Two concurrent tasks, different features | yes | not run | Requires separate tasks and isolated branches/worktrees. |
 | Base-derived full Feature Run | yes | not run | Must run setup/preflight, Grill, spec, tickets, workers, ticket commits, feature review, and Delivery Gate. |
-| Delivery Gate to test pull request | yes | blocked | Requires an approved disposable remote and explicit Delivery Gate authorization. Issues must remain open until merge. |
+| Draft PR Gate and final Delivery Gate to test pull request | yes | blocked | Requires an approved disposable remote and separate explicit Draft PR and final Delivery authorization ([scenario 51](scenarios.md)). Verify partial-result recovery and issues remain open until merge. |
 | Implement Spec planning and route (46) | yes | not run | Verify independent read-only planning and distinct full/fast worker methods in fresh tasks. |
 | Fast Workflow (41–42) | yes | not run | Check the approval boundary, parallel work, scope stops and one local commit in fresh tasks. |
 | Post-restart `$ai-workflow` availability | yes | not run | Restart Codex after public install and invoke from a clean task. |
 | GitLab, Linear, Jira, local Markdown execution | no | unsupported | Deliberately outside 0.2. Setup may configure GitLab or Local Markdown truthfully, but `$ai-workflow` stops before a Feature Run. Linear, Jira, and other custom tracker configurations are rejected because this release defines no contract for them. |
-| Automatic merge or direct issue closure | no | unsupported | Deliberately prohibited. Delivery ends after pull-request creation. |
+| Automatic merge or direct issue closure | no | unsupported | Deliberately prohibited. Delivery ends when approved final tips are pushed and existing drafts are verified ready for review. |
 
 Do not mark version 0.2 release-ready while any required row is `blocked` or `not run`. Record commands, task identifiers, output, issue/PR URLs, and resulting state when a row is exercised; never replace evidence with a prose assertion.

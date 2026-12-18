@@ -104,10 +104,12 @@
     {"id": "integration-candidate-invalidated", "kind": "state-evidence"},
     {"id": "configuration-reconciled", "kind": "state-evidence"},
     {"id": "exception", "kind": "human-gate"},
+    {"id": "draft-pr", "kind": "human-gate"},
     {"id": "delivery", "kind": "human-gate"},
     {"id": "push-succeeded", "kind": "state-evidence"},
     {"id": "pull-request-created", "kind": "state-evidence"},
-    {"id": "delivery-operations-succeeded", "kind": "composite", "requires": ["push-succeeded", "pull-request-created"]},
+    {"id": "pull-request-ready", "kind": "state-evidence"},
+    {"id": "delivery-operations-succeeded", "kind": "composite", "requires": ["push-succeeded", "pull-request-created", "pull-request-ready"]},
     {"id": "contract-bootstrap-authority", "kind": "composite", "requires": ["setup-confirmation", "bootstrap-workspace", "contract-persistence"]},
     {"id": "feature-request-and-workspace", "kind": "composite", "requires": ["feature-request", "workspace-established"]},
     {"id": "approved-work-scope", "kind": "alternative", "requires": ["ticket-breakdown", "resume"]},
@@ -132,7 +134,10 @@
     {"operation": "commit-ticket", "state": "ticket-commit", "authorizedBy": "ticket-commit-authority"},
     {"operation": "integrate-ticket-fast-forward", "state": "ticket-commit", "authorizedBy": "ticket-integration-authority"},
     {"operation": "push-feature-branch", "state": "delivery-approved", "authorizedBy": "delivery"},
-    {"operation": "create-pull-request", "state": "delivery-approved", "authorizedBy": "delivery"},
+    {"operation": "push-draft-branch", "states": ["ticket-work", "ticket-commit"], "authorizedBy": "draft-pr"},
+    {"operation": "create-pull-request", "states": ["ticket-work", "ticket-commit"], "authorizedBy": "draft-pr"},
+    {"operation": "update-pull-request", "state": "delivery-approved", "authorizedBy": "delivery"},
+    {"operation": "mark-pull-request-ready", "state": "delivery-approved", "authorizedBy": "delivery"},
     {"operation": "create-deferred-configuration-follow-up", "state": "exception", "authorizedBy": "exception"}
   ],
   "qualityPolicy": {
@@ -203,6 +208,7 @@
     "legacyCheckpointWithoutEvidence": "unverified",
     "blocksOn": ["invalid-provenance", "broken-hash-chain", "missing-event", "changed-baseline-hunk", "unexplained-mutation"]
   },
+  "draftDeliveryPolicy": {"helper": "scripts/draft_delivery.py", "scope": "per-changed-repository", "trigger": "first-accepted-integrated-ticket", "states": ["eligible", "draft-pr-gate", "draft-pr-approved", "draft-open"], "transitions": [{"from": "eligible", "to": "draft-pr-gate", "event": "first-ticket-integrated"}, {"from": "draft-pr-gate", "to": "draft-pr-approved", "event": "approve-draft-pr", "authority": "draft-pr"}, {"from": "draft-pr-approved", "to": "draft-open", "event": "draft-operations-succeeded"}], "approval": "exact-repository-branch-tip-and-pr-content", "postDraftPush": "separate-delivery-gate", "completion": "verified-existing-pr-ready-for-review", "recovery": "observe-before-retrying"},
   "deliveryPolicy": {
     "requiresReconciliation": true,
     "pendingChanges": "clean-or-exact-unchanged-baseline-unrelated",

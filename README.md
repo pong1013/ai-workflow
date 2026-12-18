@@ -24,12 +24,15 @@ flowchart LR
     Q --> R
     R -->|"passed"| K["Controller ticket commit"]
     R -->|"owned findings"| I
-    K -->|"more tickets"| I
-    K -->|"all tickets"| CR["Configuration reconciliation"]
+    K -->|"first integrated ticket per repo"| DP["Draft PR Gate + approved draft"]
+    DP -->|"remaining tickets"| I
+    DP -->|"all tickets"| CR["Configuration reconciliation"]
+    K -->|"draft open or not required; more tickets"| I
+    K -->|"draft open or not required; all tickets"| CR
     CR -->|"configuration-reconciled"| F["Feature verify + review"]
     CR -->|"owned findings"| I
     F --> D["Delivery Gate"]
-    D --> PR["Push + pull request"]
+    D --> PR["Final push + update draft + ready"]
 ```
 
 Invoke either controller explicitly. The methods remain independently invokable:
@@ -189,7 +192,10 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
-- **Delivery Gate:** authorizes only the displayed branch push and pull-request creation. Approval enters `delivery-approved`; the run becomes complete only after both operations succeed.
+- **Draft PR Gate:** after the first independently accepted integrated ticket in each changed repository, authorizes the displayed initial push and creation of one draft PR. Later ticket changes remain local.
+- **Delivery Gate:** after complete feature verification and review, authorizes the displayed final push, update of the existing draft and ready-for-review action. Approval enters `delivery-approved`; the run becomes complete only after the final operations are verified for every changed repository.
+
+Draft and final delivery approvals are distinct. The controller records each remote effect and observes live GitHub state before retrying an uncertain action. See the [delivery procedure](skills/ai-workflow/references/delivery.md#draft-pr-gate).
 
 Full Workflow invokes `$implement-spec` to plan the approved ticket graph. Its scheduler considers dependency-ready tickets in approved order, reserves both worker roles according to live capacity and permits concurrent tickets when each has an independently established workspace and disjoint write ownership. Waiting tickets are reconsidered when prerequisites or capacity change. Each assigned Implementation Agent uses `$tdd` directly. Fast Workflow uses `$implement` and `$tdd`. Both implementation methods return evidence without committing. Each changed repository has an approved local integration branch. Each ticket gets its own approved branch and linked worktree. The controller synchronizes owned work to the current integration tip, repeats independent verification and review on the resulting diff, creates one local commit referencing the ticket, and fast-forwards the integration branch. When integration moves, the controller first distinguishes stale compatible work from actual conflicts. A read-only Merger Agent may trace the competing intents; an owned repair with clearly approved behavior can proceed in an explicitly approved replacement worktree with bounded retry, complete verification and independent review. New decisions or unrelated changes enter Exception. Dependent tickets become ready only after the accepted commit is integrated. Workers never mutate branch or worktree metadata. See the [ticket workspace and integration procedure](skills/ai-workflow/references/workspace-and-contract.md#ticket-workspaces-and-integration). Issues stay open throughout local work and pull-request review; closing references take effect only when the pull request merges.
 

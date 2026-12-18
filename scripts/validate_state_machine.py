@@ -81,7 +81,10 @@ EXPECTED_OPERATIONS = {
     ("commit-ticket", "ticket-commit", "ticket-commit-authority"),
     ("integrate-ticket-fast-forward", "ticket-commit", "ticket-integration-authority"),
     ("push-feature-branch", "delivery-approved", "delivery"),
-    ("create-pull-request", "delivery-approved", "delivery"),
+    ("push-draft-branch", ("ticket-work", "ticket-commit"), "draft-pr"),
+    ("create-pull-request", ("ticket-work", "ticket-commit"), "draft-pr"),
+    ("update-pull-request", "delivery-approved", "delivery"),
+    ("mark-pull-request-ready", "delivery-approved", "delivery"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
 }
 TERMINAL = {"complete", "cancelled", "blocked"}
@@ -122,12 +125,14 @@ EXPECTED_AUTHORITIES = {
     "integration-candidate-invalidated": ("state-evidence", ()),
     "configuration-reconciled": ("state-evidence", ()),
     "exception": ("human-gate", ()),
+    "draft-pr": ("human-gate", ()),
     "delivery": ("human-gate", ()),
     "push-succeeded": ("state-evidence", ()),
     "pull-request-created": ("state-evidence", ()),
+    "pull-request-ready": ("state-evidence", ()),
     "delivery-operations-succeeded": (
         "composite",
-        ("push-succeeded", "pull-request-created"),
+        ("push-succeeded", "pull-request-created", "pull-request-ready"),
     ),
     "contract-bootstrap-authority": (
         "composite",
@@ -331,6 +336,26 @@ EXPECTED_INTERACTION_POLICY = {
     },
 }
 
+EXPECTED_DRAFT_DELIVERY_POLICY = {
+    "helper": "scripts/draft_delivery.py",
+    "scope": "per-changed-repository",
+    "trigger": "first-accepted-integrated-ticket",
+    "states": ["eligible", "draft-pr-gate", "draft-pr-approved", "draft-open"],
+    "transitions": [
+        {"from": "eligible", "to": "draft-pr-gate", "event": "first-ticket-integrated"},
+        {
+            "from": "draft-pr-gate",
+            "to": "draft-pr-approved",
+            "event": "approve-draft-pr",
+            "authority": "draft-pr",
+        },
+        {"from": "draft-pr-approved", "to": "draft-open", "event": "draft-operations-succeeded"},
+    ],
+    "approval": "exact-repository-branch-tip-and-pr-content",
+    "postDraftPush": "separate-delivery-gate",
+    "completion": "verified-existing-pr-ready-for-review",
+    "recovery": "observe-before-retrying",
+}
 EXPECTED_DELIVERY_POLICY = {
     "requiresReconciliation": True,
     "pendingChanges": "clean-or-exact-unchanged-baseline-unrelated",
@@ -1146,6 +1171,8 @@ def main() -> None:
         errors.append("branch naming policy differs from the workflow contract")
     if model.get("interactionPolicy") != EXPECTED_INTERACTION_POLICY:
         errors.append("interaction policy differs from the workflow contract")
+    if model.get("draftDeliveryPolicy") != EXPECTED_DRAFT_DELIVERY_POLICY:
+        errors.append("draft delivery policy differs from the workflow contract")
     if model.get("deliveryPolicy") != EXPECTED_DELIVERY_POLICY:
         errors.append("delivery policy differs from the workflow contract")
 
