@@ -53,7 +53,7 @@ Include only decisions established by the user or authoritative repository evide
 
 ## Specification Gate and publication
 
-For this release, require `docs/agents/issue-tracker.md` to configure GitHub. Present the exact issue title/body, owner/repository, testing seams, scope, exclusions, and the consequence that approval creates one canonical GitHub parent issue. Delivery and ticket publication remain separately gated.
+For this release, require `docs/agents/issue-tracker.md` to configure GitHub. When called by the controller for a multi-repository feature, use its verified scope-based Issue route: single-project specification in that project, multi-project specification in Home. Read the configured tracker of the destination and the relevant affected projects' instructions. Present the exact issue title/body, owner/repository, testing seams, scope, exclusions, and the consequence that approval creates one canonical GitHub parent issue. Delivery and ticket publication remain separately gated.
 
 Apply revisions until explicitly approved, then revalidate the target and create exactly one parent issue. Do not create a local spec mirror, apply triage labels, create tickets, close anything, or infer approval from an existing issue state.
 

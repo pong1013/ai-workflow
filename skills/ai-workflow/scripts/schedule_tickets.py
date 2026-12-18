@@ -43,13 +43,13 @@ def overlaps(left, right):
     )
 
 
-def read_ticket(item):
-    if not isinstance(item, dict):
-        raise ValueError("ticket must be an object")
-    repository = item.get("repository")
-    if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
+def repository_name(value):
+    if not isinstance(value, str) or not REPOSITORY.fullmatch(value):
         raise ValueError("ticket repository must identify owner/name")
-    ownership = item.get("ownership")
+    return value.casefold()
+
+
+def repo_claims(ownership):
     if not isinstance(ownership, dict) or set(ownership) != set(WORKERS):
         raise ValueError("ticket requires implementation and quality ownership")
     claims = []
@@ -60,19 +60,42 @@ def read_ticket(item):
         claims.append({claim(path) for path in paths})
     if overlaps(*claims):
         raise ValueError("implementation and quality ownership overlap")
+    return claims[0] | claims[1]
+
+
+def read_ticket(item):
+    if not isinstance(item, dict):
+        raise ValueError("ticket must be an object")
+    if "ownershipByRepository" in item:
+        if "repository" in item or "ownership" in item:
+            raise ValueError("mixed single- and multi-repository ownership forms")
+        ownership = item["ownershipByRepository"]
+        if not isinstance(ownership, dict) or not ownership:
+            raise ValueError("ticket requires per-repository ownership")
+        claims = {}
+        for key, roles in ownership.items():
+            repository = repository_name(key)
+            if repository in claims:
+                raise ValueError("duplicate repository ownership")
+            claims[repository] = repo_claims(roles)
+    else:
+        repository = repository_name(item.get("repository"))
+        claims = {repository: repo_claims(item.get("ownership"))}
     if type(item.get("workspaceReady")) is not bool:
         raise ValueError("ticket requires explicit workspace readiness")
     return {
         "id": identifier(item.get("id")),
-        "repository": repository.casefold(),
         "blockers": identities(item.get("blockers")),
-        "claims": claims[0] | claims[1],
+        "claims": claims,
         "workspaceReady": item["workspaceReady"],
     }
 
 
 def conflict(left, right):
-    return left["repository"] == right["repository"] and overlaps(left["claims"], right["claims"])
+    return any(
+        overlaps(left["claims"][repo], right["claims"][repo])
+        for repo in left["claims"].keys() & right["claims"].keys()
+    )
 
 
 def schedule(snapshot):

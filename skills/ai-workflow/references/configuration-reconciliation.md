@@ -1,6 +1,6 @@
 # Configuration Reconciliation
 
-Configuration reconciliation accounts for durable repository changes before feature review. It is an automatic state with deterministic evidence, not a new user approval Gate.
+Configuration reconciliation accounts for durable repository changes before feature review. In a multi-repository Feature Run apply this procedure separately to each affected repository using its own baseline, mutation ledger, receipts and live diff. Preserve repository-qualified identity and global action order in the enclosing run. All repository results must resolve before the run-level evidence is accepted. It is an automatic state with deterministic evidence, not a new user approval Gate.
 
 ## Workspace baseline
 

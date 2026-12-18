@@ -189,6 +189,19 @@ EXPECTED_SCHEDULING_POLICY = {
     "waiting": "recompute-after-live-change",
     "activeRounds": "per-ticket-ticket-transitions"
 }
+EXPECTED_MULTI_REPOSITORY_POLICY = {
+    "helper": "scripts/resolve_feature.py",
+    "session": "single-feature-controller",
+    "selection": "explicit-home-targets-or-standalone",
+    "issueRouting": "single-scope-target-otherwise-home",
+    "issueIdentity": "qualified-owner-repository-number",
+    "relationshipFallback": "approved-qualified-references",
+    "workspace": "repository-qualified-scopes-and-baselines",
+    "acceptance": "all-affected-repository-evidence",
+    "review": "repository-independent-preview-final-combined",
+    "checkpoint": "one-home-checkpoint-with-per-repository-evidence",
+    "fastScope": "one-writable-repository",
+}
 EXPECTED_TICKET_WORKSPACE_POLICY = {
     "helper": "scripts/ticket_workspace.py",
     "integrationBranch": "one-approved-local-branch-per-changed-repository",
@@ -1109,6 +1122,8 @@ def main() -> None:
         errors.append("quality policy differs from the v1 contract")
     if json.dumps(model.get("schedulingPolicy"), sort_keys=True) != json.dumps(EXPECTED_SCHEDULING_POLICY, sort_keys=True):
         errors.append("ticket scheduling policy differs from the workflow contract")
+    if model.get("multiRepositoryPolicy") != EXPECTED_MULTI_REPOSITORY_POLICY:
+        errors.append("multi-repository policy differs from the workflow contract")
     if model.get("ticketWorkspacePolicy") != EXPECTED_TICKET_WORKSPACE_POLICY:
         errors.append("ticket workspace policy differs from the workflow contract")
     if model.get("conflictPolicy") != EXPECTED_CONFLICT_POLICY:
