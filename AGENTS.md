@@ -25,7 +25,7 @@ This is a single-context repository with lazy root domain documentation. See `do
 - This Plugin targets Codex only in version 0.2 and executes only the GitHub tracker path.
 - Preserve explicit approval before setup writes, Contract persistence, branch/worktree mutation, specification issue publication, ticket publication, push, or pull-request creation.
 - Create ticket commits only after ticket-level verification and review pass; worker Skills never commit.
-- Never merge or directly close parent/ticket issues. Use pull-request closing references that take effect after merge.
+- Never merge or directly close parent/ticket issues. Use non-closing qualified references in drafts, commits and shared multi-PR issues. A final PR may use a closing reference only when its verified tip covers the issue’s complete required single-repository scope.
 - Keep Implementation and Quality Agent write ownership disjoint and preserve unrelated user work.
 - Never store credentials in tracked configuration, checkpoints, evidence, or Skill files.
 

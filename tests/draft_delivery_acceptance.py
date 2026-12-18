@@ -42,6 +42,7 @@ def draft_instance():
             "repository": plan["repository"], "branch": plan["branch"],
             "tip": FIRST, "acceptedIntegratedTicket": "example/backend#22",
             "acceptedCommit": FIRST, "acceptedReachable": True,
+            "nonClosingCommitMessages": True,
             "cleanOrExactBaseline": True, "configurationReconciled": False,
             "featureVerified": False,
         },
@@ -92,6 +93,119 @@ class DraftDeliveryAcceptance(unittest.TestCase):
             self.assertEqual(result.returncode == 0, valid, result.stdout + result.stderr)
             if valid:
                 self.assertEqual(json.loads(result.stdout)["action"], action)
+
+    def issue_scope(self, phase):
+        instance = draft_instance() if phase == "draft" else final_instance()
+        plan = instance["plan"]
+        plan["issueReferences"] = [
+            {"issue": "example/home#22",
+             "requiredRepositories": ["example/backend", "example/frontend"], "coveredByTip": True},
+            {"issue": "example/backend#22",
+             "requiredRepositories": ["example/backend"], "coveredByTip": True},
+            {"issue": "example/backend#23",
+             "requiredRepositories": ["example/backend"], "coveredByTip": False},
+        ]
+        closing = "Closes" if phase == "final" else "Refs"
+        plan["body"] = ("Verified scope\n\n## Issue references\n\n"
+                        f"Refs example/home#22\n{closing} example/backend#22\nRefs example/backend#23")
+        instance["evidence"]["issueReferences"] = copy.deepcopy(plan["issueReferences"])
+        instance["approval"] = approved(plan)
+        return instance
+
+    def test_final_closes_only_fully_covered_single_pr_scope(self):
+        final = self.issue_scope("final")
+        self.invoke(final, "push")
+        for old, new in (("Refs example/home#22", "Closes example/home#22"),
+                         ("Refs example/backend#23", "Fixes example/backend#23"),
+                         ("Closes example/backend#22", "Closes #22"),
+                         ("Closes example/backend#22", "Closes example/frontend#22"),
+                         ("Refs example/home#22", "Resolves https://github.com/example/home/issues/22")):
+            with self.subTest(new=new):
+                changed = copy.deepcopy(final)
+                changed["plan"]["body"] = changed["plan"]["body"].replace(old, new)
+                changed["approval"] = approved(changed["plan"])
+                self.invoke(changed, valid=False)
+
+    def test_draft_always_uses_non_closing_qualified_references(self):
+        draft = self.issue_scope("draft")
+        self.invoke(draft, "push")
+        for keyword in ("Close", "Closes", "Closed", "Fix", "Fixes", "Fixed",
+                        "Resolve", "Resolves", "Resolved", "cLoSeS"):
+            with self.subTest(keyword=keyword):
+                changed = copy.deepcopy(draft)
+                changed["plan"]["body"] = changed["plan"]["body"].replace(
+                    "Refs example/backend#22", f"{keyword} example/backend#22")
+                changed["approval"] = approved(changed["plan"])
+                self.invoke(changed, valid=False)
+
+    def test_extra_and_legacy_closing_text_is_rejected_even_when_exactly_approved(self):
+        for phase in ("draft", "final"):
+            base = self.issue_scope(phase)
+            for key, text in (("title", "OAuth resolves #22"),
+                              ("body", "Fixes https://github.com/example/home/issues/22\n\n" + base["plan"]["body"]),
+                              ("body", "Closes example/home#22")):
+                with self.subTest(phase=phase, key=key, text=text):
+                    changed = copy.deepcopy(base)
+                    changed["plan"][key] = text
+                    changed["approval"] = approved(changed["plan"])
+                    self.invoke(changed, valid=False)
+        final = self.issue_scope("final")
+        final["plan"]["previousBody"] = "Older draft resolves example/home#22"
+        final["remote"]["pullRequest"]["body"] = final["plan"]["previousBody"]
+        final["approval"] = approved(final["plan"])
+        self.invoke(final, valid=False)
+
+    def test_untyped_duplicate_or_missing_reference_scope_fails(self):
+        base = self.issue_scope("final")
+        for mutation in ("missing", "duplicate", "scope-empty", "scope-duplicate",
+                         "unqualified", "boolean-string", "wrong-repo"):
+            with self.subTest(mutation=mutation):
+                changed = copy.deepcopy(base)
+                refs = changed["plan"]["issueReferences"]
+                if mutation == "missing":
+                    del changed["plan"]["issueReferences"]
+                elif mutation == "duplicate":
+                    refs.append(refs[0].copy())
+                elif mutation == "scope-empty":
+                    refs[1]["requiredRepositories"] = []
+                elif mutation == "scope-duplicate":
+                    refs[1]["requiredRepositories"].append("example/backend")
+                elif mutation == "unqualified":
+                    refs[1]["issue"] = "#22"
+                elif mutation == "boolean-string":
+                    refs[1]["coveredByTip"] = "true"
+                else:
+                    refs[1]["requiredRepositories"] = ["example/frontend"]
+                changed["evidence"]["issueReferences"] = copy.deepcopy(changed["plan"].get("issueReferences", []))
+                changed["approval"] = approved(changed["plan"])
+                self.invoke(changed, valid=False)
+
+    def test_draft_and_final_require_verified_nonclosing_commit_messages(self):
+        for phase in ("draft", "final"):
+            for value in (False, None, "true"):
+                with self.subTest(phase=phase, value=value):
+                    changed = self.issue_scope(phase)
+                    if value is None:
+                        del changed["evidence"]["nonClosingCommitMessages"]
+                    else:
+                        changed["evidence"]["nonClosingCommitMessages"] = value
+                    self.invoke(changed, valid=False)
+
+    def test_reference_scope_must_match_verified_issue_graph(self):
+        final = self.issue_scope("final")
+        final["evidence"]["issueReferences"][1]["coveredByTip"] = False
+        self.invoke(final, valid=False)
+        for value in (None, []):
+            with self.subTest(omittedScope=value):
+                changed = self.issue_scope("final")
+                if value is None:
+                    del changed["plan"]["issueReferences"]
+                else:
+                    changed["plan"]["issueReferences"] = value
+                changed["plan"]["body"] = "Final verified scope"
+                changed["approval"] = approved(changed["plan"])
+                self.invoke(changed, valid=False)
+
 
     def test_draft_requires_its_own_approval_and_accepted_integrated_ticket(self):
         instance = draft_instance()
@@ -195,6 +309,17 @@ class DraftDeliveryAcceptance(unittest.TestCase):
 
     def test_model_requires_distinct_draft_authority_from_final_delivery(self):
         model = json.loads(MODEL.read_text())
+        self.assertEqual(model["draftDeliveryPolicy"]["issueReferences"],
+                         "qualified-related-only-until-complete-single-pr-scope")
+        invalid = copy.deepcopy(model)
+        invalid["draftDeliveryPolicy"]["issueReferences"] = "close-multi-repo-parent"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "model.json"
+            path.write_text(json.dumps(invalid))
+            result = subprocess.run([sys.executable, str(VALIDATOR), str(path)],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+
         draft_operations = [
             item for item in model["externalOperations"]
             if item["authorizedBy"] == "draft-pr"

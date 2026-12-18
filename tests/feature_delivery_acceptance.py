@@ -93,6 +93,66 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             delivery["approval"] = approved(delivery["plan"]) | {"integrationHash": digest}
         return digest
 
+    def shared_issue_instance(self):
+        data = instance()
+        for scope in data["repositories"]:
+            name = scope["repository"]
+            delivery = scope["delivery"]
+            refs = [
+                {"issue": "example/home#22",
+                 "requiredRepositories": ["example/backend", "example/frontend"],
+                 "coveredByTip": True},
+                {"issue": f"{name}#22", "requiredRepositories": [name], "coveredByTip": True},
+            ]
+            delivery["plan"]["issueReferences"] = refs
+            delivery["plan"]["body"] = (
+                f"Verified scope\n\n## Issue references\n\nRefs example/home#22\nCloses {name}#22")
+            delivery["evidence"]["issueReferences"] = copy.deepcopy(refs)
+        return data
+
+    def test_final_aggregate_requires_consistent_shared_issue_scope(self):
+        data = self.shared_issue_instance()
+        self.authorize(data, 0, 1)
+        for scope in data["repositories"]:
+            ready(scope)
+        self.assertTrue(self.invoke(data)["complete"])
+
+        for mutation in ("contradictory", "unselected", "unsafe-body"):
+            with self.subTest(mutation=mutation):
+                changed = self.shared_issue_instance()
+                delivery = changed["repositories"][1]["delivery"]
+                if mutation == "contradictory":
+                    delivery["plan"]["issueReferences"][0]["requiredRepositories"] = ["example/frontend"]
+                    delivery["plan"]["body"] = delivery["plan"]["body"].replace(
+                        "Refs example/home#22", "Closes example/home#22")
+                elif mutation == "unselected":
+                    delivery["plan"]["issueReferences"][0]["requiredRepositories"].append("example/other")
+                else:
+                    delivery["plan"]["body"] = delivery["plan"]["body"].replace(
+                        "Refs example/home#22", "Fixes example/home#22")
+                delivery["evidence"]["issueReferences"] = copy.deepcopy(delivery["plan"]["issueReferences"])
+                if mutation == "unsafe-body":
+                    initial = self.invoke(changed)
+                    self.assertFalse(initial["complete"])
+                    self.assertEqual(initial["repositories"]["example/frontend"]["action"], "exception")
+                else:
+                    self.invoke(changed, valid=False)
+
+    def test_conflicting_verified_scope_blocks_every_repository_delivery(self):
+        data = self.shared_issue_instance()
+        backend, frontend = data["repositories"]
+        for scope in (backend, frontend):
+            delivery = scope["delivery"]
+            delivery["plan"]["issueReferences"][0]["requiredRepositories"] = ["example/backend"]
+        backend_delivery = backend["delivery"]
+        backend_delivery["plan"]["body"] = backend_delivery["plan"]["body"].replace(
+            "Refs example/home#22", "Closes example/home#22")
+        backend_delivery["evidence"]["issueReferences"] = copy.deepcopy(
+            backend_delivery["plan"]["issueReferences"])
+        # The frontend's independent evidence still proves the shared obligation,
+        # even though its plan is invalid. No backend action should be available.
+        self.invoke(data, valid=False)
+
     def test_each_repository_requires_its_own_final_approval(self):
         data = instance()
         initial = self.invoke(data)
@@ -230,6 +290,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             "approval": "per-repository-plan-and-integration-hash",
             "recovery": "preserve-proven-effects-and-revalidate",
             "completion": "every-changed-ready-or-verified-no-change",
+            "issueReferences": "consistent-approved-issue-scopes",
         })
 
         def validate(payload, success):
@@ -255,6 +316,10 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         changed = copy.deepcopy(model)
         changed["featureDeliveryPolicy"]["approval"] = "approve-all-repositories"
         validate(changed, False)
+        changed = copy.deepcopy(model)
+        changed["featureDeliveryPolicy"]["issueReferences"] = "allow-inconsistent-repositories"
+        validate(changed, False)
+
 
     def test_all_no_change_scopes_require_no_remote_approval(self):
         data = instance()

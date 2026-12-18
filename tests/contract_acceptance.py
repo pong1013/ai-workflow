@@ -210,6 +210,44 @@ class ContractSetup(unittest.TestCase):
         self.assertEqual("No changes.", self.cli("configure_repository.py", *self.args).strip())
         self.assertEqual(snapshot, self.snapshot())
 
+    def test_migration_updates_premature_issue_closing_rule(self):
+        self.customize_setup()
+        tracker = self.root / "docs/agents/issue-tracker.md"
+        old = ("- A pull request may contain closing references for the parent and tickets; "
+               "they take effect only after merge. `$ai-workflow` never merges or directly closes them.")
+        current = tracker.read_text()
+        if old not in current:
+            lines = current.splitlines()
+            positions = [index for index, line in enumerate(lines) if
+                         line.startswith("- ") and "closing references" in line
+                         and "pull request" in line.lower()]
+            self.assertEqual(len(positions), 1, current)
+            lines[positions[0]] = old
+            tracker.write_text("\n".join(lines) + "\n")
+        before = self.snapshot()
+        args = ("--require-contract", "--require-github", "--remote-name", "origin")
+        self.cli("validate_setup.py", *args, success=False)
+        self.assertEqual(before, self.snapshot())
+        self.args.append("--migrate")
+        preview = self.cli("configure_repository.py", *self.args)
+        self.assertIn("docs/agents/issue-tracker.md", preview)
+        self.assertIn("-" + old, preview)
+        self.assertEqual(before, self.snapshot())
+        token = next(line.split(": ", 1)[1] for line in preview.splitlines()
+                     if line.startswith("Setup plan token: "))
+        self.apply(token, success=False)
+        self.assertEqual(before, self.snapshot())
+        self.apply(token, *self.approvals)
+        self.assertNotIn(old, tracker.read_text())
+        self.assertIn("Keep these local conventions.", tracker.read_text())
+        self.cli("validate_setup.py", *args)
+        self.cli("validate_setup_receipt.py", "--plan-token", token)
+        after = self.snapshot()
+        for path in before.keys() - {"docs/agents/issue-tracker.md", ".agents/setup/receipt.json"}:
+            self.assertEqual(before[path], after[path], path)
+        self.assertEqual("No changes.", self.cli("configure_repository.py", *self.args).strip())
+        self.assertEqual(after, self.snapshot())
+
     def test_migration_refuses_ambiguous_legacy_generated_tracker_rules(self):
         tracker, legacy = self.use_legacy_tracker()
         old_rule = next(line for line in legacy.splitlines()

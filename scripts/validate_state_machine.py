@@ -364,6 +364,7 @@ EXPECTED_DRAFT_DELIVERY_POLICY = {
     "postDraftPush": "separate-delivery-gate",
     "completion": "verified-existing-pr-ready-for-review",
     "recovery": "observe-before-retrying",
+    "issueReferences": "qualified-related-only-until-complete-single-pr-scope",
 }
 EXPECTED_FEATURE_DELIVERY_POLICY = {
     "helper": "scripts/feature_delivery.py",
@@ -371,6 +372,7 @@ EXPECTED_FEATURE_DELIVERY_POLICY = {
     "approval": "per-repository-plan-and-integration-hash",
     "recovery": "preserve-proven-effects-and-revalidate",
     "completion": "every-changed-ready-or-verified-no-change",
+    "issueReferences": "consistent-approved-issue-scopes",
 }
 EXPECTED_DELIVERY_POLICY = {
     "requiresReconciliation": True,

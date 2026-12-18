@@ -70,6 +70,35 @@ def snapshot(scope: dict) -> dict:
     return result
 
 
+def verify_shared_issue_scopes(scopes: dict) -> None:
+    """Reject contradictory issue scope evidence across approved PR bundles."""
+    known = {}
+    for scope in scopes.values():
+        delivery = scope.get("delivery")
+        if not isinstance(delivery, dict):
+            continue
+        for field in ("plan", "evidence"):
+            source = delivery.get(field)
+            if not isinstance(source, dict):
+                continue
+            references = source.get("issueReferences", [])
+            if not isinstance(references, list):
+                continue  # The individual validator reports malformed records.
+            for reference in references:
+                if not isinstance(reference, dict):
+                    continue
+                issue = reference.get("issue")
+                required = reference.get("requiredRepositories")
+                if (not isinstance(issue, str) or not isinstance(required, list)
+                        or any(not isinstance(repo, str) for repo in required)):
+                    continue
+                if not set(required) <= set(scopes):
+                    raise DeliveryError("issue scope contains an unselected repository")
+                key = issue.casefold()
+                if key in known and known[key] != set(required):
+                    raise DeliveryError("inconsistent required scope for the same issue")
+                known[key] = set(required)
+
 def evaluate(instance: dict) -> dict:
     selected = instance["selectedRepositories"]
     if (not isinstance(selected, list) or not selected
@@ -79,6 +108,7 @@ def evaluate(instance: dict) -> dict:
     scopes = records_by_repository(instance["repositories"], "repositories")
     if set(scopes) != set(selected):
         raise DeliveryError("repository scope differs from approved selection")
+    verify_shared_issue_scopes(scopes)
     snapshots = {name: snapshot(scope) for name, scope in scopes.items()}
     integration = instance["integration"]
     if integration.get("independentReview") is not True:

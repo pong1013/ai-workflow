@@ -354,6 +354,11 @@ GITHUB_TRACKER_MIGRATIONS = (
         "- The ready frontier contains open child tickets whose blockers are all complete in the current run. The controller schedules frontier tickets in approved order, subject to established isolated workspaces, disjoint write ownership and live capacity for both worker roles.",
     ),
     (
+        "## AI Workflow conventions",
+        ('- A pull request may contain closing references for the parent and tickets; they take effect only after merge. `$ai-workflow` never merges or directly closes them.',),
+        '- Draft pull requests use fully qualified non-closing `Refs owner/repository#number` lines. A final approved PR may use `Closes owner/repository#number` only when its own verified tip covers the issue’s complete required single-repository scope. Shared multi-PR issues retain non-closing references and the controller reports that automatic closure is unavailable. `$ai-workflow` never merges or directly closes issues.',
+    ),
+    (
         '## When a Skill says "publish to the issue tracker"',
         ("Create the exact GitHub issue authorized by the current Specification or Ticket Breakdown Gate in the configured repository.",),
         "Create the exact GitHub issue authorized by the current Specification or Ticket Breakdown Gate in the explicitly approved scope-routed repository (the configured repository when invoked independently).",

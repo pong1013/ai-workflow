@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 
 class DeliveryError(ValueError):
@@ -44,6 +46,69 @@ def digest(plan: dict) -> str:
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
+ISSUE_ID = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*")
+ISSUE_MARKER = re.compile(r"#[0-9]+|/issues/[0-9]+", re.IGNORECASE)
+ISSUE_HEADING = "\n\n## Issue references\n\n"
+
+
+def reject_issue_markers(value: str) -> None:
+    # Keep all issue links inside the mechanically generated reference block.
+    # Decode presentation escapes conservatively before checking narrative text.
+    if ISSUE_MARKER.search(html.unescape(unquote(value))):
+        raise DeliveryError("issue references must use the exact qualified reference block")
+
+
+def issue_reference_lines(plan: dict) -> list[str]:
+    references = plan.get("issueReferences", [])
+    if not isinstance(references, list):
+        raise DeliveryError("invalid issue references")
+    seen = set()
+    lines = []
+    for reference in references:
+        if not isinstance(reference, dict):
+            raise DeliveryError("invalid issue reference")
+        issue = required_text(reference, "issue")
+        if not ISSUE_ID.fullmatch(issue) or issue.casefold() in seen:
+            raise DeliveryError("invalid or duplicate qualified issue reference")
+        seen.add(issue.casefold())
+        required = reference.get("requiredRepositories")
+        if (not isinstance(required, list) or not required
+                or any(not isinstance(repo, str) or not repo_name(repo) for repo in required)
+                or len(set(repo.casefold() for repo in required)) != len(required)
+                or plan["repository"] not in required):
+            raise DeliveryError("invalid required issue repository scope")
+        covered = reference.get("coveredByTip")
+        if type(covered) is not bool:
+            raise DeliveryError("missing verified issue coverage")
+        closing = plan["phase"] == "final" and required == [plan["repository"]] and covered
+        lines.append(("Closes " if closing else "Refs ") + issue)
+    return lines
+
+
+def verify_body(title: str, body: str, expected_lines: list[str]) -> None:
+    reject_issue_markers(title)
+    narrative, marker, references = body.partition(ISSUE_HEADING)
+    reject_issue_markers(narrative)
+    if expected_lines:
+        if not narrative.strip() or not marker or references != "\n".join(expected_lines):
+            raise DeliveryError("PR body does not match scope-safe issue references")
+    elif marker:
+        raise DeliveryError("unexpected issue reference block")
+
+
+def verify_prior_draft_body(plan: dict) -> None:
+    # Prior approved initial drafts may include a subset of final references.
+    # Only canonical non-closing references are safe before final approval.
+    body = required_text(plan, "previousBody")
+    _, marker, references = body.partition(ISSUE_HEADING)
+    lines = references.splitlines() if marker else []
+    if any(not line.startswith("Refs ") or not ISSUE_ID.fullmatch(line[5:]) for line in lines):
+        raise DeliveryError("prior draft contains unsafe or malformed issue references")
+    if len({line.casefold() for line in lines}) != len(lines):
+        raise DeliveryError("prior draft contains duplicate issue references")
+    verify_body(required_text(plan, "previousTitle"), body, lines)
+
+
 def validate_plan(plan: dict) -> None:
     phase = plan.get("phase")
     if phase not in ("draft", "final"):
@@ -57,8 +122,7 @@ def validate_plan(plan: dict) -> None:
     if plan["branch"] == plan["base"]:
         raise DeliveryError("delivery cannot target its own base branch")
     sha(plan, "tip")
-    required_text(plan, "title")
-    required_text(plan, "body")
+    verify_body(required_text(plan, "title"), required_text(plan, "body"), issue_reference_lines(plan))
     previous_tip = sha(plan, "previousRemoteTip", nullable=True)
     number = plan.get("draftNumber")
     if phase == "draft":
@@ -69,8 +133,7 @@ def validate_plan(plan: dict) -> None:
     else:
         if previous_tip is None or type(number) is not int or number < 1:
             raise DeliveryError("final delivery requires the existing approved draft")
-        required_text(plan, "previousTitle")
-        required_text(plan, "previousBody")
+        verify_prior_draft_body(plan)
 
 
 def verify_evidence(plan: dict, evidence: dict) -> None:
@@ -80,8 +143,10 @@ def verify_evidence(plan: dict, evidence: dict) -> None:
     ticket = required_text(evidence, "acceptedIntegratedTicket")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*", ticket):
         raise DeliveryError("accepted ticket identity must be qualified")
+    if evidence.get("issueReferences", []) != plan.get("issueReferences", []):
+        raise DeliveryError("issue scopes and coverage differ from verified evidence")
     sha(evidence, "acceptedCommit")
-    for key in ("acceptedReachable", "cleanOrExactBaseline"):
+    for key in ("acceptedReachable", "cleanOrExactBaseline", "nonClosingCommitMessages"):
         if evidence.get(key) is not True:
             raise DeliveryError(f"missing verified {key}")
     if plan["phase"] == "final":
