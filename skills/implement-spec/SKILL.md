@@ -13,7 +13,7 @@ Return a read-only plan to the caller. Identify the dependency-ready frontier in
 
 For each proposed ready ticket, give the exact ticket and specification references, agreed testing seams, expected behavior, required workspace or integration prerequisites and proposed disjoint implementation and quality ownership. Flag overlapping writes, conflicting seams, unavailable capacity or incomplete evidence rather than guessing.
 
-The controller selects the next work from this plan and applies its own execution policy. This release executes one ticket at a time with concurrent Implementation and Quality Agents. Planning never grants approval, creates a branch or worktree, dispatches workers, publishes issues, changes tracker state or performs Git writes.
+The controller selects the next work from this plan and applies its own execution policy. For each dependency-ready ticket, the controller uses its registered scheduler to select eligible tickets with verified workspace isolation, disjoint ownership and two available worker slots each. Planning never grants approval, creates a branch or worktree, dispatches workers, publishes issues, changes tracker state or performs Git writes.
 
 ## Implement an assigned ticket
 

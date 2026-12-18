@@ -8,6 +8,24 @@ Before delegation, assign disjoint paths or hunks and record them in the run env
 
 Use the [shared worker procedure](harness.md#workers) with the ticket inputs below. Apply [shared verification](harness.md#verification) after both workers return and after each repair.
 
+## Dispatch ready tickets
+
+Resolve `schedulingPolicy.helper` from the installed controller and use this read-only command:
+
+```bash
+python3 <ai-workflow-skill>/scripts/schedule_tickets.py <snapshot.json>
+```
+
+Supply the approved-order graph from `$implement-spec` as `tickets`. Each entry has a unique canonical string `id` (repository-qualified when using multiple trackers), a canonical GitHub `repository` owner/name, `blockers` as ticket IDs, explicit boolean `workspaceReady` and `ownership` with implementation and quality lists of repository-relative write paths. Empty lists express no writes (including Quality patch/design-only). Use whole-file paths or conservative covering directories even if workers own separate hunks. Before providing paths independently verify actual target roots, normalize aliases, resolve symlinks and include generated/shared files or services in ownership planning. If a necessary write scope is unknown or workspace isolation cannot be established, mark the workspace unready and do not dispatch. The same physical checkout cannot serve concurrent independent ticket verification or commits, even with disjoint paths.
+
+Supply `completed` only for tickets whose passing verification/review and controller commits are proven in the current run and available to dependents. Supply `active` for all tickets with outstanding work, including review, repairs and unintegrated owned changes. Hold their claims until that work is safely completed or explicitly resolved. Supply `availableSlots` from live harness capacity, excluding occupied controller, worker, reviewer and other agent slots. Unknown capacity requires resolving the environment before dispatch. Never infer capacity from a fixed ticket limit.
+
+The result contains `dispatch` in approved order, `waiting` reasons (dependencies, workspace, ownership-conflict or capacity), and `remainingSlots`. Each selected ticket reserves two top-level slots and its write claims. A blocked earlier ticket does not prevent a later independent ticket from running. Before launch, revalidate authority, retry eligibility, identity, workspace and actual capacity, then reserve both roles and record ownership and attempt evidence in the checkpoint. Start each pair before awaiting either worker. A partial launch or changed capacity stops that reservation until live state is reconciled. The planner cannot grant authority, prove safety of an actual workspace, or launch agents.
+
+Recompute the plan after capacity changes, ticket completion or prerequisite changes. Process joined workers, outstanding verification and reviews promptly, prioritizing needed independent review slots before admitting new pairs. If slots are occupied, wait for release and reassess. If no active work can release capacity and no eligible ticket can proceed, surface the missing capability or prerequisite through Exception. Do not count an unlaunched ticket as an attempt. Serialize controller commits and verify each against its own immutable ticket baseline and ownership. Never stage one ticket's changes with another.
+
+Apply the existing ticket-work, ticket-quality and ticket-commit transitions independently to each active ticket. Keep the run in the execution phase until every approved ticket is accepted and committed; the all-done transition is unavailable while any ticket remains queued, unaccepted or active. A ticket needing new decisions enters Exception under the existing controller authority.
+
 ## Implementation Agent
 
 Give the agent the approved parent specification, current ticket, agreed seams, repository instructions, Project Contract, path/hunk/hash baseline, current mutation-ledger view, and ownership. It invokes the adapted `$implement-spec` with the assigned ticket and uses `$tdd` directly, only within assigned ownership, runs focused checks, and returns mutations with their before/after identity, evidence, and blockers. It never commits, pushes, publishes tracker content, changes the specification, or approves its own work.

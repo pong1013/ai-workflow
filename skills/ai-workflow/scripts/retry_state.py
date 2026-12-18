@@ -64,11 +64,46 @@ def invalidation_action(rounds, fingerprint):
     return "retry"
 
 
+def validate_attempt(entry, history):
+    if type(entry.get("roundNumber")) is not int or entry["roundNumber"] != len(history) + 1:
+        raise ValueError("round number must be contiguous within its scope")
+    manual_reference = entry.get("manualApprovalReference")
+    if manual_reference is not None and (
+        not isinstance(manual_reference, str) or not manual_reference.strip()
+    ):
+        raise ValueError("invalid manual approval reference")
+    invalidation = entry.get("invalidatedAcceptance")
+    if "invalidatedAcceptance" in entry:
+        if not isinstance(invalidation, dict):
+            raise ValueError("invalid acceptance invalidation")
+        reason = invalidation.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("acceptance invalidation requires an evidence reason")
+        if not history:
+            raise ValueError("initial attempt cannot invalidate an acceptance")
+        prior_action = invalidation_action(history, invalidation.get("evidenceFingerprint"))
+    else:
+        prior_action = next_action(history)
+    if history:
+        if manual_reference is not None:
+            if prior_action != "exception":
+                raise ValueError("manual retry must follow an Exception decision")
+        elif prior_action != "retry":
+            raise ValueError("automatic attempt follows a terminal round")
+        if type(entry.get("retryOf")) is not int or entry["retryOf"] != history[-1]["sequence"]:
+            raise ValueError("retry must link to the previous round in the same scope")
+    elif entry.get("retryOf") is not None or manual_reference is not None:
+        raise ValueError("initial attempt cannot retry another round")
+
+
 def evaluate(checkpoint, scope, ticket=None, invalidation_fingerprint=None):
     if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("roundLedger"), list):
         raise ValueError("checkpoint requires an ordered roundLedger")
     if checkpoint.get("activeRound") is not None:
         raise ValueError("resolve the active attempt against live evidence before retrying")
+    active_rounds = checkpoint.get("activeRounds", [])
+    if not isinstance(active_rounds, list):
+        raise ValueError("activeRounds must be an ordered list")
     requested = scope_key(scope, ticket)
     histories = {}
     for sequence, entry in enumerate(checkpoint["roundLedger"], 1):
@@ -79,35 +114,7 @@ def evaluate(checkpoint, scope, ticket=None, invalidation_fingerprint=None):
         if "ticket" not in entry:
             raise ValueError("round requires an explicit ticket identity or null")
         history = histories.setdefault(scope_key(entry.get("scope"), entry["ticket"]), [])
-        if type(entry.get("roundNumber")) is not int or entry["roundNumber"] != len(history) + 1:
-            raise ValueError("round number must be contiguous within its scope")
-        manual_reference = entry.get("manualApprovalReference")
-        if manual_reference is not None and (
-            not isinstance(manual_reference, str) or not manual_reference.strip()
-        ):
-            raise ValueError("invalid manual approval reference")
-        invalidation = entry.get("invalidatedAcceptance")
-        if "invalidatedAcceptance" in entry:
-            if not isinstance(invalidation, dict):
-                raise ValueError("invalid acceptance invalidation")
-            reason = invalidation.get("reason")
-            if not isinstance(reason, str) or not reason.strip():
-                raise ValueError("acceptance invalidation requires an evidence reason")
-            if not history:
-                raise ValueError("initial attempt cannot invalidate an acceptance")
-            prior_action = invalidation_action(history, invalidation.get("evidenceFingerprint"))
-        else:
-            prior_action = next_action(history)
-        if history:
-            if manual_reference is not None:
-                if prior_action != "exception":
-                    raise ValueError("manual retry must follow an Exception decision")
-            elif prior_action != "retry":
-                raise ValueError("automatic attempt follows a terminal round")
-            if type(entry.get("retryOf")) is not int or entry["retryOf"] != history[-1]["sequence"]:
-                raise ValueError("retry must link to the previous round in the same scope")
-        elif entry.get("retryOf") is not None or manual_reference is not None:
-            raise ValueError("initial attempt cannot retry another round")
+        validate_attempt(entry, history)
         outcome = entry.get("outcome")
         if outcome not in ("pass", "fail", "interrupted"):
             raise ValueError("unknown or unverified attempt outcome")
@@ -116,6 +123,20 @@ def evaluate(checkpoint, scope, ticket=None, invalidation_fingerprint=None):
             if not isinstance(fingerprint, str) or not FINGERPRINT.fullmatch(fingerprint):
                 raise ValueError("failed attempts require a normalized evidence fingerprint")
         history.append(entry)
+    active_scopes = set()
+    for sequence, entry in enumerate(active_rounds, len(checkpoint["roundLedger"]) + 1):
+        if not isinstance(entry, dict) or type(entry.get("sequence")) is not int or entry["sequence"] != sequence:
+            raise ValueError("outstanding round sequence must be contiguous")
+        if entry.get("scope") != "ticket" or "ticket" not in entry:
+            raise ValueError("concurrent outstanding rounds require ticket scopes")
+        active_scope = scope_key(entry["scope"], entry["ticket"])
+        if active_scope in active_scopes:
+            raise ValueError("duplicate outstanding ticket attempt")
+        history = histories.get(active_scope, [])
+        validate_attempt(entry, history)
+        active_scopes.add(active_scope)
+    if active_scopes and (requested in active_scopes or requested[0] != "ticket"):
+        raise ValueError("resolve outstanding attempts before retrying this scope")
     rounds = histories.get(requested, [])
     automatic_attempts = sum(item.get("manualApprovalReference") is None for item in rounds)
     return {

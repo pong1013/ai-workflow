@@ -49,7 +49,7 @@ $code-review
 
 `$grilling` interviews one decision at a time through a design tree. `$grill-with-docs` uses that interview together with `$domain-modeling` to record settled repository terms and decisions. During an `$ai-workflow` run, each reply identifies the active stage or Gate, progress, the pending decision or blocker, and the next step. Grill replies show the current question number, its prerequisite, and known queued decisions; the queue is recalculated after each answer.
 
-`$triage`, GitLab, Linear, Jira, local-Markdown tracker execution, multi-ticket parallelism, automatic merge, and direct issue closure are outside this release.
+`$triage`, GitLab, Linear, Jira, local-Markdown tracker execution, automatic merge, and direct issue closure are outside this release.
 
 ## Fast workflow
 
@@ -191,7 +191,7 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
 - **Delivery Gate:** authorizes only the displayed branch push and pull-request creation. Approval enters `delivery-approved`; the run becomes complete only after both operations succeed.
 
-Full Workflow invokes `$implement-spec` to plan the approved ticket graph, then the assigned Implementation Agent uses `$tdd` directly. Fast Workflow uses `$implement` and `$tdd`. Both implementation methods return evidence without committing. After each ticket passes independent verification and review, the controller creates one local commit referencing the ticket. Issues stay open throughout local work and pull-request review; closing references take effect only when the pull request merges.
+Full Workflow invokes `$implement-spec` to plan the approved ticket graph. Its scheduler considers dependency-ready tickets in approved order, reserves both worker roles according to live capacity and permits concurrent tickets when each has an independently established workspace and disjoint write ownership. Waiting tickets are reconsidered when prerequisites or capacity change. Each assigned Implementation Agent uses `$tdd` directly. Fast Workflow uses `$implement` and `$tdd`. Both implementation methods return evidence without committing. After each ticket passes independent verification and review, the controller creates one local commit referencing the ticket. Issues stay open throughout local work and pull-request review; closing references take effect only when the pull request merges.
 
 The controller keeps an ordered record of every ticket implementation/quality attempt and every feature verification/review attempt. Each round says what changed (or that nothing changed), which exact checks passed, failed, or were not applicable, the separate Standards and Spec review outcomes, and the next action. Failed rounds remain visible after retries. Stopping-point and final reports include the accumulated record, and the Delivery Gate shows the complete record before approval. Local checkpoints cache it but do not establish approval or substitute for current evidence.
 

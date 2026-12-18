@@ -139,6 +139,41 @@ class RetryAcceptance(unittest.TestCase):
         self.check(rounds)
         self.check([first], activeRound={"sequence": 2, "scope": "ticket"})
 
+    def test_parallel_active_rounds_consume_distinct_scopes_until_join(self):
+        closed = [attempt(1, 1, "failed")]
+        active = [
+            {"sequence": 2, "roundNumber": 2, "scope": "ticket", "ticket": 42, "retryOf": 1},
+            {"sequence": 3, "roundNumber": 1, "scope": "ticket", "ticket": 43},
+        ]
+        self.check(closed, ticket=44, expected=(0, 3, "initial"), activeRounds=active)
+        self.check(closed, ticket=42, activeRounds=active)
+        self.check(closed, ticket=43, activeRounds=active)
+        self.check(closed, scope="feature", ticket=None, activeRounds=active)
+        self.check(closed, scope="fast", ticket=None, activeRounds=active)
+        for invalid in (
+            [active[0], {**active[1], "ticket": "#42", "roundNumber": 2}],
+            [active[0], {**active[1], "sequence": 4}],
+            [{**active[0], "roundNumber": 1}, active[1]],
+            [{**active[0], "scope": "feature", "ticket": None}, active[1]],
+        ):
+            self.check(closed, ticket=44, activeRounds=invalid)
+
+    def test_parallel_active_rounds_reject_unapproved_or_exhausted_retries(self):
+        passed = attempt(1, 1, "verified", outcome="pass")
+        active = {"sequence": 2, "roundNumber": 2, "scope": "ticket",
+                  "ticket": 42, "retryOf": 1}
+        self.check([passed], ticket=44, activeRounds=[active])
+        failed = attempt(1, 1, "failed")
+        self.check([failed], ticket=44,
+                   activeRounds=[{**active, "retryOf": 3}])
+        rounds = [attempt(n, n, str(n), retry_of=n - 1 if n > 1 else None)
+                  for n in range(1, 5)]
+        exhausted = {**active, "sequence": 5, "roundNumber": 5, "retryOf": 4}
+        self.check(rounds, ticket=44, activeRounds=[exhausted])
+        self.check(rounds, ticket=44, activeRounds=[{
+            **exhausted, "manualApprovalReference": "exception-approval"
+        }], expected=(0, 3, "initial"))
+
     def test_exception_continuation_requires_a_separate_reference(self):
         rounds = [
             attempt(1, 1, "same blocker"),

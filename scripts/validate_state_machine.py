@@ -164,6 +164,17 @@ EXPECTED_QUALITY_POLICY = {
         "sameBlockerWithoutNewEvidence": "exception",
     },
 }
+EXPECTED_SCHEDULING_POLICY = {
+    "helper": "scripts/schedule_tickets.py",
+    "order": "approved-ticket-order",
+    "blockers": "verified-current-run-completion",
+    "capacity": "observed-free-slots",
+    "slotsPerTicket": 2,
+    "ownership": "disjoint-repository-relative-path-claims",
+    "workspace": "independently-established-isolation",
+    "waiting": "recompute-after-live-change",
+    "activeRounds": "per-ticket-ticket-transitions"
+}
 EXPECTED_RETRY_POLICY = {
     "maximumAutomaticRetries": 3,
     "scopes": ["ticket", "feature", "fast"],
@@ -1063,6 +1074,8 @@ def main() -> None:
 
     if model.get("qualityPolicy") != EXPECTED_QUALITY_POLICY:
         errors.append("quality policy differs from the v1 contract")
+    if json.dumps(model.get("schedulingPolicy"), sort_keys=True) != json.dumps(EXPECTED_SCHEDULING_POLICY, sort_keys=True):
+        errors.append("ticket scheduling policy differs from the workflow contract")
     if json.dumps(model.get("retryPolicy"), sort_keys=True) != json.dumps(EXPECTED_RETRY_POLICY, sort_keys=True):
         errors.append("retry policy differs from the workflow contract")
     if model.get("roundLedgerPolicy") != EXPECTED_ROUND_LEDGER_POLICY:

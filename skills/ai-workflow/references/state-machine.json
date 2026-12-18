@@ -141,6 +141,7 @@
       "sameBlockerWithoutNewEvidence": "exception"
     }
   },
+  "schedulingPolicy": {"helper": "scripts/schedule_tickets.py", "order": "approved-ticket-order", "blockers": "verified-current-run-completion", "capacity": "observed-free-slots", "slotsPerTicket": 2, "ownership": "disjoint-repository-relative-path-claims", "workspace": "independently-established-isolation", "waiting": "recompute-after-live-change", "activeRounds": "per-ticket-ticket-transitions"},
   "retryPolicy": {"maximumAutomaticRetries": 3, "scopes": ["ticket", "feature", "fast"], "counter": "derive-from-ordered-history", "noProgress": "exception", "resume": "verify-live-evidence-and-current-authority", "helper": "scripts/retry_state.py"},
   "roundLedgerPolicy": {
     "ordered": true,
