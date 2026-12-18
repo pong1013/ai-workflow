@@ -41,8 +41,10 @@ EXPECTED_EDGES = {
         True,
     ),
     ("feature-review", "owned-findings", "ticket-work", None, True),
-    ("feature-review", "feature-review-passed", "delivery", None, True),
+    ("feature-review", "feature-review-passed", "delivery", "feature-integration-verified", True),
     ("delivery", "approve-delivery", "delivery-approved", "delivery", False),
+    ("delivery-approved", "approve-next-repository-delivery", "delivery-approved", "delivery", False),
+    ("delivery", "delivery-no-changes", "complete", "delivery-operations-succeeded", True),
     ("delivery-approved", "delivery-succeeded", "complete", "delivery-operations-succeeded", True),
     ("exception", "decision-received", "$resume", "exception", False),
 }
@@ -130,9 +132,11 @@ EXPECTED_AUTHORITIES = {
     "push-succeeded": ("state-evidence", ()),
     "pull-request-created": ("state-evidence", ()),
     "pull-request-ready": ("state-evidence", ()),
+    "feature-integration-verified": ("state-evidence", ()),
+    "all-required-repository-deliveries-verified": ("state-evidence", ()),
     "delivery-operations-succeeded": (
         "composite",
-        ("push-succeeded", "pull-request-created", "pull-request-ready"),
+        ("feature-integration-verified", "all-required-repository-deliveries-verified"),
     ),
     "contract-bootstrap-authority": (
         "composite",
@@ -355,6 +359,13 @@ EXPECTED_DRAFT_DELIVERY_POLICY = {
     "postDraftPush": "separate-delivery-gate",
     "completion": "verified-existing-pr-ready-for-review",
     "recovery": "observe-before-retrying",
+}
+EXPECTED_FEATURE_DELIVERY_POLICY = {
+    "helper": "scripts/feature_delivery.py",
+    "verification": "exact-all-selected-repository-revisions",
+    "approval": "per-repository-plan-and-integration-hash",
+    "recovery": "preserve-proven-effects-and-revalidate",
+    "completion": "every-changed-ready-or-verified-no-change",
 }
 EXPECTED_DELIVERY_POLICY = {
     "requiresReconciliation": True,
@@ -1173,6 +1184,8 @@ def main() -> None:
         errors.append("interaction policy differs from the workflow contract")
     if model.get("draftDeliveryPolicy") != EXPECTED_DRAFT_DELIVERY_POLICY:
         errors.append("draft delivery policy differs from the workflow contract")
+    if model.get("featureDeliveryPolicy") != EXPECTED_FEATURE_DELIVERY_POLICY:
+        errors.append("feature delivery policy differs from the workflow contract")
     if model.get("deliveryPolicy") != EXPECTED_DELIVERY_POLICY:
         errors.append("delivery policy differs from the workflow contract")
 

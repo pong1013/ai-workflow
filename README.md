@@ -31,8 +31,11 @@ flowchart LR
     K -->|"draft open or not required; all tickets"| CR
     CR -->|"configuration-reconciled"| F["Feature verify + review"]
     CR -->|"owned findings"| I
-    F --> D["Delivery Gate"]
+    F --> V["Combined integration verification"]
+    V --> D["Delivery Gate per changed repo"]
     D --> PR["Final push + update draft + ready"]
+    PR --> C["All required deliveries verified"]
+    V -->|"verified no changes"| C
 ```
 
 Invoke either controller explicitly. The methods remain independently invokable:
@@ -193,7 +196,7 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
 - **Draft PR Gate:** after the first independently accepted integrated ticket in each changed repository, authorizes the displayed initial push and creation of one draft PR. Later ticket changes remain local.
-- **Delivery Gate:** after complete feature verification and review, authorizes the displayed final push, update of the existing draft and ready-for-review action. Approval enters `delivery-approved`; the run becomes complete only after the final operations are verified for every changed repository.
+- **Delivery Gate:** after complete feature verification, review and combined integration acceptance against all pinned repository revisions, separately authorizes each changed repository’s displayed final push, update of the existing draft and ready-for-review action. Approval enters `delivery-approved`; completion requires every changed repository’s verified final effects and all no-change scopes’ pinned evidence. A fully no-change feature completes without a pull request.
 
 Draft and final delivery approvals are distinct. The controller records each remote effect and observes live GitHub state before retrying an uncertain action. See the [delivery procedure](skills/ai-workflow/references/delivery.md#draft-pr-gate).
 

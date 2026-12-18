@@ -2069,6 +2069,7 @@ run_test "Contract preview, approvals, drift and receipt validation" python3 "${
 run_test "Home navigation and standalone resolution" python3 "${ROOT_DIR}/tests/project_resolution.py"
 run_test "Multi-repository identity, artifact routing and scheduler isolation" python3 "${ROOT_DIR}/tests/multi_repository_acceptance.py"
 run_test "Draft and final delivery scopes and recovery" python3 "${ROOT_DIR}/tests/draft_delivery_acceptance.py"
+run_test "Combined feature delivery evidence and independent repository approvals" python3 "${ROOT_DIR}/tests/feature_delivery_acceptance.py"
 run_test "valid repository setup passes" test_valid_setup_output
 run_test "setup routes AGENTS and CLAUDE instruction files" test_setup_routes_instruction_files
 run_test "setup previews and refuses unconfirmed writes" test_setup_requires_confirmation_and_previews
