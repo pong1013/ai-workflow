@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Implement one approved Execution Plan, specification or ticket with test-driven slices inside assigned ownership, run focused and complete checks, and return evidence without committing. Use explicitly or as the Implementation Agent method for $fast-workflow or $ai-workflow.
+description: Implement one approved Execution Plan, specification or ticket with test-driven slices inside assigned ownership, run focused and complete checks, and return evidence without committing. Use explicitly or as the Implementation Agent method for $fast-workflow.
 ---
 
 # Implement

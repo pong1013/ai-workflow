@@ -10,7 +10,7 @@ Use the [shared worker procedure](harness.md#workers) with the ticket inputs bel
 
 ## Implementation Agent
 
-Give the agent the approved parent specification, current ticket, agreed seams, repository instructions, Project Contract, path/hunk/hash baseline, current mutation-ledger view, and ownership. It invokes the adapted `$implement`, uses `$tdd` only within assigned ownership, runs focused checks, and returns mutations with their before/after identity, evidence, and blockers. It never commits, pushes, publishes tracker content, changes the specification, or approves its own work.
+Give the agent the approved parent specification, current ticket, agreed seams, repository instructions, Project Contract, path/hunk/hash baseline, current mutation-ledger view, and ownership. It invokes the adapted `$implement-spec` with the assigned ticket and uses `$tdd` directly, only within assigned ownership, runs focused checks, and returns mutations with their before/after identity, evidence, and blockers. It never commits, pushes, publishes tracker content, changes the specification, or approves its own work.
 
 ## Quality Agent
 

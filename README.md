@@ -17,8 +17,9 @@ flowchart LR
     S -->|"Specification Gate"| PI["GitHub parent issue"]
     PI --> T["$to-tickets"]
     T -->|"Ticket Breakdown Gate"| TI["GitHub sub-issues"]
-    TI --> I["Implementation Agent"]
-    TI --> Q["Quality Agent"]
+    TI --> IS["$implement-spec plan"]
+    IS --> I["Implementation Agent + $tdd"]
+    IS --> Q["Quality Agent"]
     I --> R["Ticket verify + $code-review"]
     Q --> R
     R -->|"passed"| K["Controller ticket commit"]
@@ -40,6 +41,7 @@ $grilling
 $domain-modeling
 $to-spec
 $to-tickets
+$implement-spec
 $implement
 $tdd
 $code-review
@@ -76,6 +78,7 @@ skills/fast-workflow
 skills/grill-with-docs
 skills/grilling
 skills/implement
+skills/implement-spec
 skills/setup-matt-pocock-skills
 skills/tdd
 skills/to-spec
@@ -85,8 +88,8 @@ Review and pin one source commit for the complete set first.
 Review the Matt Pocock provenance and adaptations in UPSTREAM.md.
 Do not modify the current repository.
 Use one multi-path installer invocation with that pinned ref and a temporary
-staging destination. Validate all 11 staged Skills before changing USER scope.
-Preflight all 11 final destinations and stop before promotion if any exists.
+staging destination. Validate all 12 staged Skills before changing USER scope.
+Preflight all 12 final destinations and stop before promotion if any exists.
 If a legacy ship-feature Skill exists, move only that directory to a clearly
 named recoverable backup outside the live USER skills directory (for example,
 $CODEX_HOME/skill-backups/ship-feature-<timestamp>) after staging succeeds and
@@ -188,7 +191,7 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
 - **Delivery Gate:** authorizes only the displayed branch push and pull-request creation. Approval enters `delivery-approved`; the run becomes complete only after both operations succeed.
 
-`$implement` never commits. After each ticket passes independent verification and review, the controller creates one local commit referencing the ticket. Issues stay open throughout local work and pull-request review; closing references take effect only when the pull request merges.
+Full Workflow invokes `$implement-spec` to plan the approved ticket graph, then the assigned Implementation Agent uses `$tdd` directly. Fast Workflow uses `$implement` and `$tdd`. Both implementation methods return evidence without committing. After each ticket passes independent verification and review, the controller creates one local commit referencing the ticket. Issues stay open throughout local work and pull-request review; closing references take effect only when the pull request merges.
 
 The controller keeps an ordered record of every ticket implementation/quality attempt and every feature verification/review attempt. Each round says what changed (or that nothing changed), which exact checks passed, failed, or were not applicable, the separate Standards and Spec review outcomes, and the next action. Failed rounds remain visible after retries. Stopping-point and final reports include the accumulated record, and the Delivery Gate shows the complete record before approval. Local checkpoints cache it but do not establish approval or substitute for current evidence.
 

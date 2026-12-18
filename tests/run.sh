@@ -17,6 +17,7 @@ EXPECTED_SKILLS=(
   grill-with-docs
   grilling
   implement
+  implement-spec
   setup-matt-pocock-skills
   tdd
   to-spec
@@ -28,6 +29,7 @@ MATT_SKILLS=(
   grill-with-docs
   grilling
   implement
+  implement-spec
   setup-matt-pocock-skills
   tdd
   to-spec
@@ -2056,6 +2058,7 @@ run_test "Matt upstream provenance is pinned and complete" test_upstream_provena
 run_test "setup package contains no triage behavior" test_no_triage_payload
 run_test "non-GitHub seeds contain no bundled workflow operations" test_non_github_seeds_have_no_workflow_operations
 run_test "adapted implement never commits" test_implement_does_not_commit
+run_test "implement-spec mapping, authority boundaries and upstream pin" python3 "${ROOT_DIR}/tests/implement_spec_acceptance.py"
 run_test "GitHub specification and ticket gates are wired" test_github_only_publication_contract
 run_test "GitHub tracker frontier uses current-run blocker completion" test_github_tracker_frontier_uses_current_run_completion
 run_test "README installs the complete staged Skill set" test_readme_installs_complete_staged_set

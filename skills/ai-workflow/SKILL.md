@@ -41,7 +41,7 @@ Start every `$ai-workflow` user-facing reply with a compact status line naming t
 4. Invoke `$to-spec`. The Specification Gate approves the exact specification and authorizes its publication as one GitHub parent issue. It does not authorize ticket publication, delivery, or unrelated work.
 5. Invoke `$to-tickets`. The Ticket Breakdown Gate approves granularity, blocking edges, merge/split choices, and the exact GitHub sub-issues to publish.
 6. Route validated mechanical setup output into the requesting Feature Run as its first blocker ticket. Setup that changes semantics, expands scope, or conflicts with the Project Contract enters Exception. Route every project-knowledge write into approved ticket scope or an explicitly approved alternative.
-7. Work one dependency-ready ticket at a time. Dispatch a fresh Implementation Agent and Quality Agent concurrently before awaiting either worker, following [references/quality-loop.md](references/quality-loop.md).
+7. Invoke `$implement-spec` to plan execution from the approved specification and tickets; validate its dependency-ready frontier against current-run evidence. Work one dependency-ready ticket at a time. The Implementation Agent invokes `$implement-spec` with the assigned ticket and uses `$tdd` directly. Dispatch a fresh Implementation Agent and Quality Agent concurrently before awaiting either worker, following [references/quality-loop.md](references/quality-loop.md).
 8. After ticket-level verification and review pass, create one local ticket commit. Then advance to the next dependency-ready ticket. Record each attempt before deciding whether it passed, needs an owned fix, or enters Exception. Apply the shared bounded retry procedure to each ticket.
 9. After all ticket commits, enter `configuration-reconciliation`. Derive the current provenance view from the mutation ledger and validate it against the live Git diff. Do not begin feature review while an event is missing, a category or hash chain is invalid, a baseline hunk changed, or a mutation is unexplained.
 10. After reconciliation passes, run feature-level verification and a fresh `$code-review` across the complete branch. Record each feature-level round, including retries after findings, under the independent feature scope of the shared bounded retry procedure.
@@ -54,7 +54,7 @@ Load the exact registered Skill instead of reproducing it from memory. Supply a 
 The public method chain is:
 
 ```text
-$grill-with-docs -> $to-spec -> $to-tickets -> $implement/$tdd -> $code-review
+$grill-with-docs -> $to-spec -> $to-tickets -> $implement-spec/$tdd -> $code-review
 ```
 
 `$setup-matt-pocock-skills` is a prerequisite, not an automatically invoked stage. `$grilling` can independently interview the user through a design tree. `$grill-with-docs` composes it with `$domain-modeling` to record settled repository terminology and decisions. When invoked by this controller, both follow the same one-consequential-question-per-reply limit, including domain or ADR questions.

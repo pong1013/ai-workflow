@@ -1,0 +1,6 @@
+interface:
+  display_name: "Implement Spec"
+  short_description: "Plan approved spec work and implement with TDD"
+  default_prompt: "Use $implement-spec to plan execution of this approved specification and ticket graph."
+policy:
+  allow_implicit_invocation: false

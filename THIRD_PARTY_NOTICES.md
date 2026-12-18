@@ -1,6 +1,6 @@
 # Third-party notices
 
-The `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `implement`, `tdd`, and `code-review` Skills are vendored or adapted from Matt Pocock's [`mattpocock/skills`](https://github.com/mattpocock/skills) at the exact source revision and adaptation boundaries recorded in [UPSTREAM.md](UPSTREAM.md).
+The `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `domain-modeling`, `to-spec`, `to-tickets`, `implement`, `implement-spec`, `tdd`, and `code-review` Skills are vendored or adapted from Matt Pocock's [`mattpocock/skills`](https://github.com/mattpocock/skills) at the exact source revision and adaptation boundaries recorded in [UPSTREAM.md](UPSTREAM.md).
 
 ```text
 MIT License

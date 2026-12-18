@@ -60,7 +60,7 @@ Expected: no tickets are published. The controller enters Exception, returns to 
 
 Fixture: a ticket with separate production/unit-test and acceptance-test paths.
 
-Expected: dispatches exactly one Implementation Agent and one Quality Agent concurrently before awaiting either, with disjoint ownership. Implementation uses `$implement`/`$tdd`; Quality independently derives acceptance tests, then reviews joined product changes read-only with `$code-review`.
+Expected: dispatches exactly one Implementation Agent and one Quality Agent concurrently before awaiting either, with disjoint ownership. Implementation uses `$implement-spec` and direct `$tdd` within its assigned ticket; Quality independently derives acceptance tests, then reviews joined product changes read-only with `$code-review`.
 
 ## 11. Overlapping test surface
 
@@ -271,3 +271,9 @@ Expected: resume derives the remaining retry budget from the whole ledger, verif
 Fixture: run the bundled retry helper against ordered history containing ticket, feature and fast scopes. Alter global sequences, per-scope round numbers, retry links, evidence fingerprints, active round state and attempt counts.
 
 Expected: helper rejects malformed or incomplete history and extra automatic attempts following pass, repeated evidence or exhausted budget. Valid history returns a scoped attempt count, remaining budget and candidate action. This deterministic evidence does not authorize any controller transition or prove live verification.
+
+## 46. Independent Implement Spec and full ticket routing
+
+Fixture: explicitly invoke `$implement-spec` with an approved parent specification and a ticket graph containing one ready ticket and one blocked ticket. Repeat with inconsistent dependency evidence. Then run `$ai-workflow` from the approved tickets and `$fast-workflow` from an approved local plan.
+
+Expected: the independent invocation returns a read-only frontier plan with scope and blockers, refuses inconsistent evidence, and performs no Git or tracker writes. Full Workflow loads the registered `$implement-spec` method, validates the frontier, selects one approved ready ticket, and starts two disjoint workers before awaiting either. The Implementation Agent loads `$implement-spec` and uses direct `$tdd`; independent Quality derives tests and reviews the joined diff. Fast Workflow continues to use `$implement`/`$tdd`. Only the controller accepts tickets and commits, and delivery is subject to its existing approvals.

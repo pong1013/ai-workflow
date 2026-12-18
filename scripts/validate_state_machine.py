@@ -145,7 +145,7 @@ EXPECTED_STAGE_SKILLS = {
     "grill": ("grill-with-docs", "grilling", "domain-modeling"),
     "specification": ("to-spec",),
     "ticketing": ("to-tickets",),
-    "ticket-work": ("implement", "tdd"),
+    "ticket-work": ("implement-spec", "tdd"),
     "ticket-quality": ("tdd", "code-review"),
     "feature-review": ("code-review",),
 }

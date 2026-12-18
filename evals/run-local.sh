@@ -14,6 +14,7 @@ EXPECTED_SKILLS=(
   grill-with-docs
   grilling
   implement
+  implement-spec
   setup-matt-pocock-skills
   tdd
   to-spec
