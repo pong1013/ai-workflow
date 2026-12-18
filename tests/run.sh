@@ -1971,7 +1971,7 @@ test_runtime_safety_contract() {
   grep -Fq 'setup-matt-pocock-skills' "${CONTROLLER_DIR}/references/preflight.md" && \
     grep -Fq 'exactly two top-level worker roles' "${CONTROLLER_DIR}/references/quality-loop.md" && \
     grep -Fq 'Dispatch both top-level workers concurrently before awaiting either one' "${CONTROLLER_DIR}/references/quality-loop.md" && \
-    grep -Fq 'one local ticket commit' "${CONTROLLER_DIR}/SKILL.md" && \
+    grep -Fq 'controller creates one accepted local ticket commit' "${CONTROLLER_DIR}/SKILL.md" && \
     grep -Fq 'Never merge or close issues directly' "${CONTROLLER_DIR}/SKILL.md" && \
     grep -Fq '.agents/runs/<feature-id>.json' "${CONTROLLER_DIR}/references/checkpoints.md" && \
     grep -Fq 'Delivery Gate' "${CONTROLLER_DIR}/references/delivery.md"
@@ -2060,6 +2060,7 @@ run_test "non-GitHub seeds contain no bundled workflow operations" test_non_gith
 run_test "adapted implement never commits" test_implement_does_not_commit
 run_test "implement-spec mapping, authority boundaries and upstream pin" python3 "${ROOT_DIR}/tests/implement_spec_acceptance.py"
 run_test "dependency-ready scheduling, complete worker pairs and disjoint claims" python3 "${ROOT_DIR}/tests/ticket_scheduler_acceptance.py"
+run_test "isolated ticket worktrees and verified local fast-forward" python3 "${ROOT_DIR}/tests/ticket_workspace_acceptance.py"
 run_test "GitHub specification and ticket gates are wired" test_github_only_publication_contract
 run_test "GitHub tracker frontier uses current-run blocker completion" test_github_tracker_frontier_uses_current_run_completion
 run_test "README installs the complete staged Skill set" test_readme_installs_complete_staged_set

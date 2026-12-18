@@ -29,8 +29,8 @@ EXPECTED_EDGES = {
     ("ticket-work", "workers-joined", "ticket-quality", None, True),
     ("ticket-quality", "owned-findings", "ticket-work", None, True),
     ("ticket-quality", "ticket-quality-passed", "ticket-commit", None, True),
-    ("ticket-commit", "ticket-committed-more-ready", "ticket-work", None, True),
-    ("ticket-commit", "ticket-committed-all-done", "configuration-reconciliation", None, True),
+    ("ticket-commit", "ticket-committed-more-ready", "ticket-work", "ticket-integrated", True),
+    ("ticket-commit", "ticket-committed-all-done", "configuration-reconciliation", "ticket-integrated", True),
     ("configuration-reconciliation", "owned-findings", "ticket-work", None, True),
     (
         "configuration-reconciliation",
@@ -74,8 +74,11 @@ EXPECTED_OPERATIONS = {
     ("create-parent-specification-issue", "specification", "specification"),
     ("create-ticket-sub-issues", "ticketing", "ticket-breakdown"),
     ("write-repository", "ticket-work", "approved-work-scope"),
+    ("create-ticket-worktree", "ticket-work", "ticket-workspace-authority"),
+    ("synchronize-ticket-worktree", "ticket-work", "ticket-workspace-authority"),
     ("stage-ticket", "ticket-commit", "ticket-commit-authority"),
     ("commit-ticket", "ticket-commit", "ticket-commit-authority"),
+    ("integrate-ticket-fast-forward", "ticket-commit", "ticket-integration-authority"),
     ("push-feature-branch", "delivery-approved", "delivery"),
     ("create-pull-request", "delivery-approved", "delivery"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
@@ -114,6 +117,7 @@ EXPECTED_AUTHORITIES = {
     "ticket-breakdown": ("human-gate", ()),
     "resume": ("human-gate", ()),
     "ticket-quality-passed": ("state-evidence", ()),
+    "ticket-integrated": ("state-evidence", ()),
     "configuration-reconciled": ("state-evidence", ()),
     "exception": ("human-gate", ()),
     "delivery": ("human-gate", ()),
@@ -138,6 +142,14 @@ EXPECTED_AUTHORITIES = {
     "ticket-commit-authority": (
         "composite",
         ("approved-work-scope", "ticket-quality-passed"),
+    ),
+    "ticket-workspace-authority": (
+        "composite",
+        ("workspace", "approved-work-scope"),
+    ),
+    "ticket-integration-authority": (
+        "composite",
+        ("workspace", "ticket-commit-authority"),
     ),
 }
 EXPECTED_STAGE_SKILLS = {
@@ -174,6 +186,15 @@ EXPECTED_SCHEDULING_POLICY = {
     "workspace": "independently-established-isolation",
     "waiting": "recompute-after-live-change",
     "activeRounds": "per-ticket-ticket-transitions"
+}
+EXPECTED_TICKET_WORKSPACE_POLICY = {
+    "helper": "scripts/ticket_workspace.py",
+    "integrationBranch": "one-approved-local-branch-per-changed-repository",
+    "ticketWorkspace": "independent-approved-local-branch-and-worktree",
+    "synchronization": "fast-forward-ticket-base-then-reverify",
+    "integration": "controller-only-fast-forward-one-accepted-commit",
+    "completion": "verified-integration-tip",
+    "protectedBranches": "never-mutate",
 }
 EXPECTED_RETRY_POLICY = {
     "maximumAutomaticRetries": 3,
@@ -1076,6 +1097,8 @@ def main() -> None:
         errors.append("quality policy differs from the v1 contract")
     if json.dumps(model.get("schedulingPolicy"), sort_keys=True) != json.dumps(EXPECTED_SCHEDULING_POLICY, sort_keys=True):
         errors.append("ticket scheduling policy differs from the workflow contract")
+    if model.get("ticketWorkspacePolicy") != EXPECTED_TICKET_WORKSPACE_POLICY:
+        errors.append("ticket workspace policy differs from the workflow contract")
     if json.dumps(model.get("retryPolicy"), sort_keys=True) != json.dumps(EXPECTED_RETRY_POLICY, sort_keys=True):
         errors.append("retry policy differs from the workflow contract")
     if model.get("roundLedgerPolicy") != EXPECTED_ROUND_LEDGER_POLICY:

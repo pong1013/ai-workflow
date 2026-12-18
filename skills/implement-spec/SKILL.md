@@ -17,7 +17,7 @@ The controller selects the next work from this plan and applies its own executio
 
 ## Implement an assigned ticket
 
-When called by the controller for implementation, require one approved ticket, the specification, established workspace, Project Contract, applicable project instructions, agreed seams, exact baseline and assigned ownership. Invoke [$tdd](../tdd/SKILL.md) directly and work through approved behavior slices. Run focused checks and return changed paths/hunks and before/after evidence, TDD results, verification and blockers.
+When called by the controller for implementation, require one approved ticket, the specification, established ticket branch and isolated worktree, current integration-base evidence, Project Contract, applicable project instructions, agreed seams, exact baseline and assigned ownership. Invoke [$tdd](../tdd/SKILL.md) directly and work through approved behavior slices. Run focused checks and return changed paths/hunks and before/after evidence, TDD results, verification and blockers.
 
 Respect disjoint ownership. A test on another writer's surface needs a patch/design handoff. New design decisions, scope expansion, conflicts or missing prerequisites require a blocker report. Quality derives independent tests, joins the evidence and performs read-only [$code-review](../code-review/SKILL.md) after both workers return. Never self-approve the implementation.
 
