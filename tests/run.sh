@@ -2061,6 +2061,7 @@ run_test "adapted implement never commits" test_implement_does_not_commit
 run_test "implement-spec mapping, authority boundaries and upstream pin" python3 "${ROOT_DIR}/tests/implement_spec_acceptance.py"
 run_test "dependency-ready scheduling, complete worker pairs and disjoint claims" python3 "${ROOT_DIR}/tests/ticket_scheduler_acceptance.py"
 run_test "isolated ticket worktrees and verified local fast-forward" python3 "${ROOT_DIR}/tests/ticket_workspace_acceptance.py"
+run_test "read-only ticket conflict routing and repair authority" python3 "${ROOT_DIR}/tests/ticket_conflict_acceptance.py"
 run_test "GitHub specification and ticket gates are wired" test_github_only_publication_contract
 run_test "GitHub tracker frontier uses current-run blocker completion" test_github_tracker_frontier_uses_current_run_completion
 run_test "README installs the complete staged Skill set" test_readme_installs_complete_staged_set

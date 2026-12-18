@@ -29,6 +29,7 @@ EXPECTED_EDGES = {
     ("ticket-work", "workers-joined", "ticket-quality", None, True),
     ("ticket-quality", "owned-findings", "ticket-work", None, True),
     ("ticket-quality", "ticket-quality-passed", "ticket-commit", None, True),
+    ("ticket-commit", "integration-candidate-invalidated", "ticket-work", "integration-candidate-invalidated", True),
     ("ticket-commit", "ticket-committed-more-ready", "ticket-work", "ticket-integrated", True),
     ("ticket-commit", "ticket-committed-all-done", "configuration-reconciliation", "ticket-integrated", True),
     ("configuration-reconciliation", "owned-findings", "ticket-work", None, True),
@@ -118,6 +119,7 @@ EXPECTED_AUTHORITIES = {
     "resume": ("human-gate", ()),
     "ticket-quality-passed": ("state-evidence", ()),
     "ticket-integrated": ("state-evidence", ()),
+    "integration-candidate-invalidated": ("state-evidence", ()),
     "configuration-reconciled": ("state-evidence", ()),
     "exception": ("human-gate", ()),
     "delivery": ("human-gate", ()),
@@ -195,6 +197,16 @@ EXPECTED_TICKET_WORKSPACE_POLICY = {
     "integration": "controller-only-fast-forward-one-accepted-commit",
     "completion": "verified-integration-tip",
     "protectedBranches": "never-mutate",
+}
+EXPECTED_CONFLICT_POLICY = {
+    "helper": "scripts/ticket_conflict.py",
+    "classification": "live-git-and-dry-run-patch",
+    "mergerAgent": "read-only-advice",
+    "resolutionAuthority": "approved-ticket-intent-and-owned-paths",
+    "stalledOrUnapproved": "exception",
+    "staleCandidate": "retain-and-approved-replacement",
+    "retry": "existing-scope-and-budget",
+    "integration": "controller-only-fast-forward"
 }
 EXPECTED_RETRY_POLICY = {
     "maximumAutomaticRetries": 3,
@@ -1099,6 +1111,8 @@ def main() -> None:
         errors.append("ticket scheduling policy differs from the workflow contract")
     if model.get("ticketWorkspacePolicy") != EXPECTED_TICKET_WORKSPACE_POLICY:
         errors.append("ticket workspace policy differs from the workflow contract")
+    if model.get("conflictPolicy") != EXPECTED_CONFLICT_POLICY:
+        errors.append("conflict resolution policy differs from the workflow contract")
     if json.dumps(model.get("retryPolicy"), sort_keys=True) != json.dumps(EXPECTED_RETRY_POLICY, sort_keys=True):
         errors.append("retry policy differs from the workflow contract")
     if model.get("roundLedgerPolicy") != EXPECTED_ROUND_LEDGER_POLICY:

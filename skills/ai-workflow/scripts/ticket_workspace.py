@@ -68,7 +68,7 @@ def exact_commit(root: Path, value: object) -> str:
     return value
 
 
-def checkout(root: Path, branch: str, head: str) -> Path:
+def checkout(root: Path, branch: str, head: str, *, clean: bool = True) -> Path:
     require(git_text(root, "rev-parse", "--show-toplevel") == str(root),
             "workspace must be the exact top-level checkout")
     require(git_text(root, "symbolic-ref", "--quiet", "HEAD") == f"refs/heads/{branch}",
@@ -80,8 +80,9 @@ def checkout(root: Path, branch: str, head: str) -> Path:
     require(not any(record.startswith(b"S ") or record[:1].islower()
                     for record in tracked if record),
             "skip-worktree or assume-unchanged index entries hide workspace evidence")
-    require(not git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all",
-                    "--ignore-submodules=none"), "workspace must be clean")
+    if clean:
+        require(not git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all",
+                        "--ignore-submodules=none"), "workspace must be clean")
     require(not git(root, "ls-files", "--unmerged", "-z"), "unresolved index")
     for state in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-apply", "rebase-merge", "sequencer"):
         state_path = Path(git_text(root, "rev-parse", "--git-path", state))

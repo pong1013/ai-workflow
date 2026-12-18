@@ -1,6 +1,6 @@
 # Ticket Workers and Quality Loop
 
-Create exactly two top-level worker roles for each ticket.
+Create exactly two top-level worker roles for each ticket. The read-only Merger Agent may advise on an evidenced integration conflict after both workers pause; it may not replace either worker.
 
 ## Ownership plan
 
@@ -44,7 +44,7 @@ Give the agent the specification and ticket independently of implementation reas
 - Keep the ledger distinct from the latest actionable verification summary. A retry adds a new entry and links back to the failed round; preserve the earlier result. Before a ticket commit or feature pass, require a closed passing round for that scope and current diff. Show the relevant ledger entries when reporting progress, a stopping point, or an Exception, and include all entries at the Delivery Gate and in the final report.
 - Production findings return to the Implementation Agent.
 - Test defects or coverage gaps return to the Quality Agent.
-- New public interfaces, shared abstractions, scope changes, or missing architecture enter the Exception Gate and return to Grill/specification when required.
+- New public interfaces, shared abstractions, scope changes, or missing architecture enter the Exception Gate and return to Grill/specification when required. A stale integration candidate or actual conflict follows the [diagnosis and replacement procedure](workspace-and-contract.md#diagnose-stale-work-and-conflicts). Only existing approved intent and ownership may justify a repair; preserve old rounds and reverify the resolved diff.
 - Re-run focused and complete verification, ownership checks, and read-only review after fixes.
 - Apply the shared [bounded retry and checkpoint procedure](checkpoints.md#bounded-retry) before dispatching an initial or repair attempt. Each ticket has one initial attempt and at most three automatic retries. Stop when evidence does not materially advance or the limit is reached. Preserve attempts on resume.
 

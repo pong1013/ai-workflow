@@ -50,6 +50,7 @@
     {"from": "ticket-work", "event": "workers-joined", "to": "ticket-quality", "gate": null, "automatic": true},
     {"from": "ticket-quality", "event": "owned-findings", "to": "ticket-work", "gate": null, "automatic": true},
     {"from": "ticket-quality", "event": "ticket-quality-passed", "to": "ticket-commit", "gate": null, "automatic": true},
+    {"from": "ticket-commit", "event": "integration-candidate-invalidated", "to": "ticket-work", "gate": "integration-candidate-invalidated", "automatic": true},
     {"from": "ticket-commit", "event": "ticket-committed-more-ready", "to": "ticket-work", "gate": "ticket-integrated", "automatic": true},
     {"from": "ticket-commit", "event": "ticket-committed-all-done", "to": "configuration-reconciliation", "gate": "ticket-integrated", "automatic": true},
     {"from": "configuration-reconciliation", "event": "owned-findings", "to": "ticket-work", "gate": null, "automatic": true},
@@ -99,6 +100,7 @@
     {"id": "resume", "kind": "human-gate"},
     {"id": "ticket-quality-passed", "kind": "state-evidence"},
     {"id": "ticket-integrated", "kind": "state-evidence"},
+    {"id": "integration-candidate-invalidated", "kind": "state-evidence"},
     {"id": "configuration-reconciled", "kind": "state-evidence"},
     {"id": "exception", "kind": "human-gate"},
     {"id": "delivery", "kind": "human-gate"},
@@ -149,6 +151,7 @@
   },
   "schedulingPolicy": {"helper": "scripts/schedule_tickets.py", "order": "approved-ticket-order", "blockers": "verified-current-run-completion", "capacity": "observed-free-slots", "slotsPerTicket": 2, "ownership": "disjoint-repository-relative-path-claims", "workspace": "independently-established-isolation", "waiting": "recompute-after-live-change", "activeRounds": "per-ticket-ticket-transitions"},
   "ticketWorkspacePolicy": {"helper": "scripts/ticket_workspace.py", "integrationBranch": "one-approved-local-branch-per-changed-repository", "ticketWorkspace": "independent-approved-local-branch-and-worktree", "synchronization": "fast-forward-ticket-base-then-reverify", "integration": "controller-only-fast-forward-one-accepted-commit", "completion": "verified-integration-tip", "protectedBranches": "never-mutate"},
+  "conflictPolicy": {"helper": "scripts/ticket_conflict.py", "classification": "live-git-and-dry-run-patch", "mergerAgent": "read-only-advice", "resolutionAuthority": "approved-ticket-intent-and-owned-paths", "stalledOrUnapproved": "exception", "staleCandidate": "retain-and-approved-replacement", "retry": "existing-scope-and-budget", "integration": "controller-only-fast-forward"},
   "retryPolicy": {"maximumAutomaticRetries": 3, "scopes": ["ticket", "feature", "fast"], "counter": "derive-from-ordered-history", "noProgress": "exception", "resume": "verify-live-evidence-and-current-authority", "helper": "scripts/retry_state.py"},
   "roundLedgerPolicy": {
     "ordered": true,
