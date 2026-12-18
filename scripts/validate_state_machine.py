@@ -73,7 +73,7 @@ EXPECTED_OPERATIONS = {
         ),
         "feature-request-and-workspace",
     ),
-    ("write-project-knowledge", "grill", "feature-request-and-workspace"),
+    ("write-project-knowledge", "ticket-work", "approved-work-scope"),
     ("create-parent-specification-issue", "specification", "specification"),
     ("create-ticket-sub-issues", "ticketing", "ticket-breakdown"),
     ("write-repository", "ticket-work", "approved-work-scope"),
@@ -213,6 +213,7 @@ EXPECTED_MULTI_REPOSITORY_POLICY = {
 }
 EXPECTED_TICKET_WORKSPACE_POLICY = {
     "helper": "scripts/ticket_workspace.py",
+    "handoffHelper": "scripts/ticket_handoff.py",
     "integrationBranch": "one-approved-local-branch-per-changed-repository",
     "ticketWorkspace": "independent-approved-local-branch-and-worktree",
     "synchronization": "fast-forward-ticket-base-then-reverify",
@@ -310,7 +311,8 @@ EXPECTED_RECONCILIATION_POLICY = {
     "projectKnowledge": "approved-ticket-or-explicit-alternative",
     "commitHistory": {"scope": "clean-baseline-and-live-surfaces",
                       "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks",
-                      "knowledge": "bound-ticket-and-ignored-terminal-snapshot"},
+                      "knowledge": "bound-ticket-and-ignored-terminal-snapshot",
+                      "handoff": "retained-source-exact-file-and-receipt-evidence"},
     "legacyCheckpointWithoutEvidence": "unverified",
     "blocksOn": [
         "invalid-provenance",
@@ -785,6 +787,133 @@ def committed_entries(root: Path, parent: str, commit: str) -> dict[tuple[str, s
     return result
 
 
+def validate_handoff_bindings(root: Path, instance: dict[str, Any], base: str,
+                              events: dict[int, dict[str, Any]], consumed: set[int],
+                              commits: list[str], scopes: dict) -> None:
+    """Bind pre-ticket changes in a retained source checkout to accepted transfers."""
+    bindings = require_list(instance.get("handoffBindings", []), "handoffBindings")
+    imports = require_list(instance.get("setupReceiptImports"), "setupReceiptImports")
+    if not bindings:
+        if imports:
+            raise ReconciliationError("commit-history imports require a source handoff")
+        return
+    sys.dont_write_bytecode = True
+    helper_dir = Path(__file__).resolve().parents[1] / "skills/ai-workflow/scripts"
+    sys.path.insert(0, str(helper_dir))
+    try:
+        from ticket_handoff import absolute_path, live_file, overlaps, receipt_evidence, source_identity, tree_file
+        from ticket_workspace import WorkspaceError, registered_worktrees
+        if root not in registered_worktrees(root):
+            raise ReconciliationError("handoff integration is not a registered Git worktree")
+        common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+                      .decode().strip()).resolve(strict=True)
+        by_sequence = {}
+        for value in imports:
+            record = require_mapping(value, "handoff receipt import")
+            number = record.get("eventSequence")
+            if type(number) is not int or number in by_sequence:
+                raise ReconciliationError("duplicate or invalid handoff receipt event")
+            by_sequence[number] = record
+        used_imports = set()
+        receipts = {}
+        receipt_paths = {}
+        receipt_scopes = {}
+        bound_paths = {binding["path"].casefold() for binding in instance.get("knowledgeBindings", [])}
+        for value in bindings:
+            binding = require_mapping(value, "handoff binding")
+            source = absolute_path(binding.get("sourceRoot"))
+            path = require_string(binding.get("path"), "handoff path")
+            ticket = require_string(binding.get("ticket"), "handoff ticket")
+            approval = require_string(binding.get("approvalReference"), "handoff approval")
+            commit = require_string(binding.get("commit"), "handoff commit")
+            sequence = require_list(binding.get("eventSequences"), "handoff event sequences")
+            if (binding.get("sourceHead") != base or overlaps(source, root)
+                    or source_identity(source, base) != common):
+                raise ReconciliationError("handoff source checkout identity/base drift")
+            if (path.casefold() in bound_paths or not sequence
+                    or any(type(n) is not int or n not in events or n in consumed for n in sequence)
+                    or sequence != sorted(set(sequence))):
+                raise ReconciliationError("invalid or duplicate handoff path/event")
+            bound_paths.add(path.casefold())
+            if commit not in scopes or scopes[commit][1:3] != (ticket, approval):
+                raise ReconciliationError("handoff lacks matching accepted commit and approval")
+            parent, _, _, diff = scopes[commit]
+            if (not any(key[0] == path for key in diff)
+                    or any(key[0] == path for previous in commits[:commits.index(commit)]
+                           for key in scopes[previous][3])):
+                raise ReconciliationError("handoff path changed before its approved transfer")
+            before = tree_file(source, base, path)
+            after = live_file(source, path)
+            if (before == after or tree_file(root, parent, path) != before
+                    or tree_file(root, commit, path) != after
+                    or git(source, "diff", "--cached", "--name-only", "-z", "--", f":(literal){path}")):
+                raise ReconciliationError("handoff bytes, mode, source index or commit drift")
+            chain = [events[n] for n in sequence]
+            first_commit_sequence = min(n for n in consumed if events[n].get("commit") == commit)
+            category = chain[0]["provenance"]
+            if (sequence[-1] >= first_commit_sequence
+                    or category not in {"project knowledge", "setup/configuration"}
+                    or any(e["path"] != path or e["provenance"] != category
+                           or e.get("ticket") not in (None, ticket) or e.get("commit") is not None
+                           or e.get("baseline") is not None for e in chain)):
+                raise ReconciliationError("handoff event path, provenance, authority or order mismatch")
+            if category == "setup/configuration":
+                if len(chain) != 1 or chain[0]["hunk"] != "whole-file" or chain[0]["stage"] != "repository-setup":
+                    raise ReconciliationError("setup handoff must bind one receipt file mutation")
+                record = by_sequence.get(sequence[0], {})
+                token = require_string(binding.get("receiptPlanToken"), "handoff receipt plan token")
+                key = source, record.get("receiptPath"), token
+                if key not in receipts:
+                    receipts[key] = receipt_evidence(source, record.get("receiptPath"), token)
+                    receipt_paths[key] = set()
+                    receipt_scopes[key] = (commit, ticket, approval)
+                if receipt_scopes[key] != (commit, ticket, approval):
+                    raise ReconciliationError("setup receipt must resolve in one accepted blocker commit")
+                checksum, mutations = receipts[key]
+                mutation = mutations.get(path, {})
+                event = chain[0]
+                if (record.get("evidenceOnly") is not True or record.get("approvalAuthority") is not False
+                        or record.get("receiptChecksum") != checksum
+                        or record.get("terminalHash") != event["afterHash"]
+                        or mutation.get("existed") != (before[0] != "000000")
+                        or after[0] != (before[0] if before[0] != "000000" else "100644")
+                        or mutation.get("beforeHash") != event["beforeHash"]
+                        or mutation.get("afterHash") != event["afterHash"]
+                        or event["beforeHash"] != sha256_bytes(before[1])
+                        or event["afterHash"] != sha256_bytes(after[1])):
+                    raise ReconciliationError("setup handoff receipt and file hashes differ")
+                receipt_paths[key].add(path)
+                used_imports.add(sequence[0])
+            else:
+                if any(e["stage"] != "grill" for e in chain):
+                    raise ReconciliationError("knowledge handoff requires Grill events")
+                if any(n in by_sequence for n in sequence) or binding.get("receiptPlanToken") is not None:
+                    raise ReconciliationError("knowledge handoff cannot claim a receipt")
+                chains = {}
+                for event in chain:
+                    chains.setdefault(event["hunk"], []).append(event)
+                if set(chains) == {"whole-file"}:
+                    expected = {"whole-file": (sha256_bytes(before[1]), sha256_bytes(after[1]))}
+                else:
+                    expected = {e["hunk"]: (e["beforeHash"], e["afterHash"])
+                                for e in emit_reconciliation_view(source, base)["entries"]
+                                if e["path"] == path}
+                if set(chains) != set(expected):
+                    raise ReconciliationError("knowledge handoff does not cover exact source hunks")
+                for hunk, history in chains.items():
+                    if ((history[0]["beforeHash"], history[-1]["afterHash"]) != expected[hunk]
+                            or any(a["afterHash"] != b["beforeHash"] for a, b in zip(history, history[1:]))):
+                        raise ReconciliationError("knowledge handoff hash chain differs from source")
+            consumed.update(sequence)
+        if used_imports != set(by_sequence) or any(receipt_paths[key] != set(mutations)
+                                                   for key, (_, mutations) in receipts.items()):
+            raise ReconciliationError("handoff omitted a receipt import or mutation")
+    except (WorkspaceError, OSError, ValueError, KeyError, TypeError) as error:
+        raise ReconciliationError(f"invalid handoff evidence: {error}") from error
+    finally:
+        sys.path.remove(str(helper_dir))
+
+
 def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
                                baseline: dict[str, Any], events: dict[int, dict[str, Any]]) -> None:
     """Prove shifted commit-relative identities without changing their recorded coordinates."""
@@ -793,9 +922,9 @@ def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
     if (baseline["entries"] or baseline.get("pendingDiffHashes") != empty_hashes
             or pending_diff_hashes(root) != empty_hashes):
         raise ReconciliationError("commit-history evidence requires clean baseline and live surfaces")
-    # The old hunk-chain validator remains the route for pending or imported changes.
-    if instance.get("setupReceiptImports") != [] or instance.get("approvedAlternatives", []):
-        raise ReconciliationError("commit-history evidence does not cover receipts or Exception alternatives")
+    # Imported receipt events require explicit retained-source handoff evidence.
+    if instance.get("approvedAlternatives", []):
+        raise ReconciliationError("commit-history evidence does not cover Exception alternatives")
     flags = git(root, "ls-files", "-v", "-z").split(b"\0")
     if any(flag and (flag[:1].islower() or flag[:1] == b"S") for flag in flags):
         raise ReconciliationError("commit-history evidence requires visible tracked files")
@@ -924,6 +1053,7 @@ def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
                 or chain[-1]["afterHash"] != sha256_bytes(target.read_bytes())):
             raise ReconciliationError("knowledge snapshot does not anchor the complete historical hash chain")
         consumed.update(sequences)
+    validate_handoff_bindings(root, instance, base, events, consumed, commits, scopes)
     if consumed != set(events):
         raise ReconciliationError("unexplained commit-history or knowledge mutation event")
 

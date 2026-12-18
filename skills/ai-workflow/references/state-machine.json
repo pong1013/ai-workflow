@@ -128,7 +128,7 @@
     {"operation": "create-or-switch-feature-worktree", "state": "workspace", "authorizedBy": "workspace"},
     {"operation": "configure-checkpoint-ignore", "state": "workspace", "authorizedBy": "workspace"},
     {"operation": "write-run-checkpoint", "states": ["intake", "resume", "grill", "specification", "ticketing", "ticket-work", "ticket-quality", "ticket-commit", "configuration-reconciliation", "feature-review", "exception", "delivery", "delivery-approved"], "authorizedBy": "feature-request-and-workspace"},
-    {"operation": "write-project-knowledge", "state": "grill", "authorizedBy": "feature-request-and-workspace"},
+    {"operation": "write-project-knowledge", "state": "ticket-work", "authorizedBy": "approved-work-scope"},
     {"operation": "create-parent-specification-issue", "state": "specification", "authorizedBy": "specification"},
     {"operation": "create-ticket-sub-issues", "state": "ticketing", "authorizedBy": "ticket-breakdown"},
     {"operation": "write-repository", "state": "ticket-work", "authorizedBy": "approved-work-scope"},
@@ -160,7 +160,7 @@
     }
   },
   "schedulingPolicy": {"helper": "scripts/schedule_tickets.py", "order": "approved-ticket-order", "blockers": "verified-current-run-completion", "capacity": "observed-free-slots", "slotsPerTicket": 2, "ownership": "disjoint-repository-relative-path-claims", "workspace": "independently-established-isolation", "waiting": "recompute-after-live-change", "activeRounds": "per-ticket-ticket-transitions"},
-  "ticketWorkspacePolicy": {"helper": "scripts/ticket_workspace.py", "integrationBranch": "one-approved-local-branch-per-changed-repository", "ticketWorkspace": "independent-approved-local-branch-and-worktree", "synchronization": "fast-forward-ticket-base-then-reverify", "integration": "controller-only-fast-forward-one-accepted-commit", "completion": "verified-integration-tip", "protectedBranches": "never-mutate"},
+  "ticketWorkspacePolicy": {"helper": "scripts/ticket_workspace.py", "handoffHelper": "scripts/ticket_handoff.py", "integrationBranch": "one-approved-local-branch-per-changed-repository", "ticketWorkspace": "independent-approved-local-branch-and-worktree", "synchronization": "fast-forward-ticket-base-then-reverify", "integration": "controller-only-fast-forward-one-accepted-commit", "completion": "verified-integration-tip", "protectedBranches": "never-mutate"},
   "conflictPolicy": {"helper": "scripts/ticket_conflict.py", "classification": "live-git-and-dry-run-patch", "mergerAgent": "read-only-advice", "resolutionAuthority": "approved-ticket-intent-and-owned-paths", "stalledOrUnapproved": "exception", "staleCandidate": "retain-and-approved-replacement", "retry": "existing-scope-and-budget", "integration": "controller-only-fast-forward"},
   "retryPolicy": {"maximumAutomaticRetries": 3, "scopes": ["ticket", "feature", "fast"], "counter": "derive-from-ordered-history", "noProgress": "exception", "resume": "verify-live-evidence-and-current-authority", "helper": "scripts/retry_state.py"},
   "roundLedgerPolicy": {
@@ -209,7 +209,7 @@
       "semanticOrScopeOrContractConflict": "exception"
     },
     "projectKnowledge": "approved-ticket-or-explicit-alternative",
-    "commitHistory": {"scope": "clean-baseline-and-live-surfaces", "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks", "knowledge": "bound-ticket-and-ignored-terminal-snapshot"},
+    "commitHistory": {"scope": "clean-baseline-and-live-surfaces", "evidence": "contiguous-single-parent-commits-and-exact-approved-round-hunks", "knowledge": "bound-ticket-and-ignored-terminal-snapshot", "handoff": "retained-source-exact-file-and-receipt-evidence"},
     "legacyCheckpointWithoutEvidence": "unverified",
     "blocksOn": ["invalid-provenance", "broken-hash-chain", "missing-event", "changed-baseline-hunk", "unexplained-mutation"]
   },

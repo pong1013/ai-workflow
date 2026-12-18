@@ -224,3 +224,5 @@ make verify
 ## License and provenance
 
 MIT licensed. See [UPSTREAM.md](UPSTREAM.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the pinned Matt Pocock sources, adaptations, and license notice.
+
+Full Workflow defers new Grill knowledge proposals into their approved ticket. When validated Setup or earlier Grill edits are already pending, the controller retains that checkout and uses [an approved scoped handoff](skills/ai-workflow/references/workspace-and-contract.md#pre-ticket-handoff) into a clean isolated ticket worktree. The original receipt and source stay available for reconciliation.
