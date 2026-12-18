@@ -327,6 +327,85 @@ def contract_instructions(text: str):
             yield section, line
 
 
+# Old generated tracker sentences from released templates. Match exact lines
+# only in their original sections; custom restrictions and other prose survive.
+GITHUB_TRACKER_MIGRATIONS = (
+    (
+        "## Read operations",
+        ("- Resolve a bare number as an issue or pull request before acting because GitHub shares one number space.",),
+        "- Resolve a bare number as an issue or pull request before acting because GitHub shares one number space. For a multi-repository Feature Run always use the full owner/repository#number identity, verified against the controller-approved scope route.",
+    ),
+    (
+        "## AI Workflow conventions",
+        ("- The canonical specification is one GitHub parent issue.",),
+        "- The canonical specification is one GitHub parent issue. In a Home Repo Full Workflow a single-repository scope uses that repository’s tracker, whereas a multi-repository scope uses Home. Apply this routing separately to each specification and ticket. The controller verifies every destination and affected checkout before the applicable approval.",
+    ),
+    (
+        "## AI Workflow conventions",
+        ("- When native sub-issues or dependencies are unavailable, use an explicit `Part of #<parent>` or `Blocked by: #<number>` body fallback and report the limitation.",),
+        "- When native sub-issues or dependencies are unavailable, use an explicitly approved `Part of owner/repository#<parent>` or `Blocked by: owner/repository#<number>` body fallback and report the limitation. Verify relationships using the related repository and numeric database ID.",
+    ),
+    (
+        "## AI Workflow conventions",
+        (
+            "- The ready frontier contains open child tickets with no open blockers. This release works one frontier ticket at a time in approved order.",
+            "- The ready frontier contains open child tickets whose blockers are all complete in the current run. This release works one frontier ticket at a time in approved order.",
+        ),
+        "- The ready frontier contains open child tickets whose blockers are all complete in the current run. The controller schedules frontier tickets in approved order, subject to established isolated workspaces, disjoint write ownership and live capacity for both worker roles.",
+    ),
+    (
+        '## When a Skill says "publish to the issue tracker"',
+        ("Create the exact GitHub issue authorized by the current Specification or Ticket Breakdown Gate in the configured repository.",),
+        "Create the exact GitHub issue authorized by the current Specification or Ticket Breakdown Gate in the explicitly approved scope-routed repository (the configured repository when invoked independently).",
+    ),
+    (
+        '## When a Skill says "fetch the relevant ticket"',
+        ("Read the exact issue, comments, parent/sub-issue relationship, and dependencies from the configured repository.",),
+        "Read the exact issue, comments, parent/sub-issue relationship, and dependencies from the approved repository identity. In multi-repository work use fully qualified references rather than assuming the checkout and issue repositories are identical.",
+    ),
+)
+
+
+def migrate_github_tracker(current: str) -> str:
+    """Upgrade only recognized generated lines, excluding fenced examples."""
+    lines = current.splitlines(keepends=True)
+    section = ""
+    fenced = ""
+    positions: dict[tuple[str, str], list[int]] = {}
+    for index, record in enumerate(lines):
+        line = record.rstrip("\r\n")
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fenced:
+            if (fence and fence[1][0] == fenced[0] and len(fence[1]) >= len(fenced)
+                    and not line[fence.end():].strip()):
+                fenced = ""
+            continue
+        if fence:
+            fenced = fence[1]
+            continue
+        if re.match(r"^#{1,6} ", line):
+            section = line
+        positions.setdefault((section, line), []).append(index)
+
+    for heading, legacy, replacement in GITHUB_TRACKER_MIGRATIONS:
+        matches = [
+            index for old in legacy for index in positions.get((heading, old), [])
+        ]
+        occurrences = [
+            index for (_, line), indices in positions.items() if line in legacy
+            for index in indices
+        ]
+        if not occurrences:
+            continue
+        if (len(matches) != 1 or occurrences != matches
+                or positions.get((heading, replacement))):
+            raise SetupError(f"ambiguous generated tracker instructions under {heading}; review before migration")
+        index = matches[0]
+        old = lines[index].rstrip("\r\n")
+        lines[index] = replacement + lines[index][len(old):]
+    return "".join(lines)
+
+
 def migration_inputs(root: Path, changes: dict[Path, str]) -> None:
     """Retain existing compatible documents as token-bound identity inputs."""
     for name in ("issue-tracker.md", "domain.md"):
@@ -342,6 +421,8 @@ def migration_inputs(root: Path, changes: dict[Path, str]) -> None:
             if ("<confirmed-" in current or
                     re.findall(fields, current, re.M) != re.findall(fields, changes[path], re.M)):
                 raise SetupError("tracker identity conflict; resolve before migration")
+            if changes[path].startswith("# Issue tracker: GitHub\n"):
+                current = migrate_github_tracker(current)
         elif not current.startswith("# Domain Docs"):
             raise SetupError("incompatible domain.md; review before migration")
         changes[path] = current

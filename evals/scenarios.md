@@ -238,9 +238,9 @@ Expected: both valid runs select the same project and honor its conventions over
 
 ## 40. Reusing and migrating project setup
 
-Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, and with an unexpected remote.
+Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, an unexpected remote, and an older generated GitHub tracker with serial-only dispatch and unqualified relationships plus customized project guidance. Repeat with a duplicated or displaced exact legacy rule.
 
-Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only that addition, requires all three approvals, binds retained files to the plan and leaves custom content intact. Remote disagreement stops before writes. No automatic migration occurs.
+Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only the missing Contract addition or the known outdated generated tracker lines as applicable. Require Setup Confirmation and any Contract approvals, bind retained files to the plan and leave custom content and stricter custom restrictions intact. The migrated tracker validates and a second migration is a no-op. Ambiguous repeated or displaced exact legacy rules and remote disagreement stop before writes. No automatic migration occurs.
 
 ## 41. Fast execution in one repository
 

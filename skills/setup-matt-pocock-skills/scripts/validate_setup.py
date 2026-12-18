@@ -16,6 +16,7 @@ from configure_repository import (
     gitignore_ignores_receipt,
     git_remote_urls,
     github_repository,
+    migrate_github_tracker,
     remote_hostname,
     remote_repository_path,
 )
@@ -114,6 +115,13 @@ def main() -> None:
         errors.append("this ai-workflow release requires the GitHub tracker")
     if "<confirmed-" in tracker_text:
         errors.append("issue tracker config contains an unresolved template value")
+
+    if tracker_name == "GitHub":
+        try:
+            if migrate_github_tracker(tracker_text) != tracker_text:
+                errors.append("GitHub tracker contains obsolete generated conventions; preview explicit --migrate")
+        except SetupError as error:
+            errors.append(str(error))
 
     repository_match = TRACKER_REPOSITORY.search(tracker_text)
     configured_remote = REMOTE_NAME.search(tracker_text)

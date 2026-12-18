@@ -151,6 +151,74 @@ class ContractSetup(unittest.TestCase):
         self.cli("configure_repository.py", *self.args, "--migrate", success=False)
         self.assertEqual(before, self.snapshot())
 
+    def use_legacy_tracker(self):
+        self.customize_setup()
+        tracker = self.root / "docs/agents/issue-tracker.md"
+        current = tracker.read_text()
+        legacy = current.replace(
+            "- The ready frontier contains open child tickets whose blockers are all complete "
+            "in the current run. The controller schedules frontier tickets in approved order, "
+            "subject to established isolated workspaces, disjoint write ownership and live "
+            "capacity for both worker roles.",
+            "- The ready frontier contains open child tickets whose blockers are all complete "
+            "in the current run. This release works one frontier ticket at a time in approved order.",
+        ).replace(
+            "- When native sub-issues or dependencies are unavailable, use an explicitly approved "
+            "`Part of owner/repository#<parent>` or `Blocked by: owner/repository#<number>` "
+            "body fallback and report the limitation. Verify relationships using the related "
+            "repository and numeric database ID.",
+            "- When native sub-issues or dependencies are unavailable, use an explicit "
+            "`Part of #<parent>` or `Blocked by: #<number>` body fallback and report the limitation.",
+        )
+        self.assertNotEqual(legacy, current)
+        legacy = "Repository tracker notes maintained by the team.\n\n" + legacy
+        legacy += "\n- Team restriction: conduct security-sensitive tickets serially.\n"
+        tracker.write_text(legacy)
+        return tracker, legacy
+
+    def test_migration_replaces_only_obsolete_generated_tracker_conventions(self):
+        tracker, legacy = self.use_legacy_tracker()
+        before = self.snapshot()
+        args = ("--require-contract", "--require-github", "--remote-name", "origin")
+        self.cli("validate_setup.py", *args, success=False)
+        self.assertEqual(before, self.snapshot())
+        self.args.append("--migrate")
+        preview = self.cli("configure_repository.py", *self.args)
+        self.assertIn("docs/agents/issue-tracker.md", preview)
+        self.assertIn("This release works one frontier ticket at a time", preview)
+        self.assertIn("Part of owner/repository#<parent>", preview)
+        self.assertEqual(before, self.snapshot())
+        token = next(line.split(": ", 1)[1] for line in preview.splitlines()
+                     if line.startswith("Setup plan token: "))
+        self.apply(token, success=False)
+        self.assertEqual(before, self.snapshot())
+        self.apply(token, *self.approvals)
+        after = self.snapshot()
+        for path in before.keys() - {"docs/agents/issue-tracker.md", ".agents/setup/receipt.json"}:
+            self.assertEqual(before[path], after[path], path)
+        migrated = tracker.read_text()
+        self.assertNotEqual(legacy, migrated)
+        self.assertIn("disjoint write ownership and live capacity", migrated)
+        self.assertIn("`Part of owner/repository#<parent>`", migrated)
+        self.assertNotIn("This release works one frontier ticket at a time", migrated)
+        self.assertTrue(migrated.startswith("Repository tracker notes maintained by the team.\n"))
+        self.assertIn("Keep these local conventions.", migrated)
+        self.assertIn("Team restriction: conduct security-sensitive tickets serially.", migrated)
+        self.cli("validate_setup.py", *args)
+        self.cli("validate_setup_receipt.py", "--plan-token", token)
+        snapshot = self.snapshot()
+        self.assertEqual("No changes.", self.cli("configure_repository.py", *self.args).strip())
+        self.assertEqual(snapshot, self.snapshot())
+
+    def test_migration_refuses_ambiguous_legacy_generated_tracker_rules(self):
+        tracker, legacy = self.use_legacy_tracker()
+        old_rule = next(line for line in legacy.splitlines()
+                        if "This release works one frontier ticket at a time" in line)
+        tracker.write_text(legacy + "\n" + old_rule + "\n")
+        before = self.snapshot()
+        self.cli("configure_repository.py", *self.args, "--migrate", success=False)
+        self.assertEqual(before, self.snapshot())
+
     def test_migration_refuses_conflicting_tracker_without_changes(self):
         self.customize_setup()
         tracker = self.root / "docs/agents/issue-tracker.md"

@@ -127,7 +127,7 @@ Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See 
 
 After updating Skills, start the workflow normally. Preflight validates the current checkout without writing files. Compatible projects keep their settings and require no setup action. A stale checkpoint never restores approval.
 
-If validation reports a missing capability, explicitly invoke `$setup-matt-pocock-skills` in that checkout and request migration. Review only the missing or incomplete parts. Keep the existing tracker, domain notes and project restrictions. A remote conflict requires a decision before migration. See [upgrade checks](skills/setup-matt-pocock-skills/SKILL.md#upgrade-checks).
+If validation reports a missing capability or an obsolete generated GitHub tracker rule, explicitly invoke `$setup-matt-pocock-skills` in that checkout and request migration. Review only the missing or incomplete parts. Keep the existing tracker identity, domain notes and project restrictions. Known legacy serial-dispatch and unqualified-reference instructions are updated only through an approved migration preview; custom restrictions remain intact. A remote conflict requires a decision before migration. See [upgrade checks](skills/setup-matt-pocock-skills/SKILL.md#upgrade-checks).
 
 ## Configure each repository once
 

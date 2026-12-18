@@ -4,7 +4,7 @@ Complete this preflight before creating a Feature Run.
 
 ## Upgrade compatibility
 
-Check capabilities on each applicable checkout even after a Skills upgrade. Reuse compatible setup regardless of its age. Never require a new receipt or rewrite settings simply because a new workflow is installed. If required evidence is missing, identify the affected checkout and missing capability, then stop before mutation and request [explicit migration](../../setup-matt-pocock-skills/SKILL.md#upgrade-checks). Resolve contradictions at the Exception Gate. Compatibility does not verify prior work or confer authority. Apply [checkpoint validation](checkpoints.md) independently, including the Resume Gate for missing approvals.
+Check capabilities on each applicable checkout even after a Skills upgrade. Reuse compatible setup regardless of its age. The setup validator checks for known obsolete generated GitHub tracker conventions such as serial ticket dispatch and unqualified issue relationships. An identified legacy rule requires an explicit migration preview; retain any stricter custom project rules and resolve ambiguous or conflicting instructions. Never require a new receipt or rewrite settings simply because a new workflow is installed. If required evidence is missing, identify the affected checkout and missing capability, then stop before mutation and request [explicit migration](../../setup-matt-pocock-skills/SKILL.md#upgrade-checks). Resolve contradictions at the Exception Gate. Compatibility does not verify prior work or confer authority. Apply [checkpoint validation](checkpoints.md) independently, including the Resume Gate for missing approvals.
 
 ## Select a project
 
