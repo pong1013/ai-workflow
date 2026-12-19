@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 from configure_repository import (
+    CONTRACT_PATH,
     END,
     RECEIPT_PATH,
     RECEIPT_SCHEMA_VERSION,
@@ -56,7 +57,18 @@ def receipt_arguments(root: Path, approved_plan: dict[str, object]) -> argparse.
         raise ReceiptError("approvedPlan.domainLayout is unsupported")
     if instruction_file not in {None, "AGENTS.md", "CLAUDE.md"}:
         raise ReceiptError("approvedPlan.instructionFile is unsupported")
+    if not isinstance(approved_plan.get("includesContract", False), bool):
+        raise ReceiptError("invalid contract selection")
+    migrate = approved_plan.get("migrate", False)
+    if not isinstance(migrate, bool) or (migrate and not approved_plan.get("includesContract")):
+        raise ReceiptError("invalid migration selection")
+    projects = approved_plan.get("homeProjects")
+    if projects is not None and (not isinstance(projects, list) or not projects):
+        raise ReceiptError("invalid Home Repo pointers")
     return argparse.Namespace(
+        migrate=migrate,
+        home_project=projects,
+        contract_file=root / CONTRACT_PATH if approved_plan.get("includesContract") else None,
         repository_root=root,
         tracker=tracker,
         github_repository=approved_plan.get("githubRepository"),

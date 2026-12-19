@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Evaluate final per-repository actions against one verified feature snapshot.
+
+This checks consistency of observations only. The controller must independently
+verify all evidence and approval references before performing any operation.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+from draft_delivery import DeliveryError, digest, evaluate as evaluate_delivery, repo_name, required_text, sha
+
+
+def records_by_repository(records: object, field: str) -> dict:
+    if not isinstance(records, list) or not records:
+        raise DeliveryError(f"{field} must be a nonempty list")
+    result = {}
+    seen = set()
+    for record in records:
+        if not isinstance(record, dict):
+            raise DeliveryError(f"invalid {field} record")
+        name = required_text(record, "repository")
+        if not repo_name(name) or name.casefold() in seen:
+            raise DeliveryError(f"invalid or duplicate {field} repository")
+        seen.add(name.casefold())
+        result[name] = record
+    return result
+
+
+def hash_field(record: dict, name: str) -> str:
+    value = required_text(record, name)
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", value):
+        raise DeliveryError(f"invalid {name} hash")
+    return value
+
+
+def snapshot(scope: dict) -> dict:
+    name = required_text(scope, "repository")
+    tip = sha(scope, "tip")
+    for key in ("configurationReconciled", "featureVerified"):
+        if scope.get(key) is not True:
+            raise DeliveryError(f"{name}: missing verified {key}")
+    changed = scope.get("changed")
+    if type(changed) is not bool:
+        raise DeliveryError(f"{name}: missing changed status")
+    result = {
+        "repository": name,
+        "tip": tip,
+        "diffHash": hash_field(scope, "diffHash"),
+        "verificationEvidence": hash_field(scope, "verificationEvidence"),
+        "changed": changed,
+    }
+    expected = "pass" if changed else "not-applicable"
+    for axis in ("standardsReview", "specReview"):
+        review = scope.get(axis)
+        if not isinstance(review, dict) or review.get("outcome") != expected:
+            raise DeliveryError(f"{name}: missing {expected} {axis}")
+        if not changed:
+            required_text(review, "reason")
+        result[axis] = review
+    if not changed:
+        if scope.get("unchangedVerified") is not True or scope.get("delivery", False) is not None:
+            raise DeliveryError(f"{name}: verified no-change evidence requires null delivery")
+    return result
+
+
+def verify_shared_issue_scopes(scopes: dict) -> None:
+    """Reject contradictory issue scope evidence across approved PR bundles."""
+    known = {}
+    for scope in scopes.values():
+        delivery = scope.get("delivery")
+        if not isinstance(delivery, dict):
+            continue
+        for field in ("plan", "evidence"):
+            source = delivery.get(field)
+            if not isinstance(source, dict):
+                continue
+            references = source.get("issueReferences", [])
+            if not isinstance(references, list):
+                continue  # The individual validator reports malformed records.
+            for reference in references:
+                if not isinstance(reference, dict):
+                    continue
+                issue = reference.get("issue")
+                required = reference.get("requiredRepositories")
+                if (not isinstance(issue, str) or not isinstance(required, list)
+                        or any(not isinstance(repo, str) for repo in required)):
+                    continue
+                if not set(required) <= set(scopes):
+                    raise DeliveryError("issue scope contains an unselected repository")
+                key = issue.casefold()
+                if key in known and known[key] != set(required):
+                    raise DeliveryError("inconsistent required scope for the same issue")
+                known[key] = set(required)
+
+def evaluate(instance: dict) -> dict:
+    selected = instance["selectedRepositories"]
+    if (not isinstance(selected, list) or not selected
+            or any(not isinstance(name, str) or not repo_name(name) for name in selected)
+            or len(set(name.casefold() for name in selected)) != len(selected)):
+        raise DeliveryError("invalid selected repository set")
+    scopes = records_by_repository(instance["repositories"], "repositories")
+    if set(scopes) != set(selected):
+        raise DeliveryError("repository scope differs from approved selection")
+    verify_shared_issue_scopes(scopes)
+    snapshots = {name: snapshot(scope) for name, scope in scopes.items()}
+    integration = instance["integration"]
+    if integration.get("independentReview") is not True:
+        raise DeliveryError("missing independent integration review")
+    revisions = records_by_repository(integration["revisions"], "integration revisions")
+    expected = {
+        name: {key: item[key] for key in ("repository", "tip", "diffHash", "verificationEvidence")}
+        for name, item in snapshots.items()
+    }
+    if revisions != expected:
+        raise DeliveryError("integration evidence does not bind all current repository revisions")
+    checks = integration["checks"]
+    if not isinstance(checks, list) or not checks:
+        raise DeliveryError("missing integration checks")
+    for check in checks:
+        if not isinstance(check, dict) or check.get("outcome") != "pass":
+            raise DeliveryError("integration check has not passed")
+        required_text(check, "command")
+        required_text(check, "evidence")
+    integration_hash = digest({
+        "repositories": [snapshots[name] for name in sorted(snapshots)],
+        "checks": checks,
+        "independentReview": True,
+    })
+    results = {}
+    for name in sorted(scopes):
+        scope = scopes[name]
+        if not scope["changed"]:
+            results[name] = {"action": "no-change"}
+            continue
+        try:
+            delivery = scope["delivery"]
+            plan = delivery["plan"]
+            if plan.get("phase") != "final" or plan.get("repository") != name or plan.get("tip") != scope["tip"]:
+                raise DeliveryError("final delivery plan does not match verified repository revision")
+            approval = delivery.get("approval")
+            if approval is not None and approval.get("integrationHash") != integration_hash:
+                raise DeliveryError("approval refers to different integration evidence")
+            results[name] = evaluate_delivery(delivery)
+        except (DeliveryError, KeyError, TypeError, AttributeError) as error:
+            results[name] = {"action": "exception", "reason": str(error)}
+    return {
+        "integrationHash": integration_hash,
+        "repositories": results,
+        "complete": all(result["action"] in ("complete", "no-change") for result in results.values()),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("instance", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(evaluate(json.loads(args.instance.read_text())), sort_keys=True))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise SystemExit(f"Feature delivery validation failed: {error}")

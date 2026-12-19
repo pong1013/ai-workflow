@@ -7,6 +7,8 @@ description: Build and sharpen a project's domain model. Use when discussing cod
 
 Actively build and sharpen the project's domain model as you design. This is the *active* discipline: challenging terms, inventing edge-case scenarios, and writing the glossary and decisions down the moment they crystallise. (Merely *reading* `CONTEXT.md` for vocabulary is not this skill: that's a one-line habit any skill can do. This skill is for when you're changing the model, not just consuming it.)
 
+When composed by either Workflow Controller during Grill, operate in read-only proposal mode. Apply the same modeling discipline and record the exact proposed path, patch, and before/after evidence as settled context as each decision is made. Defer all file creation and edits (including inline glossary updates and ADRs) until the controller grants write scope for the approved ticket or Execution Plan. Grill answers do not grant write authority.
+
 ## File structure
 
 Most repos have a single context:
@@ -59,7 +61,7 @@ When the user states how something works, check whether the code agrees. If you 
 
 ### Update CONTEXT.md inline
 
-When a term is resolved, update `CONTEXT.md` right there. Don't batch these up: capture them as they happen. Use the format in [CONTEXT-FORMAT.md](./CONTEXT-FORMAT.md).
+When a term is resolved, capture it immediately. In read-only proposal mode, record the precise proposed change. For an independently invoked session with write authority, update `CONTEXT.md` inline. Use the format in [CONTEXT-FORMAT.md](./CONTEXT-FORMAT.md).
 
 `CONTEXT.md` should be totally devoid of implementation details. Do not treat `CONTEXT.md` as a spec, a scratch pad, or a repository for implementation decisions. It is a glossary and nothing else.
 
@@ -73,7 +75,7 @@ Only offer to create an ADR when all three are true:
 
 If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).
 
-When called by `$grill-with-docs` or `$ai-workflow`, respect its workspace and knowledge-write authority. Without that authority, preview the exact glossary or ADR mutation and obtain explicit approval. Return changed paths and settled terms or decisions; never advance another Skill's workflow state.
+When called by `$grill-with-docs` or a Workflow Controller, respect its workspace and knowledge-write authority, including the read-only proposal mode above. When invoked independently without that mode, preview exact glossary or ADR mutations and obtain explicit approval before writing. Return proposed or changed paths with settled terms or decisions; never advance another Skill's workflow state.
 
 ## Provenance
 

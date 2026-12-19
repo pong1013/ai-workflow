@@ -1,0 +1,78 @@
+"""Validate the explicit local-only controller in a checkout or staged install."""
+
+import argparse
+import json
+from pathlib import Path
+
+import yaml
+
+
+RESOURCES = {
+    "preflight": "../ai-workflow/references/preflight.md",
+    "checkpoints": "../ai-workflow/references/checkpoints.md",
+    "sharedHarness": "../ai-workflow/references/harness.md",
+    "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
+}
+METHODS = {
+    "grill": ["grill-with-docs"],
+    "implementation": ["implement", "tdd"],
+    "review": ["code-review"],
+}
+EXPECTED = {
+    **RESOURCES,
+    "stageSkills": METHODS,
+    "states": [
+        "preflight", "grill", "execution-plan-gate", "workspace", "parallel-work",
+        "verification", "review", "local-commit", "complete", "resume-gate", "exception",
+    ],
+    "retryPolicy": {
+        "maximumAutomaticRetries": 3,
+        "scopes": ["ticket", "feature", "fast"],
+        "counter": "derive-from-ordered-history",
+        "noProgress": "exception",
+        "resume": "verify-live-evidence-and-current-authority",
+        "helper": "../ai-workflow/scripts/retry_state.py",
+    },
+    "constraints": {
+        "writableRepositories": 1,
+        "beforeApproval": "read-only",
+        "approval": "explicit-execution-plan",
+        "parallelWorkers": ["implementation", "quality"],
+        "commitRequires": ["approved-plan", "verified-diff", "standards-pass", "spec-pass"],
+        "commitLimit": 1,
+    },
+    "effects": {"commit": "controller", "issues": False, "push": False, "pullRequest": False},
+}
+
+
+def validate(skills: Path) -> None:
+    controller = skills / "fast-workflow"
+    model = json.loads((controller / "references/state-machine.json").read_text())
+    # Keep JSON booleans distinct from integer limits.
+    if json.dumps(model, sort_keys=True) != json.dumps(EXPECTED, sort_keys=True):
+        raise ValueError("unexpected fast-workflow state, authority or resource mapping")
+    metadata = yaml.safe_load((controller / "agents/openai.yaml").read_text())
+    if metadata["policy"]["allow_implicit_invocation"] is not False:
+        raise ValueError("fast-workflow must be explicit-only")
+    for resource in RESOURCES.values():
+        if not (controller / resource).is_file():
+            raise ValueError(f"missing fast-workflow dependency {resource}")
+    if not (controller / EXPECTED["retryPolicy"]["helper"]).is_file():
+        raise ValueError("missing shared retry helper")
+    required = {"fast-workflow", "grilling", "domain-modeling", "setup-matt-pocock-skills"}
+    for methods in METHODS.values():
+        required.update(methods)
+    for name in sorted(required):
+        source = (skills / name / "SKILL.md").read_text()
+        if yaml.safe_load(source.split("---", 2)[1])["name"] != name:
+            raise ValueError(f"unexpected Skill at {name}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, nargs="?", default=Path.cwd())
+    root = parser.parse_args().root
+    try:
+        validate(root / "skills" if (root / "skills").is_dir() else root)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, yaml.YAMLError) as error:
+        raise SystemExit(f"fast-workflow validation failed: {error}")

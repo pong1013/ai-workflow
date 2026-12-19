@@ -14,9 +14,9 @@ This is a single-context repository with lazy root domain documentation. See `do
 
 ## Architecture
 
-- Keep cross-stage state, transitions, authorities, Feature Run ownership, ticket commits, and delivery semantics in `skills/ai-workflow/`.
+- Keep full-workflow state, shared harness, transitions, authorities and delivery in `skills/ai-workflow/` and the fast controller state and local commit semantics in `skills/fast-workflow/`.
 - Keep Matt-derived method decisions in their own Skills; the controller must load the exact Skill names registered in `state-machine.json` rather than recreating them from memory.
-- Preserve `$ai-workflow` as the Feature Run controller while keeping every bundled Skill independently invokable and explicit-only.
+- Preserve `$ai-workflow` as the Feature Run controller and `$fast-workflow` as the single-repository local-only controller. Keep all bundled Skills independently invokable and explicit-only.
 - Treat `docs/agents/issue-tracker.md` as tracker configuration, `.agents/project-contract.md` as repository safety/delivery policy, and `.agents/runs/` as ignored disposable runtime state.
 - Treat `.codex-plugin/plugin.json` and `skills/*/agents/openai.yaml` as product metadata, not runtime instructions.
 
@@ -25,7 +25,7 @@ This is a single-context repository with lazy root domain documentation. See `do
 - This Plugin targets Codex only in version 0.2 and executes only the GitHub tracker path.
 - Preserve explicit approval before setup writes, Contract persistence, branch/worktree mutation, specification issue publication, ticket publication, push, or pull-request creation.
 - Create ticket commits only after ticket-level verification and review pass; worker Skills never commit.
-- Never merge or directly close parent/ticket issues. Use pull-request closing references that take effect after merge.
+- Never merge or directly close parent/ticket issues. Use non-closing qualified references in drafts, commits and shared multi-PR issues. A final PR may use a closing reference only when its verified tip covers the issue’s complete required single-repository scope.
 - Keep Implementation and Quality Agent write ownership disjoint and preserve unrelated user work.
 - Never store credentials in tracked configuration, checkpoints, evidence, or Skill files.
 

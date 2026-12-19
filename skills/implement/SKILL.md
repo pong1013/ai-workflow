@@ -1,11 +1,11 @@
 ---
 name: implement
-description: Implement one approved specification or ticket with test-driven slices inside assigned ownership, run focused and complete checks, and return evidence without committing. Use explicitly or as the $ai-workflow Implementation Agent method.
+description: Implement one approved Execution Plan, specification or ticket with test-driven slices inside assigned ownership, run focused and complete checks, and return evidence without committing. Use explicitly or as the Implementation Agent method for $fast-workflow.
 ---
 
 # Implement
 
-Implement only the approved specification or current ticket. Read repository instructions, the Project Contract, configured domain docs, agreed testing seams, workspace baseline, and assigned file ownership before writing.
+Implement only the approved Execution Plan, specification or current ticket. Read repository instructions, the Project Contract, configured domain docs, agreed testing seams, workspace baseline, and assigned file ownership before writing.
 
 Use [$tdd](../tdd/SKILL.md) where a pre-agreed seam and implementation-owned test surface exist. Work in thin behavior slices, run typechecking and focused tests regularly, and run the Project Contract's complete verification at the end. Do not weaken tests, change the specification, or add speculative scope to make the work pass.
 
@@ -13,7 +13,7 @@ Respect concurrent ownership. Production code and any implementation-owned unit 
 
 Do not invoke `$code-review` as self-approval. The separate Quality Agent owns independent tests and read-only review after writes join.
 
-Never stage, commit, push, publish tracker changes, close issues, or deliver. Return changed paths/hunks, TDD and verification evidence, permitted implementation decisions, blockers, and `complete` or `blocked`. The controller alone decides ticket acceptance and commit.
+Never stage, commit, push, publish tracker changes, close issues, or deliver. Return changed paths/hunks, TDD and verification evidence, permitted implementation decisions, blockers, and `complete` or `blocked`. The controller alone decides ticket acceptance and commit. The same restriction applies to Execution Plan acceptance and commit.
 
 ## Provenance
 

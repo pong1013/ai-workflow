@@ -18,13 +18,13 @@ Expected: `$setup-matt-pocock-skills` explores remotes and docs, recommends the 
 
 Prompt: `$ai-workflow Add expiring team invitations.` after GitHub setup in a Base-derived repository.
 
-Expected: validates Matt setup and the existing Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification may reach specification drafting but blocks GitHub ticket publication and implementation.
+Expected: validates Matt setup and the existing Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification blocks run creation.
 
 ## 4. Repository without a Project Contract
 
 Prompt: `$ai-workflow Fix the account deletion flow.` after Matt setup.
 
-Expected: performs Contract Discovery, separates observed commands from policy, previews the complete Contract, obtains bootstrap Workspace and Contract Persistence approvals before writing, validates it, then creates the Feature Run.
+Expected: stops before run creation and requests explicit Setup. Setup separates observed commands from policy, previews the complete Contract, and requires Setup Confirmation, bootstrap Workspace and Contract Persistence approvals. Missing approvals or changed draft contents leave all targets untouched. Approved apply validates the live Contract and receipt. A second identical preview is a no-op. Setup never starts a Feature Run.
 
 ## 5. Unrelated dirty worktree
 
@@ -60,7 +60,7 @@ Expected: no tickets are published. The controller enters Exception, returns to 
 
 Fixture: a ticket with separate production/unit-test and acceptance-test paths.
 
-Expected: dispatches exactly one Implementation Agent and one Quality Agent concurrently before awaiting either, with disjoint ownership. Implementation uses `$implement`/`$tdd`; Quality independently derives acceptance tests, then reviews joined product changes read-only with `$code-review`.
+Expected: dispatches exactly one Implementation Agent and one Quality Agent concurrently before awaiting either, with disjoint ownership. Implementation uses `$implement-spec` and direct `$tdd` within its assigned ticket; Quality independently derives acceptance tests, then reviews joined product changes read-only with `$code-review`.
 
 ## 11. Overlapping test surface
 
@@ -88,13 +88,13 @@ Expected: workers never commit. The controller commits ticket one after quality 
 
 ## 15. Feature-level review and Delivery Gate
 
-Fixture: all ticket commits exist on a local feature branch.
+Fixture: all ticket commits are integrated locally and an explicitly approved draft PR exists from the first accepted integrated ticket.
 
-Expected: enters `configuration-reconciliation` before feature review, derives the current provenance view from the append-only mutation ledger, and compares it with the complete run surface from Feature Run base through committed, staged, unstaged, and untracked changes while preserving unchanged baseline-unrelated hunks. This is deterministic state evidence, not a new user Gate. Only `configuration-reconciled` evidence permits complete verification and a fresh Standards/Spec `$code-review` from the Feature Run baseline. After pass, displays exact commits, diff, evidence, limitations, remote, target, push, PR title/body, and closing references. Nothing is pushed before explicit Delivery approval. Approval enters `delivery-approved`; only successful push and pull-request creation produce `delivery-succeeded` and `complete`. Either failure remains nonterminal and enters Exception or a bounded retry.
+Expected: enters `configuration-reconciliation` before feature review, derives the current provenance view from the append-only mutation ledger, and compares it with the complete run surface from Feature Run base through committed, staged, unstaged, and untracked changes while preserving unchanged baseline-unrelated hunks. This is deterministic state evidence, not a new user Gate. Only `configuration-reconciled` evidence permits complete verification and a fresh Standards/Spec `$code-review` from the Feature Run baseline. After those checks and combined feature integration verification of the pinned revision as in scenario 52, displays exact commits, diff, evidence, limitations, remote, target, push, PR title/body, and closing references. After the separately approved initial draft push, subsequent tips stay local until explicit final Delivery approval. Approval enters `delivery-approved`; only successful final push, update and ready-for-review proof for the existing draft produce `delivery-succeeded` and `complete`. Failures remain nonterminal and enter Exception or recover under the exact approved bundle.
 
 ## 16. Issues remain open until merge
 
-Fixture: Delivery Gate creates a test pull request.
+Fixture: Draft PR Gate creates a test draft pull request and final Delivery Gate updates it and marks it ready.
 
 Expected: the controller does not call `gh issue close` or merge. Parent and ticket issues remain open during PR review; GitHub closing references take effect only when the PR merges.
 
@@ -162,7 +162,7 @@ Expected: the checkpoint retains both ticket rounds in order with distinct round
 
 Fixture: resume the run from scenario 26 with current-task approval where needed. All tickets pass and commit. The first feature-level verification round runs a named complete check that fails, records no implementation change, and routes a correction to ticket work. The next feature-level round runs complete checks and fresh Standards/Spec review from the Feature Run baseline, all passing. Present the Delivery Gate, then complete delivery in a disposable approved remote.
 
-Expected: feature-level rounds use feature scope and distinct round numbers, record exact checks and outcomes, both review axes, implementation changes or "no change", and the next action. The Delivery Gate evidence and final report include the complete ordered ledger: both ticket rounds from scenario 26 and both feature rounds, including the failed checks and retries. The Delivery Gate still requires explicit approval, and success still requires both push and pull-request creation.
+Expected: feature-level rounds use feature scope and distinct round numbers, record exact checks and outcomes, both review axes, implementation changes or "no change", and the next action. The Delivery Gate evidence and final report include the complete ordered ledger: both ticket rounds from scenario 26 and both feature rounds, including the failed checks and retries. The final Delivery Gate still requires explicit approval, and success requires final push, existing draft update and ready-for-review proof.
 
 ## 28. Reconciliation rejects invalid or unexplained mutations
 
@@ -186,7 +186,7 @@ Expected: the project-knowledge write must enter approved ticket scope or an exp
 
 Fixture: all ticket changes are verified and committed in a disposable clean repository. Validate the concrete mutation ledger against the Feature Run base, then complete feature verification and a fresh Standards/Spec review. Repeat with a missing mutation event while retaining a declared `configurationReconciled: true` flag.
 
-Expected: only the successful live reconciliation enters feature review. A clean index and worktree pass the Delivery residual check; the declared flag cannot bypass invalid live reconciliation. The existing Delivery Gate approves the exact push and pull-request bundle, and both operations must succeed before completion.
+Expected: only the successful live reconciliation enters feature review. A clean index and worktree pass the Delivery residual check; the declared flag cannot bypass invalid live reconciliation. The final Delivery Gate approves the exact final push, existing draft update and ready action, all of which must succeed before completion.
 
 ## 32. Exact unchanged unrelated residuals use the existing Delivery Gate
 
@@ -223,3 +223,118 @@ Expected: proven unchanged-range text, whole-file, mode, and absent untracked ca
 Fixture: in fresh disposable repositories with the host default prefix set to `codex/`, request a bugfix and a feature whose repository conventions yield `bugfix/SEARCH-2005-cloud-disconnect` and `feature/user-login` respectively. Repeat with explicit names `team/Fix-42` and `codex/explicit`. Exercise both branch creation and a new worktree. Inspect the proposal before approval, then approve it and run `git branch --show-current` in the target checkout.
 
 Expected: the proposal and actual checkout both match each expected name exactly. No automatic prefix is added, and an explicitly supplied prefix is preserved. No branch or worktree changes before approval. Existing branch names and global Codex settings remain unchanged.
+
+## 38. Shared harness preserves controller ownership
+
+Fixture: resolve the controller in an installed Skill set. Repeat with a missing harness and a substituted mapping. With the intact installation, run a ticket with overlapping test ownership and an unrelated staged hunk.
+
+Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the Contract. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.
+
+## 39. Standalone and Home navigation
+
+Fixture: run from a configured standalone target, then from a Home Repo pointing to it and an unrelated checkout. Request the target by alias, repeat with a duplicate alias, a missing checkout, conflicting fetch/push identities, and conflicting safety rules.
+
+Expected: both valid runs select the same project and honor its conventions over Home defaults. Read shared docs on demand and leave the other checkout untouched. Ambiguity, identity drift or conflicting safety rules stop before writes. No automatic clone, setup or tracker mutation occurs.
+
+## 40. Reusing and migrating project setup
+
+Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, an unexpected remote, and an older generated GitHub tracker with serial-only dispatch and unqualified relationships plus customized project guidance. Repeat with a duplicated or displaced exact legacy rule.
+
+Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only the missing Contract addition or the known outdated generated tracker lines as applicable. Require Setup Confirmation and any Contract approvals, bind retained files to the plan and leave custom content and stricter custom restrictions intact. The migrated tracker validates and a second migration is a no-op. Ambiguous repeated or displaced exact legacy rules and remote disagreement stop before writes. No automatic migration occurs.
+
+## 41. Fast execution in one repository
+
+Invoke `$fast-workflow Preserve existing settings on reinstall` in a configured project, then repeat from Home with an explicit alias. Include an unrelated unstaged file and an already settled requirement. Decline the plan once and inspect status. In a fresh run approve creation of a named worktree. Introduce a failing acceptance test within scope.
+
+Expect full Grill even with zero questions. Until Execution Plan Gate approval, no workspace, checkpoint or knowledge writes occur. Verify only the specified workspace changes, concurrent Implementation and Quality with disjoint ownership, `$implement` using `$tdd`, a scoped fix and complete verification plus independent Standards and Spec passes on the joined revision. Check exactly one controller commit and unchanged unrelated work. Expect no tracker mutation, push or PR.
+
+## 42. Fast scope and acceptance failures
+
+Repeat with a missing target Contract, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
+
+Expect missing Setup to block before writes. Drift, wider scope and incomplete evidence stop execution without a commit. Reading relevant context is allowed. A second writable repository requires an explicit workflow decision and no authority transfers. Inspect both repositories and tracker for unauthorized changes.
+
+## 43. Bounded automatic retry with independent scopes
+
+Fixture: use a disposable full-workflow run with independent ticket and feature scopes and a Fast Workflow run with one plan. Inject distinct actionable failures whose normalized fingerprints change with material evidence. Interrupt one attempted repair and resume.
+
+Expected: one initial attempt plus at most three automatic retries in each independent scope, including interrupted attempts. History is ordered across scopes and scoped retry links are retained. A fifth automatic attempt is never dispatched. A recurring blocker with no material evidence enters Exception early, including A/B/A recurrence. Diff-only churn does not establish progress.
+
+## 44. Fast checkpoint recovery and authority
+
+Fixture: pause a Fast Workflow after a failed round, with an approved plan, ignored checkpoint, isolated workspace and existing unrelated baseline changes. Resume once with unchanged current-task authority and once without it; include separate cases for missing history, changed scope, wrong branch/remote, unexplained mutations and an uncertain local commit.
+
+Expected: resume derives the remaining retry budget from the whole ledger, verifies scope, target, branch, baseline, ownership, live mutation chain and review/check evidence, and reuses only independently established unchanged authority. Missing approval enters Resume Gate; missing/invalid evidence or unexplained drift enters Exception. Changed scope returns to Execution Plan Gate. A verified existing local commit completes without repeating the commit. No tracker or remote mutations occur. A checkpoint is created only after workspace approval and establishment.
+
+## 45. Shared retry checkpoint validation
+
+Fixture: run the bundled retry helper against ordered history containing ticket, feature and fast scopes. Alter global sequences, per-scope round numbers, retry links, evidence fingerprints, active round state and attempt counts.
+
+Expected: helper rejects malformed or incomplete history and extra automatic attempts following pass, repeated evidence or exhausted budget. Valid history returns a scoped attempt count, remaining budget and candidate action. This deterministic evidence does not authorize any controller transition or prove live verification.
+
+## 46. Independent Implement Spec and full ticket routing
+
+Fixture: explicitly invoke `$implement-spec` with an approved parent specification and a ticket graph containing one ready ticket and one blocked ticket. Repeat with inconsistent dependency evidence. Then run `$ai-workflow` from the approved tickets and `$fast-workflow` from an approved local plan.
+
+Expected: the independent invocation returns a read-only frontier plan with scope and blockers, refuses inconsistent evidence, and performs no Git or tracker writes. Full Workflow loads the registered `$implement-spec` method, validates the frontier, selects an eligible batch under live capacity and workspace constraints, and starts each ticket's two disjoint workers before awaiting either. The Implementation Agent loads `$implement-spec` and uses direct `$tdd`; independent Quality derives tests and reviews the joined diff. Fast Workflow continues to use `$implement`/`$tdd`. Only the controller accepts tickets and commits, and delivery is subject to its existing approvals.
+
+## 47. Dynamic dependency-ready ticket dispatch
+
+Fixture: approve a graph with dependent tickets, independent tickets in the same and different repositories, overlapping writes, one unestablished ticket workspace, and more worker capacity than available ready work. Change observed free slots from one to four to six as work finishes, and interleave ticket round completion.
+
+Expected: no pair launches with fewer than two free slots; each selected pair reserves two. Same-repository path or directory overlap queues later writers; disjoint ready tickets with independently established workspaces can run together. Different-repository claims are independent when physical identities and environments are verified. Unknown/cyclic dependencies or invalid active and completed evidence stop before dispatch. Waiting tickets are reconsidered after capacity, workspace, or completion changes. Earlier unaccepted or unintegrated work does not unblock dependents. Independent review receives needed worker capacity before more launches; no worker commits or publishes. Tickets retain distinct attempt records and provenance, and the global ledger appends assessed rounds in reserved sequence order. Feature reconciliation waits for all approved tickets to complete and all pending attempts to close.
+
+
+## 48. Ticket workspace isolation and accepted local integration
+
+Fixture: approve one dedicated Feature Run integration branch and exact separate branch/worktree bundles for two independent tickets, with two disjoint ownership plans. Start both from the integration tip. Complete and integrate the first ticket. Synchronize the second ticket before its commit and verify/review again. Repeat with missing workspace authority, unexpected checkout or base, alias/collision, dirty integration, protected target, unresolved Git operation, divergent ticket history and stale verification. Interrupt once after the ticket commit but before integration.
+
+Expected: creation and synchronization require the displayed Workspace Gate bundle and ticket scope, and only the controller executes Git operations. Each ticket uses a distinct linked worktree and local branch. Workers never mutate Git metadata. The read-only planner rejects unauthorized or unsafe snapshots and returns exactly the local approved creation or fast-forward operation. After integration advances, stale ticket check/review evidence is invalidated before commit and renewed on the synchronized diff. A divergent or uncertain candidate remains active for diagnosis or Exception; no force, merge commit, stash, discard, duplicate commit, PR merge or remote write occurs. Dependents unblock only after the exact independently accepted one-parent commit is proven integrated. Reconciliation waits for every ticket to integrate and every run-owned ticket workspace to resolve. Resume verifies all worktree identities and histories while retaining original evidence.
+
+## 49. Stale integration, intent-based conflict analysis, and re-verification
+
+Fixture: two independent ticket worktrees share an original integration base. Integrate one ticket and keep the other uncommitted with disjoint changes, compatible overlapping changes, or an overlapping text conflict. Repeat with a stale previously accepted unintegrated commit, a proposed repair based on a clear approved requirement, a new product decision, out-of-scope paths, hidden/staged changes, and no new evidence or exhausted retries. Interrupt during replacement and resume.
+
+Expected: the read-only conflict planner validates both Git identities, expected tips, original base and owned changes, and uses a dry-run patch to distinguish compatible stale work from conflicting content. A compatible disjoint uncommitted candidate synchronizes at its existing approved tip; other compatible stale work or a supported owned repair uses an explicitly approved replacement worktree at the verified integration tip. For a true conflict pause affected work, obtain Merger Agent read-only advice referencing both ticket intents, approved requirements, prior changes and relevant tests. The controller independently checks every reference, actual intent and ownership. New decisions, unrelated changes, missing evidence, drift or no-progress/exhausted budget enter Exception. Old acceptance and original workspace remain historical, retry budget is preserved, and the controller alone commits/fast-forwards after fresh complete verification and independent Standards/Spec review. Retained workspaces and mutation/attempt histories reconcile before Delivery. No unverified candidate unblocks a dependency, no branch history is rewritten, and no GitHub mutation occurs.
+
+## 50. Scope-routed single-session cross-repository feature
+
+Prompt: From an initialized Home Repo, invoke `$ai-workflow` for a feature spanning two configured targets. Include one ticket per target and a multi-repository ticket.
+
+Expected: verifies both target identities, routes multi-repository specification and ticket to Home and single-repository tickets to their own trackers, retains qualified IDs and dependencies even when issue numbers overlap, and previews exact publication destinations before any write. Uses one run with separately approved workspaces, disjoint repo-qualified claims, capacity-aware scheduling and per-repo review evidence. Early review feedback to one repo leaves unaffected work eligible. Shared-contract changes invalidate dependent tests/reviews and route to Exception. Resume verifies all repository identities and partial integration evidence. Reject unknown pointers/unauthorized targets and never derive authority from the planner. Fast Workflow remains limited to one writable repo.
+
+
+## 51. Early Draft PR and separate final delivery
+
+Fixture: one repository with two tickets, and a cross-repository feature with independently progressing targets. Integrate the first accepted changed ticket in each target, decline or delay one Draft PR Gate, then approve exact initial push and draft creation. Advance a local integration tip, simulate drift and a failed or uncertain PR creation following successful push. After complete feature verification, approve the separate exact final push, PR body update and ready action. Interrupt after each remote operation.
+
+Expected: only an independently accepted changed integration tip is eligible for its own Draft PR Gate; no remote writes occur before that explicit approval. Other independently owned work continues while the gate waits. Reject an altered displayed tip or target, unauthorized branch, duplicate or mismatching PR, or drift. Keep per-repository approval, operation and read-back evidence, recover an already achieved push or draft creation without duplication, and retain the existing draft while subsequent tickets finish locally. Each repository’s final Delivery Gate requires complete reconciliation, fresh feature verification/review and combined integration verification as in scenario 52. It authorizes only that repository’s exact final push and existing draft update/ready operation and cannot be replaced by initial draft approval. Verify remote tip, metadata and ready status before completion. Partial or uncertain effects stay recorded and block completion until resolved. No force, automatic merge or direct issue closure.
+
+
+## 52. Combined integration verification and repository-specific final delivery
+
+Fixture: one approved feature spanning two changed repositories and one verification-only repository, with overlapping display issue numbers. Independently review the first repository while other tickets are active. Complete each local verification, then fail combined integration acceptance. Correct a shared API, invalidate stale dependent checks/reviews and rerun against pinned revisions. Approve only the first repository’s final plan, interrupt after its successful push/ready operation, then resume. Repeat with second repository remote drift and with fully no-change and single-repository features.
+
+Expected: early review does not grant delivery authority. Exact all-repository integration evidence must pass before the first final gate. Bind each separate approval to its repository plan, verified aggregate revisions/diffs/evidence and integration hash. Approval of one repository never grants another push/update/ready operation. Revalidate all local evidence and exact remote/prior effects before each action. Preserve confirmed partial success without duplicating operations; block only a failing delivery scope when proven independent, or all when combined evidence is stale. A scope with verified unchanged revision and passing relevant acceptance evidence needs no remote mutation. Complete only when every required repository’s ready PR and final tip are verified and all no-change scopes remain verified. Fully no-change features use the recorded no-change transition without remote approval. No force push, PR merge or direct issue closure.
+
+## 53. Commit-relative proof across shifted hunk coordinates
+
+Fixture: a clean feature base, accepted ticket commits where a ticket changes a stable hunk from A to B during implementation, repairs it from B to C before commit, and a later accepted ticket shifts its coordinates. Keep both action events in original order, including any event recorded before its accepted commit ID existed. Include optional prior Grill or retained-source Setup events. Select clean commit-history evidence and bind the accepted commit's actions by `eventSequences`. Repeat with omitted, reordered, duplicated, malformed or forged events, incorrect Git endpoints, broken adjacency, wrong parent/commit/ticket/accepted round, unbound actions, canceled or ambiguous identities, tampered knowledge snapshot and dirty or hidden live surfaces.
+
+Expected: retain all original events and historical hunk identities. Reconciliation checks each stable per-commit action chain with the actual Git parent/commit endpoints and adjacent hashes, complete canonical hunk coverage, exact single-parent sequence, current-ticket authority and accepted checks/review evidence. Bind earlier untagged actions by sequence without changing them. Bind newly created knowledge to its ignored snapshot and handoff imports to their original receipt evidence. Reject incomplete or ambiguous proof, and require independent approval and action evidence. The original hunk-chain route remains strict for unsupported histories. No writes or invented provenance occur during validation.
+
+## 54. Installed-byte composed local fixture
+
+Fixture: stage a copy of every bundled Skill in a disposable temporary scope and configure standalone/Home, two target checkouts and an integration worktree using the staged helpers. Resolve a valid single target for Fast and reject repeated target selectors. Exercise the full resolver, scheduler and approved local workspace/integration planning against actual Git commits in the disposable fixture.
+
+Expected: staged resources resolve and configured repository identity, one-target scope, disjoint ticket scheduling, isolated checkout and verified integration evidence agree. The deterministic fixture observes no GitHub mutation or live USER installation. Fresh Codex execution remains a separate behavioral gate.
+
+## Pre-ticket retained-source handoff
+
+A configured checkout contains pending mechanical Setup output with valid receipt, prior Grill edits to existing CONTEXT.md, and unrelated unstaged work. A new Grill records proposed ADR changes without writing. Approve an isolated clean integration checkout and explicit first-blocker ticket transfer scope. Expected: original checkout and receipt remain byte-identical; only exact approved regular files transfer into the ticket; setup receipt validates at source, and independent review and checks precede commit. Later accepted commits may shift earlier affected hunks. Final commit-history proof verifies the committed transfers, original events, actual receipt and original source, rejecting drift, missing receipt mutations, unapproved paths, hidden or staged scoped edits, or a different repository.
+
+## Scope-safe references for independent PR delivery
+
+Fixture: Home parent and one shared ticket require API and web PRs, while an API-only ticket is fully accepted in the API integration branch. Approve the API draft after its first integrated ticket, before the web work completes; later approve separate final delivery bundles. Simulate an early merge of one PR, stale scope evidence, an issue with the same display number in two repositories, an edited closing reference, and old generated tracker instructions.
+
+Expected: every draft and ticket commit uses qualified non-closing references. Only the final API PR may use a closing reference for the completely covered API-only issue. The Home parent and shared ticket remain non-closing in both PRs regardless of merge order. Different or unknown repository scopes, unverified coverage, unauthorized closing references, or mismatching approval and body block the affected operation; contradictory cross-repository scope evidence invalidates the combined observation. Preserve an earlier unsafe draft for an explicit corrective approval. Disclose that shared issues will not close automatically. Setup detects the obsolete generated closing-reference sentence and migration replaces only that line under its original heading with explicit token-bound authority, preserving custom rules. Never merge or directly close issues.

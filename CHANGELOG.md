@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Share the Setup, Project Contract, verification, retry and recovery harness across `$ai-workflow` and the new explicitly invoked `$fast-workflow`.
+- Add Home Repo navigation, scope-aware GitHub routing and per-repository evidence within a single Feature Run.
+- Introduce pinned `$implement-spec`, capacity-aware dependency scheduling, approved isolated ticket worktrees, verified local fast-forward integration and intent-based conflict recovery.
+- Add repository-specific Draft PR and final Delivery Gates, combined integration verification and recovery for partial verified outcomes.
+- Extend configuration reconciliation with clean commit-history evidence for coordinate changes and preserved pre-ticket knowledge snapshots.
+- Preserve branch naming and existing safety gates. External release verification is tracked separately in the integration matrix.
+
 ## 0.2.0
 
 - Rename the Feature Run controller from `$ship-feature` to `$ai-workflow` without an alias.

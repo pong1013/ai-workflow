@@ -51,12 +51,12 @@ The end-to-end behavior this ticket makes work.
 
 ## Blocked by
 
-- #<blocking-ticket>, or None
+- <owner/repository#blocking-ticket>, or None
 ```
 
-Link every ticket to the parent as a native sub-issue when available. Prefer native GitHub issue dependencies; use the explicit `Blocked by` fallback only when the capability is unavailable and record that limitation. Do not apply triage labels, assign tickets, close or modify the parent, or create any unapproved issue.
+When called by the controller, use the verified scope route for each ticket: single affected repository uses its tracker, multi-repository scope uses Home. Preview the destination, affected repository scope and complete parent/dependency references; resolve approved placeholders to full `owner/repository#number` as issues are created. Link every ticket to the parent as a native sub-issue when available. Prefer native GitHub issue dependencies using actual numeric database IDs. Verify relationships including repository identities. Use approved explicit qualified `Part of` or `Blocked by` fallback only when the native capability is unavailable and record that limitation. Do not apply triage labels, assign tickets, close or modify the parent, or create any unapproved issue.
 
-The ready frontier is the approved-order set of open tickets whose blockers are complete. This release executes only the first ready ticket and does not parallelize separate tickets.
+The ready frontier is the approved-order set of open tickets whose blockers are complete. The controller schedules eligible tickets in approved order with verified current-run completion, established isolated workspaces, disjoint write ownership and live capacity for both worker roles.
 
 When called by `$ai-workflow`, return identifiers, parent/sub-issue evidence, dependency graph, uncovered acceptance criteria, approval provenance, mutations, and `complete` or `blocked`; never advance the Feature Run.
 

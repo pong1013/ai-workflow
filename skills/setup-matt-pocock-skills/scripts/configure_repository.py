@@ -17,6 +17,13 @@ from urllib.parse import urlparse
 
 START = "<!-- ai-workflow:agent-skills:start -->"
 END = "<!-- ai-workflow:agent-skills:end -->"
+SECRET_PATTERNS = (
+    re.compile(r"\bghp_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"(?i)\bauthorization\s*:\s*(?:bearer|token)\s+\S+"),
+    re.compile(r"(?i)\b(?:github[_-]?)?token\s*[:=]\s*[`\"']?[A-Za-z0-9_./+-]{12,}"),
+)
+CONTRACT_PATH = Path(".agents/project-contract.md")
 RECEIPT_PATH = Path(".agents/setup/receipt.json")
 RECEIPT_SCHEMA_VERSION = 1
 RECEIPT_IGNORE_RULE = ".agents/setup/"
@@ -108,6 +115,32 @@ def ensure_safe_target(root: Path, path: Path) -> None:
             raise SetupError(f"write target traverses a symlink: {relative}")
     if path.exists() and not path.is_file():
         raise SetupError(f"write target is not a regular file: {relative}")
+
+
+def read_contract(path: Path) -> str:
+    """Check the reviewed Markdown shape without executing any repository command."""
+    if path.is_symlink() or not path.is_file():
+        raise SetupError("Project Contract must be a regular file")
+    text = path.read_text(encoding="utf-8")
+    if any(pattern.search(text) for pattern in SECRET_PATTERNS):
+        raise SetupError("Project Contract appears to contain a credential")
+    if not text.startswith("# Project Contract\n"):
+        raise SetupError("expected # Project Contract")
+    sections = re.split(r"^## (.+)$", text, flags=re.MULTILINE)
+    headings = sections[1::2]
+    contents = dict(zip(headings, sections[2::2]))
+    for name in ("Verification", "Workspace", "Delivery"):
+        if headings.count(name) != 1 or not contents[name].strip():
+            raise SetupError(f"Project Contract needs one nonempty {name} section")
+    verification = contents["Verification"]
+    statuses = re.findall(r"^- Status: (.*)$", verification, re.MULTILINE)
+    commands = re.findall(r"^- Complete verification: (.*)$", verification, re.MULTILINE)
+    if statuses != ["complete"] or len(commands) != 1:
+        raise SetupError("Project Contract requires complete status and one verification command")
+    command = commands[0].strip().strip("`").strip()
+    if not command or command.lower() in {"unconfigured", "none", "bootstrap", "todo", "n/a"}:
+        raise SetupError("Project Contract verification command is missing")
+    return text
 
 
 def instruction_targets(root: Path, requested: str | None) -> list[Path]:
@@ -235,6 +268,171 @@ def render_tracker(template: str, repository: str, remote_name: str) -> str:
     )
 
 
+def navigation(text: str) -> dict[str, tuple[str, str]]:
+    """Parse only the Other Repos section. Never execute Markdown or clone a URL."""
+    parts = re.split(r"(?m)^## Other Repos[ \t]*$", text)
+    if len(parts) == 1:
+        return {}
+    if len(parts) != 2:
+        raise SetupError("duplicate Other Repos headings")
+    section = re.split(r"(?m)^(?:#{1,2} |<!-- ai-workflow:agent-skills:)", parts[1])[0]
+    pointers = {}
+    for line in section.strip().splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(
+            r"- ([A-Za-z0-9_.-]+)(?: \([^\n]*\))? — (.+?) — "
+            r"(?:https://github\.com/|git@github\.com:)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)\.git",
+            line.strip(),
+        )
+        if not match:
+            raise SetupError("malformed Other Repos pointer")
+        alias, path, repo = match.groups()
+        if any(a.casefold() == alias.casefold() for a in pointers):
+            raise SetupError("duplicate Other Repos alias")
+        pointers[alias] = (path, repo)
+    if not pointers:
+        raise SetupError("empty Other Repos section")
+    return pointers
+
+
+def home_block(projects: list[list[str]]) -> str:
+    lines = ["## Other Repos", ""]
+    for project in projects:
+        if not isinstance(project, list) or len(project) != 3 or not all(
+            isinstance(item, str) and item.strip() == item and item
+            and item.isprintable() and " — " not in item for item in project
+        ):
+            raise SetupError("invalid Home Repo pointer")
+        alias, path, repo = project
+        if (not re.fullmatch(r"[A-Za-z0-9_.-]+", alias) or not REPOSITORY.fullmatch(repo)
+                or "://" in path or any(c in path for c in "<>") or
+                any(pattern.search(path) for pattern in SECRET_PATTERNS)):
+            raise SetupError("invalid Home Repo alias, local path or GitHub repository")
+        lines.append(f"- {alias} — {path} — https://github.com/{repo}.git")
+    section = "\n".join(lines)
+    navigation(section)
+    return section
+
+
+def contract_instructions(text: str):
+    """Keep each original instruction in order under its original heading."""
+    section = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            section = line
+        if section == "## Verification" and line.startswith(("- Status: ", "- Complete verification: ")):
+            continue
+        if line.strip():
+            yield section, line
+
+
+# Old generated tracker sentences from released templates. Match exact lines
+# only in their original sections; custom restrictions and other prose survive.
+GITHUB_TRACKER_MIGRATIONS = (
+    (
+        "## Read operations",
+        ("- Resolve a bare number as an issue or pull request before acting because GitHub shares one number space.",),
+        "- Resolve a bare number as an issue or pull request before acting because GitHub shares one number space. For a multi-repository Feature Run always use the full owner/repository#number identity, verified against the controller-approved scope route.",
+    ),
+    (
+        "## AI Workflow conventions",
+        ("- The canonical specification is one GitHub parent issue.",),
+        "- The canonical specification is one GitHub parent issue. In a Home Repo Full Workflow a single-repository scope uses that repository’s tracker, whereas a multi-repository scope uses Home. Apply this routing separately to each specification and ticket. The controller verifies every destination and affected checkout before the applicable approval.",
+    ),
+    (
+        "## AI Workflow conventions",
+        ("- When native sub-issues or dependencies are unavailable, use an explicit `Part of #<parent>` or `Blocked by: #<number>` body fallback and report the limitation.",),
+        "- When native sub-issues or dependencies are unavailable, use an explicitly approved `Part of owner/repository#<parent>` or `Blocked by: owner/repository#<number>` body fallback and report the limitation. Verify relationships using the related repository and numeric database ID.",
+    ),
+    (
+        "## AI Workflow conventions",
+        (
+            "- The ready frontier contains open child tickets with no open blockers. This release works one frontier ticket at a time in approved order.",
+            "- The ready frontier contains open child tickets whose blockers are all complete in the current run. This release works one frontier ticket at a time in approved order.",
+        ),
+        "- The ready frontier contains open child tickets whose blockers are all complete in the current run. The controller schedules frontier tickets in approved order, subject to established isolated workspaces, disjoint write ownership and live capacity for both worker roles.",
+    ),
+    (
+        "## AI Workflow conventions",
+        ('- A pull request may contain closing references for the parent and tickets; they take effect only after merge. `$ai-workflow` never merges or directly closes them.',),
+        '- Draft pull requests use fully qualified non-closing `Refs owner/repository#number` lines. A final approved PR may use `Closes owner/repository#number` only when its own verified tip covers the issue’s complete required single-repository scope. Shared multi-PR issues retain non-closing references and the controller reports that automatic closure is unavailable. `$ai-workflow` never merges or directly closes issues.',
+    ),
+    (
+        '## When a Skill says "publish to the issue tracker"',
+        ("Create the exact GitHub issue authorized by the current Specification or Ticket Breakdown Gate in the configured repository.",),
+        "Create the exact GitHub issue authorized by the current Specification or Ticket Breakdown Gate in the explicitly approved scope-routed repository (the configured repository when invoked independently).",
+    ),
+    (
+        '## When a Skill says "fetch the relevant ticket"',
+        ("Read the exact issue, comments, parent/sub-issue relationship, and dependencies from the configured repository.",),
+        "Read the exact issue, comments, parent/sub-issue relationship, and dependencies from the approved repository identity. In multi-repository work use fully qualified references rather than assuming the checkout and issue repositories are identical.",
+    ),
+)
+
+
+def migrate_github_tracker(current: str) -> str:
+    """Upgrade only recognized generated lines, excluding fenced examples."""
+    lines = current.splitlines(keepends=True)
+    section = ""
+    fenced = ""
+    positions: dict[tuple[str, str], list[int]] = {}
+    for index, record in enumerate(lines):
+        line = record.rstrip("\r\n")
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fenced:
+            if (fence and fence[1][0] == fenced[0] and len(fence[1]) >= len(fenced)
+                    and not line[fence.end():].strip()):
+                fenced = ""
+            continue
+        if fence:
+            fenced = fence[1]
+            continue
+        if re.match(r"^#{1,6} ", line):
+            section = line
+        positions.setdefault((section, line), []).append(index)
+
+    for heading, legacy, replacement in GITHUB_TRACKER_MIGRATIONS:
+        matches = [
+            index for old in legacy for index in positions.get((heading, old), [])
+        ]
+        occurrences = [
+            index for (_, line), indices in positions.items() if line in legacy
+            for index in indices
+        ]
+        if not occurrences:
+            continue
+        if (len(matches) != 1 or occurrences != matches
+                or positions.get((heading, replacement))):
+            raise SetupError(f"ambiguous generated tracker instructions under {heading}; review before migration")
+        index = matches[0]
+        old = lines[index].rstrip("\r\n")
+        lines[index] = replacement + lines[index][len(old):]
+    return "".join(lines)
+
+
+def migration_inputs(root: Path, changes: dict[Path, str]) -> None:
+    """Retain existing compatible documents as token-bound identity inputs."""
+    for name in ("issue-tracker.md", "domain.md"):
+        path = root / "docs/agents" / name
+        ensure_safe_target(root, path)
+        if not path.exists():
+            continue
+        current = path.read_text(encoding="utf-8")
+        if any(pattern.search(current) for pattern in SECRET_PATTERNS):
+            raise SetupError(f"possible credential in {name}")
+        if name == "issue-tracker.md":
+            fields = r"^(?:# Issue tracker: |- \*\*(?:Repository|Configured from remote|Root):\*\* ).*$"
+            if ("<confirmed-" in current or
+                    re.findall(fields, current, re.M) != re.findall(fields, changes[path], re.M)):
+                raise SetupError("tracker identity conflict; resolve before migration")
+            if changes[path].startswith("# Issue tracker: GitHub\n"):
+                current = migrate_github_tracker(current)
+        elif not current.startswith("# Domain Docs"):
+            raise SetupError("incompatible domain.md; review before migration")
+        changes[path] = current
+
+
 def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, ...]]:
     root = args.repository_root.resolve()
     if not root.is_dir() or not (root / ".git").exists():
@@ -293,10 +491,41 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
         ),
         root / "docs/agents/domain.md": domain_template,
     }
-    for target in instruction_targets(root, args.instruction_file):
+    migrating = getattr(args, "migrate", False)
+    if migrating:
+        migration_inputs(root, changes)
+    if getattr(args, "contract_file", None) is not None or migrating:
+        target = root / CONTRACT_PATH
+        ensure_safe_target(root, target)
+        existing = target.read_text(encoding="utf-8") if target.exists() else ""
+        if any(pattern.search(existing) for pattern in SECRET_PATTERNS):
+            raise SetupError("refusing to preview a Project Contract containing credentials")
+        changes[target] = read_contract(args.contract_file or target)
+        if migrating and existing and existing != changes[target]:
+            try:
+                read_contract(target)
+            except SetupError:
+                proposed = contract_instructions(changes[target])
+                if any(item not in proposed for item in contract_instructions(existing)):
+                    raise SetupError("migration must preserve existing Project Contract instructions")
+            else:
+                raise SetupError("migration cannot replace an already complete Project Contract")
+    targets = instruction_targets(root, args.instruction_file)
+    projects = getattr(args, "home_project", None)
+    if projects:
+        if args.tracker != "github" or root / "AGENTS.md" not in targets:
+            raise SetupError("Home Repo requires GitHub and AGENTS.md")
+        block = block.replace(END, "\n" + home_block(projects) + "\n" + END)
+    for target in targets:
         ensure_safe_target(root, target)
         original = target.read_text(encoding="utf-8") if target.exists() else ""
+        if not projects and START in original and "## Other Repos" in original.split(START, 1)[1].split(END, 1)[0]:
+            raise SetupError("repeat --home-project with all managed pointers to preserve Home Repo mode")
         changes[target] = update_instruction(original, block, target.name)
+        if migrating and START in original and changes[target] != original:
+            raise SetupError(f"migration cannot replace the existing {target.name} block; review layout and pointers")
+        if target.name == "AGENTS.md":
+            navigation(changes[target])
     for target in changes:
         ensure_safe_target(root, target)
     return changes, remote_urls
@@ -333,6 +562,7 @@ def setup_plan_payload(
 ) -> dict[str, object]:
     root = args.repository_root.resolve()
     return {
+        **({"migrate": True} if getattr(args, "migrate", False) else {}),
         "repositoryRoot": str(root),
         "tracker": args.tracker,
         "githubRepository": args.github_repository,
@@ -383,7 +613,7 @@ def changed_hunks(before: str, after: str) -> list[dict[str, object]]:
 
 
 def receipt_scope(relative: Path) -> str:
-    if relative.parts[:2] == ("docs", "agents"):
+    if relative == CONTRACT_PATH or relative.parts[:2] == ("docs", "agents"):
         return "complete-file"
     if relative == Path(".gitignore"):
         return "ignore-rule"
@@ -437,6 +667,9 @@ def write_setup_receipt(
         "repository": repository_identity(args, remote_urls),
         "approvedPlan": {
             "token": plan_token,
+            "homeProjects": args.home_project,
+            "includesContract": args.contract_file is not None or args.migrate,
+            "migrate": args.migrate,
             "tracker": args.tracker,
             "githubRepository": args.github_repository,
             "trackerRepository": args.tracker_repository,
@@ -474,11 +707,19 @@ def main() -> None:
     parser.add_argument("--remote-name", default="origin")
     parser.add_argument("--domain-layout", choices=("single", "multi"), default="single")
     parser.add_argument("--instruction-file", choices=("AGENTS.md", "CLAUDE.md"))
+    parser.add_argument("--home-project", nargs=3, action="append", metavar=("ALIAS", "PATH", "OWNER/REPO"))
+    parser.add_argument("--migrate", action="store_true",
+                        help="fill setup gaps and preserve compatible project documents")
+    parser.add_argument("--contract-file", type=Path, help="reviewed project contract draft")
+    parser.add_argument("--workspace-confirmed", action="store_true")
+    parser.add_argument("--contract-confirmed", action="store_true")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--confirmed", action="store_true")
     parser.add_argument("--plan-token")
     args = parser.parse_args()
 
+    if (args.workspace_confirmed or args.contract_confirmed) and not (args.apply and args.contract_file):
+        raise SystemExit("contract approvals require --apply and --contract-file")
     if args.confirmed and not args.apply:
         raise SystemExit("--confirmed is valid only with --apply")
 
@@ -501,7 +742,10 @@ def main() -> None:
         print("No changes.")
         return
     plan_token = setup_plan_token(args, changes, before, existed, remote_urls)
+    persist_contract = any(path == root / CONTRACT_PATH for path, _, _ in changed)
     if not args.apply:
+        if persist_contract:
+            print("Contract writes also require --workspace-confirmed and --contract-confirmed")
         print(f"Setup plan token: {plan_token}")
         print(
             "Preview only; rerun the identical command with --apply --confirmed "
@@ -512,6 +756,8 @@ def main() -> None:
         raise SystemExit(
             "refusing to write without --apply, --confirmed, and the approved --plan-token"
         )
+    if persist_contract and not (args.workspace_confirmed and args.contract_confirmed):
+        raise SystemExit("Contract writes require --workspace-confirmed and --contract-confirmed")
     if not hmac.compare_digest(args.plan_token, plan_token):
         raise SystemExit("setup plan changed after preview; preview and approve the new diff")
     try:

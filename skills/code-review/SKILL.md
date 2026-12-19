@@ -24,7 +24,9 @@ Before going further, confirm the fixed point resolves (`git rev-parse <fixed-po
 
 ### 2. Identify the spec source
 
-Look for the originating spec, in this order:
+For `$fast-workflow`, require the approved Execution Plan as the originating specification. Block if missing. Use its baseline SHA and the pre-commit diff procedure above. Never substitute tracker references.
+
+For other reviews, look for the originating spec in this order:
 
 1. The parent specification and ticket supplied by the `$ai-workflow` envelope.
 2. Issue references in commit messages, fetched through `docs/agents/issue-tracker.md`.

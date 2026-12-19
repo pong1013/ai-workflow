@@ -13,9 +13,11 @@ EXPECTED_SKILLS=(
   ai-workflow
   code-review
   domain-modeling
+  fast-workflow
   grill-with-docs
   grilling
   implement
+  implement-spec
   setup-matt-pocock-skills
   tdd
   to-spec
@@ -27,6 +29,7 @@ MATT_SKILLS=(
   grill-with-docs
   grilling
   implement
+  implement-spec
   setup-matt-pocock-skills
   tdd
   to-spec
@@ -557,6 +560,31 @@ assert {
 PY
 }
 
+test_shared_harness_wiring() {
+  python3 - "${CONTROLLER_DIR}" "${STATE_MODEL}" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+controller, model = map(Path, sys.argv[1:])
+harness = json.loads(model.read_text())["sharedHarness"]
+assert harness == "references/harness.md"
+assert (controller / harness).read_text().strip()
+assert f"({harness})" in (controller / "SKILL.md").read_text()
+PYTHON
+}
+
+test_state_model_rejects_invalid_harness() {
+  local fixture="${TEST_TEMP_ROOT}/harness.json" mutation
+  for mutation in 'del payload["sharedHarness"]' 'payload["sharedHarness"] = "references/delivery.md"'; do
+    mutate_json "${STATE_MODEL}" "${fixture}" "${mutation}" || return 1
+    if python3 "${ROOT_DIR}/scripts/validate_state_machine.py" "${fixture}" >/dev/null 2>&1; then
+      echo "Unexpectedly accepted: ${mutation}" >&2
+      return 1
+    fi
+  done
+}
+
 test_state_model_rejects_branch_name_rewriting() {
   local fixture="${TEST_TEMP_ROOT}/branch-naming.json" mutation
   for mutation in \
@@ -685,7 +713,7 @@ test_readme_installs_complete_staged_set() {
   local skill
   grep -Fq 'temporary' "${ROOT_DIR}/README.md" || return
   grep -Fq 'staging destination' "${ROOT_DIR}/README.md" || return
-  grep -Fq 'Preflight all 10 final destinations' "${ROOT_DIR}/README.md" || return
+  grep -Fq "Preflight all ${#EXPECTED_SKILLS[@]} final destinations" "${ROOT_DIR}/README.md" || return
   grep -Fq 'outside the live USER skills directory' "${ROOT_DIR}/README.md" || return
   for skill in "${EXPECTED_SKILLS[@]}"; do
     grep -Fq "skills/${skill}" "${ROOT_DIR}/README.md" || return
@@ -1943,7 +1971,7 @@ test_runtime_safety_contract() {
   grep -Fq 'setup-matt-pocock-skills' "${CONTROLLER_DIR}/references/preflight.md" && \
     grep -Fq 'exactly two top-level worker roles' "${CONTROLLER_DIR}/references/quality-loop.md" && \
     grep -Fq 'Dispatch both top-level workers concurrently before awaiting either one' "${CONTROLLER_DIR}/references/quality-loop.md" && \
-    grep -Fq 'one local ticket commit' "${CONTROLLER_DIR}/SKILL.md" && \
+    grep -Fq 'controller creates one accepted local ticket commit' "${CONTROLLER_DIR}/SKILL.md" && \
     grep -Fq 'Never merge or close issues directly' "${CONTROLLER_DIR}/SKILL.md" && \
     grep -Fq '.agents/runs/<feature-id>.json' "${CONTROLLER_DIR}/references/checkpoints.md" && \
     grep -Fq 'Delivery Gate' "${CONTROLLER_DIR}/references/delivery.md"
@@ -1963,6 +1991,9 @@ run_test "Plugin contains the exact final Skill set" test_exact_skill_set
 run_test "all workflow Skills are explicit-only" test_explicit_invocation_metadata
 run_test "published assets contain no scaffold placeholders" test_no_placeholders
 run_test "all relative Markdown links resolve" test_all_markdown_links
+run_test "fast-workflow validates the local execution plan boundary" python3 "${ROOT_DIR}/tests/fast_workflow_acceptance.py"
+run_test "staged workflow helper composition in disposable Git fixtures" python3 "${ROOT_DIR}/tests/staged_workflow_fixture.py"
+run_test "shared retry checkpoint preserves bounded scope history and fails closed on resume" python3 "${ROOT_DIR}/tests/retry_acceptance.py"
 run_test "v3 state and authorization model passes" test_state_model
 run_test "state model routes all completed tickets through configuration reconciliation" test_state_model_requires_configuration_reconciliation
 run_test "state model rejects bypassing configuration reconciliation" test_state_model_rejects_reconciliation_bypass
@@ -2014,6 +2045,8 @@ run_test "state model includes the ledger at Delivery Gate" test_state_model_rej
 run_test "state model requires reasons for inapplicable checks" test_state_model_rejects_unexplained_not_applicable
 run_test "state model rejects a substituted stage Skill" test_state_model_rejects_wrong_stage_skill
 run_test "state model requires reply progress and one Grill question" test_state_model_requires_reply_progress_and_one_grill_question
+run_test "controller loads the registered internal harness" test_shared_harness_wiring
+run_test "state model rejects missing or substituted shared harness" test_state_model_rejects_invalid_harness
 run_test "state model rejects branch name rewriting" test_state_model_rejects_branch_name_rewriting
 run_test "state model rejects batched Grill questions" test_state_model_rejects_batched_grill_questions
 run_test "state model rejects missing reply progress" test_state_model_rejects_missing_reply_progress
@@ -2026,9 +2059,19 @@ run_test "Matt upstream provenance is pinned and complete" test_upstream_provena
 run_test "setup package contains no triage behavior" test_no_triage_payload
 run_test "non-GitHub seeds contain no bundled workflow operations" test_non_github_seeds_have_no_workflow_operations
 run_test "adapted implement never commits" test_implement_does_not_commit
+run_test "implement-spec mapping, authority boundaries and upstream pin" python3 "${ROOT_DIR}/tests/implement_spec_acceptance.py"
+run_test "dependency-ready scheduling, complete worker pairs and disjoint claims" python3 "${ROOT_DIR}/tests/ticket_scheduler_acceptance.py"
+run_test "isolated ticket worktrees and verified local fast-forward" python3 "${ROOT_DIR}/tests/ticket_workspace_acceptance.py"
+run_test "pre-ticket handoff and reconciliation across ticket worktrees" python3 "${ROOT_DIR}/tests/handoff_acceptance.py"
+run_test "read-only ticket conflict routing and repair authority" python3 "${ROOT_DIR}/tests/ticket_conflict_acceptance.py"
 run_test "GitHub specification and ticket gates are wired" test_github_only_publication_contract
 run_test "GitHub tracker frontier uses current-run blocker completion" test_github_tracker_frontier_uses_current_run_completion
 run_test "README installs the complete staged Skill set" test_readme_installs_complete_staged_set
+run_test "Contract preview, approvals, drift and receipt validation" python3 "${ROOT_DIR}/tests/contract_acceptance.py"
+run_test "Home navigation and standalone resolution" python3 "${ROOT_DIR}/tests/project_resolution.py"
+run_test "Multi-repository identity, artifact routing and scheduler isolation" python3 "${ROOT_DIR}/tests/multi_repository_acceptance.py"
+run_test "Draft and final delivery scopes and recovery" python3 "${ROOT_DIR}/tests/draft_delivery_acceptance.py"
+run_test "Combined feature delivery evidence and independent repository approvals" python3 "${ROOT_DIR}/tests/feature_delivery_acceptance.py"
 run_test "valid repository setup passes" test_valid_setup_output
 run_test "setup routes AGENTS and CLAUDE instruction files" test_setup_routes_instruction_files
 run_test "setup previews and refuses unconfirmed writes" test_setup_requires_confirmation_and_previews
@@ -2084,6 +2127,7 @@ run_test "reconciliation rejects binary baseline mode drift without an event" te
 run_test "reconciliation rejects hidden raw-byte drift with a lossy textconv and visible hunk" test_reconciliation_rejects_stale_textconv_event
 run_test "Delivery validates concrete Git residuals and approved standalone deferral evidence" python3 "${ROOT_DIR}/tests/delivery_acceptance.py"
 run_test "Reconciliation preserves proven canceled action histories and rejects forged anchors" python3 "${ROOT_DIR}/tests/cancellation_acceptance.py"
+run_test "Reconciliation validates commit-relative history and approved knowledge ownership" python3 "${ROOT_DIR}/tests/commit_history_acceptance.py"
 run_test "runtime safety contract is wired" test_runtime_safety_contract
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
 
