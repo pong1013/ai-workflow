@@ -16,10 +16,23 @@ Use the Home's `AGENTS.md` navigation as the inventory. Check its Git identity a
      --permission api Read --permission example Deny
    ```
 
-   Omit permission switches for existing unchanged decisions. The helper checks non-Deny checkout identity and Git metadata without reading project documents, and reports denied entries as uninspected. Show the previous and proposed levels and exact added/removed policy capabilities. Reapproval is required for a higher level and any other changed plan. Confirm any shared network allowlist, individual tool decisions and exact sensitive exceptions. Show previous and proposed decisions, file paths, planned changes, generated profile type and every limitation. The tracked TOML contains only navigation identity, a path fingerprint and the approved level. The generated machine-local configuration remains ignored and its original contents are never printed.
+   Omit permission switches for existing unchanged decisions. Use repositoryChanges and sharedChanges to discuss only added, removed, identity-changed or explicitly altered decisions. A changed registered identity defaults to Deny until explicitly confirmed. If a previously approved checkout no longer matches its registered Git identity or metadata, resolve the specific alias before applying a new permission decision. Do not silently reuse the previous level. The helper checks non-Deny checkout identity and Git metadata without reading project documents, and reports denied entries as uninspected. Show the previous and proposed levels and exact added/removed policy capabilities. Reapproval is required for a higher level and any other changed plan. Confirm any shared network allowlist, individual tool decisions and exact sensitive exceptions. Show previous and proposed decisions, file paths, planned changes, generated profile type and every limitation. The tracked TOML contains only navigation identity, a path fingerprint and the approved level. The generated machine-local configuration remains ignored and its original contents are never printed.
 
 4. Obtain explicit approval of the complete displayed plan before using the same command and permission switches with `--apply --plan-token <preview.planToken>`. A plan token checks that the plan did not change; it is not user approval. If the user declines, stop without applying.
-5. Read back the status and report whether the generated configuration passed validation. A successful apply only confirms the configuration files and local Git ignore result. A new trusted Codex session is required to check effective permissions.
+5. Read back the status and report whether the generated configuration passed validation. If requiresConfirmation is false, the configuration is already current. Stop without applying, asking for another approval, or refreshing evidence. A local-config-only repair has a separate preview and still needs approval. A successful apply only confirms the configuration files and local Git ignore result. A new trusted Codex session is required to check effective permissions.
+
+## Incremental setup and provenance
+
+The plan token binds the displayed preview, current inputs including nested Git ignore rules, and generated outputs. Review the precise capability and shared permission deltas. The helper keeps existing effective ignore rules and refuses conflicting nested rules before applying. A changed unrelated file invalidates the approved plan; obtain a fresh preview. Apply checks the resulting files, rolls back its own writes on failure, and preserves a file if an unexpected concurrent modification makes rollback unsafe.
+
+A successful apply with durable changes produces the ignored `.agents/setup/home-permissions-receipt.json`. Validate it independently using the shared setup validator:
+
+```bash
+python3 -B <skills-root>/setup-matt-pocock-skills/scripts/validate_setup_receipt.py <home-root> \
+  --receipt .agents/setup/home-permissions-receipt.json --plan-token <preview.planToken>
+```
+
+The receipt binds the exact output and previous-file hashes, managed output render-equivalence, identity, changed durable paths and hunks. It records hashes only for the ignored local Codex configuration and contains no configuration secret bytes. It never conveys approval. Existing Repository Setup receipt bytes remain untouched. The preview and applied result report that receipt's validation status separately; a new root ignore rule may invalidate its old plan binding. Each Home permission receipt describes the latest durable permission apply, and earlier imported evidence must remain in its approved retained source. A no-op or local-config-only repair does not replace an existing durable receipt. A stale receipt is unverified; it does not justify reconstructing historical approvals or an unexplained dirty diff.
 
 ## Permission levels
 

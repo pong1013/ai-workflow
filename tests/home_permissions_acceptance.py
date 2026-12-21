@@ -1,6 +1,7 @@
 """Exercise the standalone Home permission setup through its CLI."""
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -525,6 +527,233 @@ class HomePermissionsAcceptance(unittest.TestCase):
         before = self.files()
         self.cli("--permission", "api", "Full", success=False)
         self.assertEqual(self.files(), before)
+
+    def test_repeated_setup_is_exact_noop_including_receipt_and_file_mtimes(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Develop", "--network-domain", "example.test",
+                   "--tool", "git", "Allow")
+        before = self.files()
+        times = {path: (self.directory / path).stat().st_mtime_ns for path in before}
+        plan = self.cli()
+        self.assertEqual(plan["changes"], [])
+        self.assertEqual(plan["repositoryChanges"], [])
+        self.assertFalse(plan["requiresConfirmation"])
+        self.assertEqual(plan["sharedChanges"]["networkDomains"], {"added": [], "removed": []})
+        self.assertEqual(plan["sharedChanges"]["toolDecisions"], [])
+        applied = self.cli("--apply", "--plan-token", plan["planToken"])
+        self.assertFalse(applied.get("receipt"))
+        self.assertEqual(self.files(), before)
+        self.assertEqual({path: (self.directory / path).stat().st_mtime_ns for path in before}, times)
+
+    def test_incremental_added_and_removed_repo_deltas_preserve_other_decisions(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Develop")
+        self.agents.write_text(self.agents.read_text().replace(
+            "- secret — ../missing-secret — https://github.com/example/secret.git\n",
+            "- new — ../does-not-exist — https://github.com/example/new.git\n"))
+        before = self.files()
+        plan = self.cli()
+        changes = {change["alias"]: change for change in plan["repositoryChanges"]}
+        self.assertEqual(set(changes), {"secret", "new"})
+        self.assertEqual(changes["secret"]["kind"], "removed")
+        self.assertEqual(changes["new"]["kind"], "added")
+        self.assertEqual(self.entries(plan)["new"]["level"], "Deny")
+        self.assertEqual(self.entries(plan)["new"]["identityStatus"], "not-checked")
+        self.assertEqual(self.entries(plan)["api"]["level"], "Develop")
+        self.assertTrue(plan["requiresConfirmation"])
+        self.assertEqual(self.files(), before)
+        self.cli("--apply", "--plan-token", plan["planToken"])
+        self.assertNotIn("example/secret", self.policy.read_text())
+        self.assertIn("example/new", self.policy.read_text())
+        self.assertTrue(self.cli("--check", "api", "commit")["decisionAllows"])
+
+    def test_changed_pointer_identity_defaults_deny_until_separately_reapproved(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Full")
+        self.agents.write_text(self.agents.read_text().replace("../api", "../missing-new-api"))
+        before = self.files()
+        preview = self.cli()
+        change = next(item for item in preview["repositoryChanges"] if item["alias"] == "api")
+        self.assertEqual(change["kind"], "identity-changed")
+        self.assertEqual(change["previousLevel"], "Full")
+        self.assertEqual(change["level"], "Deny")
+        self.assertEqual(self.entries(preview)["api"]["identityStatus"], "not-checked")
+        self.assertFalse(self.cli("--check", "api", "push")["decisionAllows"])
+        self.assertEqual(self.files(), before)
+        self.cli("--permission", "api", "Full", "--apply", "--plan-token",
+                 preview["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.cli("--apply", "--plan-token", preview["planToken"])
+        self.assertIn('level = "Deny"', self.policy.read_text())
+
+    def test_incremental_shared_changes_report_only_added_removed_and_changed(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Full", "--network-domain", "old.example.test",
+                   "--network-domain", "same.example.test", "--tool", "git", "Allow",
+                   "--tool", "docker", "Deny", "--sensitive-exception", "api", ".env")
+        before = self.files()
+        options = ("--network-domain", "same.example.test", "--network-domain", "new.example.test",
+                   "--tool", "docker", "Allow", "--remove-sensitive-exception", "api", ".env")
+        preview = self.cli(*options)
+        changes = preview["sharedChanges"]
+        self.assertEqual(changes["networkDomains"], {"added": ["new.example.test"],
+                                                      "removed": ["old.example.test"]})
+        self.assertEqual(changes["toolDecisions"],
+                         [{"name": "docker", "previousDecision": "Deny", "decision": "Allow"}])
+        self.assertEqual(changes["sensitiveExceptions"]["added"], [])
+        self.assertEqual(len(changes["sensitiveExceptions"]["removed"]), 1)
+        self.assertEqual(changes["sensitiveExceptions"]["removed"][0]["alias"], "api")
+        self.assertEqual(changes["sensitiveExceptions"]["removed"][0]["path"], ".env")
+        self.assertEqual(self.files(), before)
+        self.assertEqual(preview["repositoryChanges"], [])
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"])
+        self.assertTrue(self.cli("--check-tool", "git")["decisionAllows"])
+        self.assertFalse(self.cli("--check-network", "old.example.test")["decisionAllows"])
+        self.assertFalse(self.cli("--check-sensitive", "api", ".env")["decisionAllows"])
+
+    def validate_permissions_receipt(self, token, *, success=True):
+        receipt = self.home / ".agents/setup/home-permissions-receipt.json"
+        validator = ROOT / "skills/setup-matt-pocock-skills/scripts/validate_setup_receipt.py"
+        result = subprocess.run([sys.executable, "-B", str(validator), str(self.home),
+                                 "--receipt", str(receipt), "--plan-token", token],
+                                text=True, capture_output=True, env=self.environment)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        return receipt
+
+    def test_local_config_only_repair_keeps_durable_receipt(self):
+        self.codex_version("0.200.0")
+        original = self.apply("--permission", "api", "Read")
+        receipt = self.validate_permissions_receipt(original["planToken"])
+        evidence = receipt.read_bytes()
+        policy = self.policy.read_bytes()
+        self.config.unlink()
+        plan = self.cli()
+        self.assertEqual(plan["repositoryChanges"], [])
+        self.assertEqual(plan["localConfigChange"], "missing")
+        self.assertEqual({item["path"] for item in plan["changes"]}, {".codex/config.toml"})
+        self.assertFalse(plan["receiptWillWrite"])
+        self.cli("--apply", "--plan-token", plan["planToken"])
+        self.assertEqual(self.policy.read_bytes(), policy)
+        self.assertEqual(receipt.read_bytes(), evidence)
+        self.validate_permissions_receipt(original["planToken"])
+
+    def test_stale_remote_or_ignore_context_preserves_existing_setup(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Read")
+        options = ("--permission", "api", "Develop")
+        preview = self.cli(*options)
+        self.git(self.api, "remote", "set-url", "origin", "https://github.com/other/api.git")
+        before = self.files()
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.git(self.api, "remote", "set-url", "origin", "https://github.com/example/api.git")
+        preview = self.cli(*options)
+        (self.config.parent / ".gitignore").write_text("!config.toml\n")
+        before = self.files()
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+
+    def test_injected_second_atomic_write_failure_rolls_back_first_write(self):
+        self.codex_version("0.200.0")
+        options = ("--permission", "api", "Develop")
+        preview = self.cli(*options)
+        before = self.files()
+        spec = importlib.util.spec_from_file_location("fixture_home_permissions", SETUP)
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "path", [str(SETUP.parent), *sys.path]):
+            spec.loader.exec_module(module)
+        original_write = module.atomic_write
+        calls = []
+
+        def fail_once(target, data):
+            calls.append(target)
+            if len(calls) == 2:
+                raise OSError("synthetic second write failure")
+            return original_write(target, data)
+
+        argv = [str(SETUP), str(self.home), *options, "--apply",
+                "--plan-token", preview["planToken"]]
+        with mock.patch.object(module, "atomic_write", side_effect=fail_once), \
+                mock.patch.object(sys, "argv", argv), \
+                mock.patch.dict(os.environ, self.environment, clear=True):
+            with self.assertRaises(SystemExit):
+                module.main()
+        self.assertGreaterEqual(len(calls), 2)
+        self.assertEqual(self.files(), before)
+        self.assertFalse((self.home / ".agents/setup/home-permissions-receipt.json").exists())
+
+    def test_stale_or_tampered_permission_receipt_is_rejected(self):
+        self.codex_version("0.200.0")
+        self.config.parent.mkdir()
+        fake_secret = "SYNTHETIC_CREDENTIAL_DO_NOT_RECORD"
+        self.config.write_text(f'[fixture]\npassword = "{fake_secret}"\n')
+        initial_ignore = b"# Existing local exclusions\r\n.env"
+        (self.home / ".gitignore").write_bytes(initial_ignore)
+        preview = self.apply("--permission", "api", "Read")
+        self.assertTrue((self.home / ".gitignore").read_bytes().startswith(initial_ignore))
+        token = preview["planToken"]
+        receipt = self.validate_permissions_receipt(token)
+        self.validate_permissions_receipt("sha256:" + "0" * 64, success=False)
+        original = receipt.read_bytes()
+        record = json.loads(original)
+        self.assertEqual(record["planToken"], token)
+        self.assertFalse(record["approvalAuthority"])
+        self.assertNotIn(fake_secret, receipt.read_text())
+        mutations = {item["path"]: item for item in record["mutations"]}
+        self.assertEqual(set(mutations), {".agents/permissions.toml", ".gitignore"})
+        for path, old in ((".agents/permissions.toml", b""), (".gitignore", initial_ignore)):
+            mutation = mutations[path]
+            self.assertEqual(mutation["beforeHash"], "sha256:" + hashlib.sha256(old).hexdigest())
+            self.assertEqual(mutation["afterHash"], "sha256:" +
+                             hashlib.sha256((self.home / path).read_bytes()).hexdigest())
+            self.assertEqual(mutation["provenance"], "setup/configuration")
+            self.assertTrue(mutation["hunks"])
+        self.assertEqual(self.git(self.home, "check-ignore", str(receipt.relative_to(self.home))).returncode, 0)
+        self.assertEqual(self.git(self.home, "check-ignore", ".codex/config.toml").returncode, 0)
+        record["approvalAuthority"] = True
+        receipt.write_text(json.dumps(record))
+        self.validate_permissions_receipt(token, success=False)
+        receipt.write_bytes(original)
+        self.validate_permissions_receipt(token)
+        forged = json.loads(original)
+        forged["mutations"] = forged["mutations"][1:]
+        forged.pop("checksum")
+        canonical = json.dumps(forged, sort_keys=True, separators=(",", ":")).encode()
+        forged["checksum"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
+        receipt.write_text(json.dumps(forged))
+        self.validate_permissions_receipt(token, success=False)
+        receipt.write_bytes(original)
+        original_policy = self.policy.read_bytes()
+        self.policy.write_bytes(original_policy + b"# drift\n")
+        self.validate_permissions_receipt(token, success=False)
+        self.policy.write_bytes(original_policy)
+        self.validate_permissions_receipt(token)
+        original_config = self.config.read_bytes()
+        self.config.write_bytes(original_config + b"# local drift\n")
+        self.validate_permissions_receipt(token, success=False)
+        self.config.write_bytes(original_config)
+        self.validate_permissions_receipt(token)
+        for path in (self.policy, self.home / ".gitignore", self.config):
+            with self.subTest(mode_drift=path.name):
+                mode = path.stat().st_mode & 0o777
+                path.chmod(mode ^ 0o100)
+                self.validate_permissions_receipt(token, success=False)
+                path.chmod(mode)
+                self.validate_permissions_receipt(token)
+
+    def test_rollback_if_local_gitignore_overrides_config_exclusion(self):
+        self.codex_version("0.200.0")
+        self.config.parent.mkdir()
+        (self.config.parent / ".gitignore").write_text("!config.toml\n")
+        before = self.files()
+        preview = self.cli_result("--permission", "api", "Develop")
+        if preview.returncode == 0:
+            token = json.loads(preview.stdout)["planToken"]
+            self.cli("--permission", "api", "Develop", "--apply",
+                     "--plan-token", token, success=False)
+        self.assertEqual(self.files(), before)
+        self.assertFalse((self.home / ".agents/setup/home-permissions-receipt.json").exists())
 
     def test_unapproved_or_stale_token_is_rejected_without_writes(self):
         options = ("--permission", "api", "Read")

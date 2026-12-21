@@ -132,6 +132,8 @@ The setup supports five cumulative levels: Deny, Read, Write, Develop and Full. 
 
 The same permission setup manages common sensitive paths, explicit file exceptions, shared network domains and tool decisions. Network access is disabled with an empty allowlist. A nonempty allowlist generates a supported named-profile network proxy setting and specific domain rules. The policy queries --check-network, --check-tool and --check-sensitive report decisions for a concrete host, tool or repository-relative path. Actual proxy, sandbox and tool enforcement still require runtime verification. An allowed host does not grant a repository remote-delivery capability or replace the Delivery Gate; shell and connector enforcement cannot be inferred from the network allowlist. A matching deny glob may block a narrow approved exception, and older sandbox modes cannot enforce per-path deny or domain filtering.
 
+Re-run Home permission setup when navigation or approved decisions change. The preview identifies only changed repository and shared permission decisions, and a no-op leaves files and receipts untouched. A successful durable apply produces a separate ignored `.agents/setup/home-permissions-receipt.json`; use the shared setup receipt validator with that exact path and approved plan token to check evidence before configuration handoff.
+
 ## Upgrade an existing project
 
 After updating Skills, start the workflow normally. Preflight validates the current checkout without writing files. Compatible projects keep their settings and require no setup action. A stale checkpoint never restores approval.

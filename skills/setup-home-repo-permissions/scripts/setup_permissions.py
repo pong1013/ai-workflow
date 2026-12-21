@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup-matt-pocock-skills" / "scripts"))
 from configure_repository import (SetupError, ensure_safe_target, github_repository,
                                   git_remote_url, navigation, SECRET_PATTERNS)
+from permissions_receipt import (RECEIPT_PATH, DURABLE_PATHS, plan_token, receipt_hash, receipt_bytes)
 from shared_policy import (PROTECTED_PATTERNS, GLOB_SCAN_MAX_DEPTH, empty_shared, read_shared,
                            compose_shared, domain_allowed, tool_name, relative_path, is_sensitive,
                            exception_record, shared_result)
@@ -27,6 +28,9 @@ DECISIONS = Path(".agents/permissions.toml")
 CONFIG = Path(".codex/config.toml")
 IGNORE = Path(".gitignore")
 AGENTS = Path("AGENTS.md")
+MATT_RECEIPT_PATH = Path(".agents/setup/receipt.json")
+IGNORE_CONTEXT = (Path(".codex/.gitignore"), Path(".agents/.gitignore"),
+                  Path(".agents/setup/.gitignore"))
 CAPABILITIES = {
     "Deny": (),
     "Read": ("read",),
@@ -510,19 +514,129 @@ def render_config(original: bytes | None, root: Path, rules: dict[str, str], mod
     return (header + old + separator + managed).encode("utf-8"), header + proxy + managed
 
 
-def render_ignore(original: bytes | None) -> bytes:
-    old = original or b""
-    rule = b"/.codex/config.toml"
-    # Keep existing rules and ensure our rule is last in the root file.
-    if old.splitlines() and old.splitlines()[-1] == rule:
-        return old
-    return old + (b"\n" if old and not old.endswith(b"\n") else b"") + rule + b"\n"
+def snapshot_paths() -> set[Path]:
+    return {AGENTS, DECISIONS, CONFIG, IGNORE, RECEIPT_PATH, MATT_RECEIPT_PATH, *IGNORE_CONTEXT}
 
 
-def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tuple[dict, dict, dict]:
+def input_snapshot(root: Path) -> tuple[dict, dict]:
+    identities, contents = {}, {}
+    for path in sorted(snapshot_paths()):
+        data = read_target(root, path)
+        mode = (root / path).stat().st_mode & 0o777 if data is not None else None
+        identities[path] = {"hash": receipt_hash(data) if data is not None else None,
+                            "mode": mode}
+        contents[path] = data
+    return identities, contents
+
+
+def probe_ignores(content: bytes, old: dict) -> dict:
+    """Check durable Git ignore rules without relying on user-global excludes."""
+    with tempfile.TemporaryDirectory(prefix="home-permission-ignore-") as directory:
+        probe = Path(directory)
+        initialized = git(probe, "-c", "core.excludesFile=/dev/null", "init", "--template=", "-q")
+        if initialized.returncode:
+            raise SetupError("cannot initialize isolated Git ignore preview")
+        (probe / IGNORE).write_bytes(content)
+        for path in IGNORE_CONTEXT:
+            if old[path] is not None:
+                target = probe / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(old[path])
+        result = {}
+        for path in (CONFIG, RECEIPT_PATH, DECISIONS):
+            target = probe / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+            ignored = git(probe, "-c", "core.excludesFile=/dev/null",
+                          "check-ignore", "--no-index", "--quiet", path.as_posix())
+            if ignored.returncode not in {0, 1}:
+                raise SetupError("cannot validate proposed Git ignore rules")
+            result[path] = ignored.returncode == 0
+        return result
+
+
+def render_ignore(old: dict) -> bytes:
+    original = old[IGNORE]
+    candidate = original or b""
+    current = probe_ignores(candidate, old)
+    for path in (CONFIG, RECEIPT_PATH):
+        if not current[path] or original is None:
+            if candidate and not candidate.endswith(b"\n"):
+                candidate += b"\n"
+            candidate += ("/" + path.as_posix() + "\n").encode("utf-8")
+    verified = probe_ignores(candidate, old)
+    if not verified[CONFIG] or not verified[RECEIPT_PATH] or verified[DECISIONS]:
+        raise SetupError("proposed Git ignore rules conflict with tracked policy or ignored local setup files")
+    return candidate
+
+
+def repository_changes(existing: dict, records: list[dict]) -> list[dict]:
+    proposed = {record["alias"]: record for record in records}
+    changes = []
+    for alias in sorted(set(existing) | set(proposed)):
+        previous, current = existing.get(alias), proposed.get(alias)
+        if previous == current:
+            continue
+        if previous is None:
+            kind = "added"
+        elif current is None:
+            kind = "removed"
+        elif any(previous[key] != current[key] for key in ("repository", "pointer_sha256")):
+            kind = "identity-changed"
+        else:
+            kind = "permission-changed"
+        before_level = previous["level"] if previous else "Deny"
+        after_level = current["level"] if current else "Deny"
+        previous_capabilities = set(CAPABILITIES[before_level])
+        capabilities = set(CAPABILITIES[after_level])
+        changes.append({"alias": alias, "kind": kind,
+                        "previousRepository": previous["repository"] if previous else None,
+                        "repository": current["repository"] if current else None,
+                        "previousPointerSha256": previous["pointer_sha256"] if previous else None,
+                        "pointerSha256": current["pointer_sha256"] if current else None,
+                        "previousLevel": before_level, "level": after_level,
+                        "capabilityChanges": {"added": sorted(capabilities - previous_capabilities),
+                                              "removed": sorted(previous_capabilities - capabilities)}})
+    return changes
+
+
+def shared_changes(previous: dict, current: dict) -> dict:
+    old_domains, domains = set(previous["networkDomains"]), set(current["networkDomains"])
+    old_tools, tools = previous["tools"], current["tools"]
+    return {
+        "networkDomains": {"added": sorted(domains - old_domains), "removed": sorted(old_domains - domains)},
+        "toolDecisions": [{"name": name, "previousDecision": old_tools.get(name), "decision": tools.get(name)}
+                          for name in sorted(set(old_tools) | set(tools)) if old_tools.get(name) != tools.get(name)],
+        "sensitiveExceptions": {
+            "added": [entry for entry in current["sensitiveExceptions"] if entry not in previous["sensitiveExceptions"]],
+            "removed": [entry for entry in previous["sensitiveExceptions"] if entry not in current["sensitiveExceptions"]],
+        },
+    }
+
+
+def no_setup_options() -> argparse.Namespace:
+    return argparse.Namespace(network_domain=None, clear_network=False, tool=[],
+                              sensitive_exception=[], remove_sensitive_exception=[])
+
+
+def matt_receipt_status(root: Path, present: bool) -> str:
+    if not present:
+        return "absent"
+    tracked = git(root, "ls-files", "--", MATT_RECEIPT_PATH.as_posix())
+    if (tracked.returncode or tracked.stdout
+            or git(root, "check-ignore", "--quiet", MATT_RECEIPT_PATH.as_posix()).returncode != 0):
+        return "unverified"
+    validator = Path(__file__).resolve().parents[2] / "setup-matt-pocock-skills/scripts/validate_setup_receipt.py"
+    result = subprocess.run([sys.executable, "-B", str(validator), str(root),
+                             "--receipt", MATT_RECEIPT_PATH.as_posix()],
+                            capture_output=True, text=True)
+    return "valid" if result.returncode == 0 else "unverified"
+
+
+def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tuple[dict, dict, dict, dict]:
     home = verify_identity(root)
     home_metadata = git_metadata_paths(root, [])
-    old = {path: read_target(root, path) for path in (AGENTS, DECISIONS, CONFIG, IGNORE)}
+    identities, old = input_snapshot(root)
     if old[AGENTS] is None:
         raise SetupError("Home needs AGENTS.md with registered repository pointers")
     pointers = navigation(old[AGENTS].decode("utf-8"))
@@ -588,8 +702,11 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                 raise SetupError("authorized target resolves inside a denied registered path")
             if any(global_path == target or global_path in target.parents for global_path in global_denied):
                 raise SetupError("repository target falls inside globally protected local credentials")
-            metadata = git_metadata_paths(target, denied_roots + list(home_metadata) + global_denied)
-            verify_identity(target, repository)
+            try:
+                metadata = git_metadata_paths(target, denied_roots + list(home_metadata) + global_denied)
+                verify_identity(target, repository)
+            except (SetupError, OSError) as error:
+                raise SetupError(f"repository {alias} identity or Git metadata needs confirmation: {error}") from None
             target_roots.add(target)
             actual_roots[str(target)] = level
             git_access = "write" if level in {"Develop", "Full"} else "read"
@@ -625,37 +742,61 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
     ignored = git(root, "check-ignore", "--quiet", str(DECISIONS))
     if ignored.returncode != 1:
         raise SetupError("permission decisions must be trackable; check Git ignore rules")
-    tracked = git(root, "ls-files", "--", str(CONFIG))
-    if tracked.returncode:
-        raise SetupError("cannot verify local Codex config tracking state")
-    if tracked.stdout:
-        raise SetupError("local Codex config is already tracked; resolve before setup")
+    for path in (CONFIG, RECEIPT_PATH):
+        tracked = git(root, "ls-files", "--", path.as_posix())
+        if tracked.returncode:
+            raise SetupError("cannot verify local permission configuration tracking state")
+        if tracked.stdout:
+            raise SetupError(f"local permission configuration is already tracked: {path}")
     decisions = render_decisions(records, shared)
     config, managed = render_config(old[CONFIG], root, rules, mode, workspace_roots,
                                     shared["networkDomains"])
     validate_config(config)
-    outputs = {IGNORE: render_ignore(old[IGNORE]), CONFIG: config, DECISIONS: decisions}
+    outputs = {IGNORE: render_ignore(old), CONFIG: config, DECISIONS: decisions}
     changes = [{"path": str(path), "beforeSha256": digest(old[path]) if old[path] is not None else None,
                 "afterSha256": digest(content)} for path, content in outputs.items()
                if old[path] != content]
+    changed_repositories = repository_changes(existing, records)
+    shared_delta = shared_changes(previous_shared, shared)
+    shared_modified = previous_shared != shared
+    if old[CONFIG] == config:
+        config_change = "unchanged"
+    elif old[CONFIG] is None:
+        config_change = "missing"
+    else:
+        config_change = "update" if changed_repositories or shared_modified else "repair"
+    durable_mutations = any(old[path] != outputs[path] for path in DURABLE_PATHS)
+    matt_before = matt_receipt_status(root, old[MATT_RECEIPT_PATH] is not None)
+    matt_expected = ("may-be-stale" if matt_before == "valid" and old[IGNORE] != outputs[IGNORE]
+                     else matt_before)
     payload = {"home": home, "root": str(root), "repositories": descriptions,
+               "repositoryChanges": changed_repositories, "sharedChanges": shared_delta,
+               "requiresConfirmation": bool(changes), "localConfigChange": config_change,
+               "receiptPath": RECEIPT_PATH.as_posix(), "receiptWillWrite": durable_mutations,
+               "mattSetupReceipt": {"path": MATT_RECEIPT_PATH.as_posix(), "beforeStatus": matt_before,
+                                    "expectedAfterStatus": matt_expected},
                "navigationSha256": digest(old[AGENTS]), "changes": changes,
                "shared": {**shared, "protectedPatterns": list(PROTECTED_PATTERNS),
                           "globalProtectedPaths": list(GLOBAL_SENSITIVE)},
                "previousShared": previous_shared,
                "generated": {"permissionsToml": decisions.decode("utf-8"),
                              "codexManagedSections": managed,
-                             "gitignoreRule": "/.codex/config.toml"},
+                             "gitignoreRule": "/.codex/config.toml",
+                             "permissionReceiptIgnoreRule": "/" + RECEIPT_PATH.as_posix()},
                "limitations": LIMITATIONS + (["Installed Codex permission profiles could not be confirmed; "
                    "legacy read-only sandbox cannot enforce per-repository Deny reads, sensitive path restrictions or exceptions, network allowlists, or Write, Develop, or Full write/Git capabilities."]
                    if mode == "read-only" else []), "configMode": mode,
                "configStatus": "requires-new-trusted-session"}
-    # Bind current files even when no changes to them were needed.
-    binding = {"preview": payload, "inputs": {
-        str(path): digest(content) if content is not None else None
-        for path, content in old.items()}}
-    payload["planToken"] = digest(json.dumps(binding, sort_keys=True).encode("utf-8"))
-    return payload, old, outputs
+    # The token binds the exact displayed preview, all current inputs (including
+    # nested ignore context and any prior local receipt) and all generated outputs.
+    # The receipt stores this compact hash binding, never existing config content.
+    identity = {"root": str(root), "tracker": "github", "trackerRepository": home, "remoteName": "origin"}
+    binding = {"repository": identity,
+               "previewHash": receipt_hash(json.dumps(payload, sort_keys=True).encode("utf-8")),
+               "inputs": {path.as_posix(): value for path, value in identities.items()},
+               "outputs": {path.as_posix(): receipt_hash(content) for path, content in outputs.items()}}
+    payload["planToken"] = plan_token(binding)
+    return payload, old, outputs, binding
 
 
 def atomic_write(target: Path, data: bytes) -> None:
@@ -672,30 +813,60 @@ def atomic_write(target: Path, data: bytes) -> None:
             os.unlink(temporary)
 
 
-def apply(root: Path, old: dict, outputs: dict) -> None:
+def apply(root: Path, old: dict, outputs: dict, binding: dict) -> bool:
+    from permissions_receipt import validate_receipt
+
+    receipt = receipt_bytes(binding["repository"], binding, old, outputs)
+    expected = dict(old)
+    expected_ids = {Path(path): value for path, value in binding["inputs"].items()}
+    planned = dict(outputs)
+    if receipt is not None:
+        planned[RECEIPT_PATH] = receipt
     written = []
-    existing_dirs = {path.parent for path in outputs if (root / path.parent).exists()}
+    parents = {parent for path in planned for parent in path.parents if parent != Path(".")}
+    existing_dirs = {parent for parent in parents if (root / parent).exists()}
+
+    def require_current_inputs() -> None:
+        identities, contents = input_snapshot(root)
+        if identities != expected_ids or contents != expected:
+            raise SetupError("approved setup inputs changed during apply")
+
+    def write(path: Path, data: bytes) -> None:
+        if expected[path] == data:
+            return
+        require_current_inputs()
+        atomic_write(root / path, data)
+        written.append(path)
+        expected[path] = data
+        expected_ids[path] = {"hash": receipt_hash(data),
+                              "mode": (root / path).stat().st_mode & 0o777}
+
     try:
+        require_current_inputs()
         for path, data in outputs.items():
-            if read_target(root, AGENTS) != old[AGENTS] or read_target(root, path) != old[path]:
-                raise SetupError("approved setup inputs changed during apply")
-            if old[path] != data:
-                atomic_write(root / path, data)
-                written.append(path)
+            write(path, data)
         if git(root, "check-ignore", "--quiet", str(DECISIONS)).returncode != 1:
             raise SetupError("permission decisions are ignored by Git")
-        if git(root, "check-ignore", "--quiet", str(CONFIG)).returncode != 0:
-            raise SetupError("local Codex config is not effectively ignored by Git")
-        for path, data in outputs.items():
-            if read_target(root, path) != data:
-                raise SetupError("generated configuration failed verification")
+        for path in (CONFIG, RECEIPT_PATH):
+            if git(root, "check-ignore", "--quiet", path.as_posix()).returncode != 0:
+                raise SetupError(f"local permission configuration is not effectively ignored: {path}")
+        require_current_inputs()
         decision_records(read_target(root, DECISIONS))
         validate_config(read_target(root, CONFIG))
+        if receipt is not None:
+            write(RECEIPT_PATH, receipt)
+            validate_receipt(root, root / RECEIPT_PATH, plan_token(binding))
+        elif written:
+            fresh, _, _, _ = plan(root, [], no_setup_options())
+            if fresh["changes"]:
+                raise SetupError("local permission configuration render-equivalence failed")
+        require_current_inputs()
     except (SetupError, OSError, UnicodeError) as original:
         incomplete = []
         for path in reversed(written):
             try:
-                if read_target(root, path) != outputs[path]:
+                if (read_target(root, path) != planned[path]
+                        or ((root / path).stat().st_mode & 0o777) != expected_ids[path]["mode"]):
                     incomplete.append(str(path))
                     continue
                 if old[path] is None:
@@ -704,7 +875,7 @@ def apply(root: Path, old: dict, outputs: dict) -> None:
                     atomic_write(root / path, old[path])
             except (SetupError, OSError):
                 incomplete.append(str(path))
-        for parent in {path.parent for path in written} - existing_dirs:
+        for parent in sorted(parents - existing_dirs, key=lambda path: len(path.parts), reverse=True):
             try:
                 (root / parent).rmdir()
             except OSError:
@@ -712,6 +883,7 @@ def apply(root: Path, old: dict, outputs: dict) -> None:
         if incomplete:
             raise SetupError("setup failed; inspect preserved changes at " + ", ".join(incomplete)) from original
         raise
+    return receipt is not None
 
 
 def main() -> None:
@@ -749,11 +921,16 @@ def main() -> None:
                 result = check_shared(root, kind, [values] if isinstance(values, str) else values)
                 print(json.dumps(result, indent=2))
                 return
-        preview, old, outputs = plan(root, args.permission, args)
+        preview, old, outputs, binding = plan(root, args.permission, args)
         if args.apply:
             if not hmac.compare_digest(args.plan_token, preview["planToken"]):
                 raise SetupError("approved plan does not match the current preview")
-            apply(root, old, outputs)
+            if apply(root, old, outputs, binding):
+                preview["receipt"] = RECEIPT_PATH.as_posix()
+            matt = preview["mattSetupReceipt"]
+            matt_after = matt_receipt_status(root, old[MATT_RECEIPT_PATH] is not None)
+            matt["afterStatus"] = ("stale" if matt["beforeStatus"] == "valid" and matt_after == "unverified"
+                                   else matt_after)
         preview["status"] = "applied" if args.apply else "preview"
         print(json.dumps(preview, indent=2))
     except (SetupError, OSError, UnicodeError) as error:
