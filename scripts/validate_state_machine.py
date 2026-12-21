@@ -201,8 +201,8 @@ EXPECTED_SCHEDULING_POLICY = {
 EXPECTED_MULTI_REPOSITORY_POLICY = {
     "helper": "scripts/resolve_feature.py",
     "session": "single-feature-controller",
-    "selection": "explicit-home-targets-or-standalone",
-    "issueRouting": "single-scope-target-otherwise-home",
+    "selection": "explicit-authorized-home-paths-or-standalone",
+    "issueRouting": "single-scope-target-otherwise-deepest-common-home",
     "issueIdentity": "qualified-owner-repository-number",
     "relationshipFallback": "approved-qualified-references",
     "workspace": "repository-qualified-scopes-and-baselines",

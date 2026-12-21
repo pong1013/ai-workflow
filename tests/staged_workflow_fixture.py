@@ -99,24 +99,36 @@ class StagedWorkflowFixture(unittest.TestCase):
             self.assertEqual((self.git(project, "show-ref"), self.git(project, "status", "--porcelain")),
                              before[project])
 
+    def grant_home_permissions(self, *options):
+        permission_setup = self.skills / "setup-home-repo-permissions/scripts/setup_permissions.py"
+        preview = json.loads(self.cli(permission_setup, self.home, *options))
+        self.cli(permission_setup, self.home, *options, "--apply",
+                 "--plan-token", preview["planToken"])
+
     def test_fast_staged_install_resolves_single_target_without_git_writes(self):
         self.cli(ROOT / "scripts/validate_fast_workflow.py", self.skills)
-        before = {p: self.git(p, "show-ref") for p in (self.home, self.backend, self.frontend)}
+        self.grant_home_permissions("--permission", "api", "Read")
+        before = {p: (self.git(p, "show-ref"), self.git(p, "status", "--porcelain"))
+                  for p in (self.home, self.backend, self.frontend)}
         result = json.loads(self.cli(self.setup_scripts / "resolve_project.py",
                                      self.home, "--target", "api"))
-        self.assertEqual(result, {"mode": "home", "root": str(self.backend),
-                                  "repository": "example/backend"})
+        self.assertEqual(result["mode"], "home")
+        self.assertEqual(result["root"], str(self.backend))
+        self.assertEqual(result["repository"], "example/backend")
+        self.assertEqual(result["permissionLevel"], "Read")
+        self.assertEqual(result["effectiveStatus"], "unverified")
         standalone = json.loads(self.cli(self.setup_scripts / "resolve_project.py", self.backend))
         self.assertEqual(standalone["mode"], "standalone")
         self.cli(self.setup_scripts / "resolve_project.py", self.home,
                  "--target", "api", "--target", "web", ok=False)
-        for p, refs in before.items():
-            self.assertEqual(self.git(p, "show-ref"), refs)
-            self.assertEqual(self.git(p, "status", "--porcelain"), "")
+        for p, evidence in before.items():
+            self.assertEqual((self.git(p, "show-ref"), self.git(p, "status", "--porcelain")), evidence)
 
     def test_full_staged_resolution_schedule_and_verified_local_integration(self):
         model = self.skills / "ai-workflow/references/state-machine.json"
         self.cli(ROOT / "scripts/validate_state_machine.py", model)
+        self.grant_home_permissions("--permission", "api", "Full", "--permission", "web", "Full")
+        home_status = self.git(self.home, "status", "--porcelain")
         plan = self.folder / "plan.json"
         plan.write_text(json.dumps({
             "specRepositories": ["example/backend", "example/frontend"],
@@ -193,7 +205,7 @@ class StagedWorkflowFixture(unittest.TestCase):
         schedule["tickets"][2]["workspaceReady"] = True
         self.assertEqual(self.json_cli(self.full_scripts / "schedule_tickets.py",
                                        schedule)["dispatch"], [ticket_ids[2]])
-        self.assertEqual(self.git(self.home, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.home, "status", "--porcelain"), home_status)
 
 
 if __name__ == "__main__":

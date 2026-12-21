@@ -41,7 +41,7 @@ Use `AGENTS.md` for navigation. If only CLAUDE.md exists, pause for a decision o
 - api (payments service) — ../api — https://github.com/example/api.git
 ```
 
-Use one unique alias, optional parenthesized purpose, local path relative to Home or absolute, and a credential-free GitHub clone URL ending in .git (HTTPS or git@github.com:). After core Setup, delegate Home permissions before resolving any target checkout. Use the Home's registered aliases, paths and clone identities to discuss permission decisions; do not inspect denied or undecided targets. The dedicated permission Skill verifies identities only for targets the user allows it to inspect. Any later selected target Setup is a separate explicitly authorized operation.
+Use one unique alias, optional parenthesized purpose, local path relative to Home or absolute, and a credential-free GitHub clone URL ending in .git (HTTPS or git@github.com:). Keep each Home's registered aliases limited to its own direct projects. For nested navigation, explicitly select each registered hop with a slash-separated alias path such as project/api; the slash separates aliases and is not a filesystem path. Each intermediate Home has its own independent approved permission decisions. Do not duplicate its Service pointers or permission levels in an outer Home. After core Setup, delegate Home permissions before resolving any target checkout. Use the Home's registered aliases, paths and clone identities to discuss permission decisions; do not inspect denied or undecided targets. The dedicated permission Skill verifies identities only for targets the user allows it to inspect. Any later selected target Setup is a separate explicitly authorized operation.
 
 ### Issue tracker
 

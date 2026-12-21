@@ -27,7 +27,7 @@ class ProjectResolution(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         if not success:
             self.assertNotIn("Traceback", result.stderr)
-        return result.stdout
+        return result.stdout if success else result.stderr + result.stdout
 
     def configure(self, name, *options):
         root = self.folder / name
@@ -241,21 +241,175 @@ class ProjectResolution(unittest.TestCase):
         self.permission_handoff(home, "--expect-home", success=False)
         self.assertEqual(self.snapshot(), before)
 
-    def home(self):
-        return self.configure("home", "--home-project", "api", "../api", "example/api")
+    def grant_permissions(self, home, *options):
+        helper = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        argv = [sys.executable, "-B", str(helper), str(home)]
+        plan = self.delegated_cli(argv, *options)
+        self.delegated_cli(argv, *options, "--apply", "--plan-token", plan["planToken"])
+
+    def home(self, *, approved=True):
+        home = self.configure("home", "--home-project", "api", "../api", "example/api")
+        if approved:
+            self.grant_permissions(home, "--permission", "api", "Read")
+        return home
+
+    def nested_home(self, *, root_level="Read"):
+        project = self.configure("project", "--home-project", "api", "../api", "example/api")
+        self.grant_permissions(project, "--permission", "api", "Full")
+        home = self.configure("nested-home", "--home-project", "project", "../project",
+                              "example/project")
+        self.grant_permissions(home, "--permission", "project", root_level)
+        return home, project
 
     def snapshot(self):
         return {p: p.read_bytes() for p in self.folder.rglob("*")
                 if p.is_file() and ".git" not in p.parts}
 
     def test_home_setup_and_read_only_resolution(self):
-        home = self.home()
+        home = self.home(approved=False)
         self.cli("validate_setup_receipt.py", home)
+        self.grant_permissions(home, "--permission", "api", "Read")
         before = self.snapshot()
         selected = json.loads(self.cli("resolve_project.py", home, "--target", "api"))
         self.assertEqual(selected["mode"], "home")
         self.assertEqual(selected["root"], str(self.api))
         self.assertEqual(selected["repository"], "example/api")
+        self.assertEqual(selected["permissionLevel"], "Read")
+        self.assertEqual(selected["effectiveStatus"], "unverified")
+        self.assertEqual(selected["route"][0]["alias"], "api")
+        self.assertEqual(selected["route"][0]["target"]["role"], "service")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nested_selector_has_same_leaf_permission_as_direct_project_home(self):
+        home, project = self.nested_home()
+        before = self.snapshot()
+        root_selected = json.loads(self.cli("resolve_project.py", home, "--target", "project/api"))
+        direct = json.loads(self.cli("resolve_project.py", project, "--target", "api"))
+        for result in (root_selected, direct):
+            self.assertEqual(result["root"], str(self.api))
+            self.assertEqual(result["repository"], "example/api")
+            self.assertEqual(result["permissionLevel"], "Full")
+            self.assertEqual(result["effectiveStatus"], "unverified")
+        root_route = root_selected["route"]
+        self.assertEqual(len(root_route), 2)
+        self.assertEqual(root_route[0]["home"], {"root": str(home), "repository": "example/nested-home"})
+        self.assertEqual(root_route[0]["target"], {"root": str(project), "repository": "example/project",
+                                                  "role": "project-home"})
+        self.assertEqual(root_route[0]["permissionLevel"], "Read")
+        self.assertEqual(root_route[1], direct["route"][0])
+        self.assertEqual(root_route[1]["permissionLevel"], "Full")
+        project_only = json.loads(self.cli("resolve_project.py", home, "--target", "project"))
+        self.assertEqual(project_only["root"], str(project))
+        self.assertEqual(project_only["permissionLevel"], "Read")
+        self.assertEqual(len(project_only["route"]), 1)
+        self.assertEqual(self.snapshot(), before)
+        self.grant_permissions(project, "--permission", "api", "Deny")
+        (self.api / "AGENTS.md").unlink()
+        (self.api / "AGENTS.md").mkdir()
+        before = self.snapshot()
+        for launch, selector in ((home, "project/api"), (project, "api")):
+            denial = self.cli("resolve_project.py", launch, "--target", selector, success=False)
+            self.assertIn("den", denial.lower())
+            self.assertNotIn("regular file", denial.lower())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_denied_intermediate_or_missing_decision_stops_before_target_probe(self):
+        home, project = self.nested_home(root_level="Deny")
+        # A malformed target document must not be read to decide a denied hop.
+        (project / "AGENTS.md").unlink()
+        (project / "AGENTS.md").mkdir()
+        before = self.snapshot()
+        message = self.cli("resolve_project.py", home, "--target", "project/api", success=False)
+        self.assertIn("den", message.lower())
+        self.assertNotIn("regular file", message.lower())
+        self.assertEqual(self.snapshot(), before)
+
+        unconfigured = self.configure("no-policy", "--home-project", "ghost", "../missing-target",
+                                      "example/missing")
+        before = self.snapshot()
+        message = self.cli("resolve_project.py", unconfigured, "--target", "ghost", success=False)
+        self.assertTrue("den" in message.lower() or "permission" in message.lower())
+        self.assertNotIn("No such file", message)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nonselected_sibling_and_denied_leaf_are_not_resolved(self):
+        unrelated = self.configure("unrelated")
+        home = self.configure("lazy-home", "--home-project", "api", "../api", "example/api",
+                              "--home-project", "unused", "../unrelated", "example/unrelated",
+                              "--home-project", "loop", "../loop", "example/loop")
+        self.grant_permissions(home, "--permission", "api", "Read", "--permission", "unused", "Read")
+        (unrelated / "AGENTS.md").unlink()
+        (unrelated / "AGENTS.md").mkdir()
+        (self.folder / "loop").symlink_to("loop")
+        before = self.snapshot()
+        selected = json.loads(self.cli("resolve_project.py", home, "--target", "api"))
+        self.assertEqual(selected["root"], str(self.api))
+        denied = self.cli("resolve_project.py", home, "--target", "loop", success=False)
+        self.assertIn("den", denied.lower())
+        self.assertNotIn("symlink loop", denied.lower())
+        self.assertEqual(self.snapshot(), before)
+        instructions = home / "AGENTS.md"
+        instructions.write_text(instructions.read_text().replace("../api —", "../changed-loop —"))
+        (self.folder / "changed-loop").symlink_to("changed-loop")
+        before = self.snapshot()
+        stale = self.cli("resolve_project.py", home, "--target", "api", success=False)
+        self.assertTrue("den" in stale.lower() or "stale" in stale.lower())
+        self.assertNotIn("symlink loop", stale.lower())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_drifted_approved_symlink_cannot_probe_declared_denied_sibling(self):
+        blocked = self.configure("blocked")
+        home = self.configure("alias-home", "--home-project", "api", "../api", "example/api",
+                              "--home-project", "blocked", "../blocked", "example/blocked")
+        self.grant_permissions(home, "--permission", "api", "Full")
+        self.api.rename(self.folder / "api-original")
+        self.api.symlink_to(blocked)
+        (blocked / "AGENTS.md").unlink()
+        (blocked / "AGENTS.md").mkdir()
+        before = self.snapshot()
+        denial = self.cli("resolve_project.py", home, "--target", "api", success=False)
+        self.assertTrue(any(word in denial.lower() for word in ("den", "ambiguous", "shares", "overlap")))
+        self.assertNotIn("regular file", denial.lower())
+        self.assertEqual(self.snapshot(), before)
+        self.api.unlink()
+        (self.folder / "api-original").rename(self.api)
+        (self.api / ".git").rename(self.api / ".git-fixture-backup")
+        (self.api / ".git").write_text(f"gitdir: {blocked / '.git'}\n")
+        before = self.snapshot()
+        denial = self.cli("resolve_project.py", home, "--target", "api", success=False)
+        self.assertIn("den", denial.lower())
+        self.assertIn("metadata", denial.lower())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nested_route_cannot_enter_an_ancestor_home_denied_checkout(self):
+        blocked = self.configure("blocked")
+        project = self.configure("project", "--home-project", "api", "../api", "example/api")
+        self.grant_permissions(project, "--permission", "api", "Full")
+        home = self.configure("ancestor-home", "--home-project", "project", "../project", "example/project",
+                              "--home-project", "blocked", "../blocked", "example/blocked")
+        self.grant_permissions(home, "--permission", "project", "Read")
+        self.api.rename(self.folder / "api-original")
+        self.api.symlink_to(blocked)
+        (blocked / "AGENTS.md").unlink()
+        (blocked / "AGENTS.md").mkdir()
+        before = self.snapshot()
+        denial = self.cli("resolve_project.py", home, "--target", "project/api", success=False)
+        self.assertIn("den", denial.lower())
+        self.assertNotIn("regular file", denial.lower())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nested_cycles_and_bad_segment_selectors_fail_without_mutation(self):
+        project = self.configure("cycle-project", "--home-project", "back", "../cycle-home",
+                                 "example/cycle-home", "--home-project", "api", "../api", "example/api")
+        home = self.configure("cycle-home", "--home-project", "project", "../cycle-project",
+                              "example/cycle-project")
+        self.grant_permissions(project, "--permission", "back", "Read", "--permission", "api", "Read")
+        self.grant_permissions(home, "--permission", "project", "Read")
+        before = self.snapshot()
+        for selector in ("project/back", "project//api", "project/../api", "/project/api",
+                         "project/API", "project/api/extra", "project/"):
+            with self.subTest(selector=selector):
+                self.cli("resolve_project.py", home, "--target", selector, success=False)
         self.assertEqual(self.snapshot(), before)
 
     def test_refuse_ambiguous_or_missing_target(self):
@@ -280,8 +434,15 @@ class ProjectResolution(unittest.TestCase):
                 subprocess.run([*git, "--unset", "remote.origin.pushurl"], check=True)
 
     def test_pointer_must_agree_with_target_even_when_both_setups_are_valid(self):
-        home = self.configure("home", "--home-project", "api", "../api", "example/ui")
+        home = self.home()
+        subprocess.run(["git", "-C", self.api, "remote", "set-url", "origin",
+                        "https://github.com/example/ui.git"], check=True)
+        for path in (self.api / "AGENTS.md", self.api / "docs/agents/issue-tracker.md"):
+            path.write_text(path.read_text().replace("example/api", "example/ui"))
+        self.cli("validate_setup.py", self.api, "--require-github", "--require-contract")
+        before = self.snapshot()
         self.cli("resolve_project.py", home, "--target", "api", success=False)
+        self.assertEqual(self.snapshot(), before)
 
     def test_refuse_missing_target_contract(self):
         home = self.home()

@@ -288,6 +288,8 @@ def navigation(text: str) -> dict[str, tuple[str, str]]:
         if not match:
             raise SetupError("malformed Other Repos pointer")
         alias, path, repo = match.groups()
+        if alias in {".", ".."}:
+            raise SetupError("invalid navigation alias")
         if any(a.casefold() == alias.casefold() for a in pointers):
             raise SetupError("duplicate Other Repos alias")
         pointers[alias] = (path, repo)
@@ -305,7 +307,8 @@ def home_block(projects: list[list[str]]) -> str:
         ):
             raise SetupError("invalid Home Repo pointer")
         alias, path, repo = project
-        if (not re.fullmatch(r"[A-Za-z0-9_.-]+", alias) or not REPOSITORY.fullmatch(repo)
+        if (not re.fullmatch(r"[A-Za-z0-9_.-]+", alias) or alias in {".", ".."}
+                or not REPOSITORY.fullmatch(repo)
                 or "://" in path or any(c in path for c in "<>") or
                 any(pattern.search(path) for pattern in SECRET_PATTERNS)):
             raise SetupError("invalid Home Repo alias, local path or GitHub repository")

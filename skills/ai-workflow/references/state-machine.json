@@ -1,7 +1,7 @@
 {
   "version": 3,
   "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
-  "multiRepositoryPolicy": {"helper": "scripts/resolve_feature.py", "session": "single-feature-controller", "selection": "explicit-home-targets-or-standalone", "issueRouting": "single-scope-target-otherwise-home", "issueIdentity": "qualified-owner-repository-number", "relationshipFallback": "approved-qualified-references", "workspace": "repository-qualified-scopes-and-baselines", "acceptance": "all-affected-repository-evidence", "review": "repository-independent-preview-final-combined", "checkpoint": "one-home-checkpoint-with-per-repository-evidence", "fastScope": "one-writable-repository"},
+  "multiRepositoryPolicy": {"helper": "scripts/resolve_feature.py", "session": "single-feature-controller", "selection": "explicit-authorized-home-paths-or-standalone", "issueRouting": "single-scope-target-otherwise-deepest-common-home", "issueIdentity": "qualified-owner-repository-number", "relationshipFallback": "approved-qualified-references", "workspace": "repository-qualified-scopes-and-baselines", "acceptance": "all-affected-repository-evidence", "review": "repository-independent-preview-final-combined", "checkpoint": "one-home-checkpoint-with-per-repository-evidence", "fastScope": "one-writable-repository"},
   "sharedHarness": "references/harness.md",
   "initialState": "repository-setup",
   "terminalStates": ["complete", "cancelled", "blocked"],

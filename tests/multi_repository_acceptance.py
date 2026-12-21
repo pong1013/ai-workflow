@@ -26,8 +26,8 @@ class MultiRepositoryAcceptance(unittest.TestCase):
             "home",
             "--home-project", "api", "../backend", "example/backend",
             "--home-project", "web", "../frontend", "example/frontend",
-            "--home-project", "alias-api", "../backend", "example/backend",
         )
+        self.grant(self.home, "--permission", "api", "Full", "--permission", "web", "Full")
 
     def cli(self, script, *args, accepted=True):
         result = subprocess.run([sys.executable, str(script), *map(str, args)],
@@ -36,12 +36,13 @@ class MultiRepositoryAcceptance(unittest.TestCase):
         self.assertEqual(result.returncode == 0, accepted, result.stdout + result.stderr)
         return result.stdout
 
-    def configure(self, name, *options):
+    def configure(self, name, *options, repository=None):
         root = self.folder / name
+        repository = repository or f"example/{name}"
         subprocess.run(["git", "init", "-q", root], check=True)
         subprocess.run(["git", "-C", root, "remote", "add", "origin",
-                        f"git@github.com:example/{name}.git"], check=True)
-        arguments = (root, "--github-repository", f"example/{name}",
+                        f"git@github.com:{repository}.git"], check=True)
+        arguments = (root, "--github-repository", repository,
                      "--contract-file", ROOT / ".agents/project-contract.md",
                      "--instruction-file", "AGENTS.md", *options)
         preview = self.cli(SETUP, *arguments)
@@ -50,6 +51,23 @@ class MultiRepositoryAcceptance(unittest.TestCase):
         self.cli(SETUP, *arguments, "--apply", "--confirmed",
                  "--workspace-confirmed", "--contract-confirmed", "--plan-token", token)
         return root
+
+    def grant(self, home, *options):
+        helper = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        preview = json.loads(self.cli(helper, home, *options))
+        self.cli(helper, home, *options, "--apply", "--plan-token", preview["planToken"])
+
+    def nested_fixture(self, *, project_level="Read"):
+        project = self.configure("project",
+                                 "--home-project", "api", "../backend", "example/backend",
+                                 "--home-project", "web", "../frontend", "example/frontend")
+        self.grant(project, "--permission", "api", "Full", "--permission", "web", "Full")
+        other = self.configure("other")
+        home = self.configure("nested-home",
+                              "--home-project", "project", "../project", "example/project",
+                              "--home-project", "other", "../other", "example/other")
+        self.grant(home, "--permission", "project", project_level, "--permission", "other", "Full")
+        return home, project, other
 
     def snapshot(self):
         return {p.relative_to(self.folder): p.read_bytes()
@@ -181,7 +199,6 @@ class MultiRepositoryAcceptance(unittest.TestCase):
 
     def test_aliases_remote_identity_drift_and_standalone_target_refusal(self):
         for options in (("--target", "api", "--target", "api"),
-                        ("--target", "api", "--target", "alias-api"),
                         ("--target", "unknown")):
             self.resolve(self.home, *options, accepted=False)
         self.resolve(self.home, accepted=False)
@@ -190,6 +207,88 @@ class MultiRepositoryAcceptance(unittest.TestCase):
         subprocess.run(["git", "-C", self.frontend, "config", "remote.origin.pushurl",
                         "git@github.com:other/fork.git"], check=True)
         self.resolve(self.home, "--target", "api", "--target", "web", accepted=False)
+
+    def test_duplicate_registered_identity_or_checkout_cannot_bypass_deny(self):
+        instructions = self.home / "AGENTS.md"
+        original = instructions.read_text()
+        pointer = next(line for line in original.splitlines() if "../backend" in line)
+        duplicate = pointer.replace("- api —", "- alias-api —")
+        self.assertNotEqual(duplicate, pointer)
+        instructions.write_text(original.replace(pointer, pointer + "\n" + duplicate))
+        self.resolve(self.home, "--target", "api", accepted=False)
+        self.resolve(self.home, "--target", "api", "--target", "alias-api", accepted=False)
+        # An unrelated, uniquely declared web target remains eligible.
+        selected = self.resolve(self.home, "--target", "web")
+        self.assertEqual(selected["projects"], [{"root": str(self.frontend),
+                                                  "repository": "example/frontend"}])
+
+    def test_selected_nested_duplicate_git_identity_across_distinct_checkouts_is_rejected(self):
+        duplicate = self.configure("backend-clone", repository="example/backend")
+        first = self.configure("first", "--home-project", "api", "../backend", "example/backend")
+        second = self.configure("second", "--home-project", "api", "../backend-clone", "example/backend")
+        self.grant(first, "--permission", "api", "Read")
+        self.grant(second, "--permission", "api", "Read")
+        root = self.configure("duplicate-root",
+                              "--home-project", "first", "../first", "example/first",
+                              "--home-project", "second", "../second", "example/second")
+        self.grant(root, "--permission", "first", "Read", "--permission", "second", "Read")
+        one = self.resolve(root, "--target", "first/api")
+        two = self.resolve(root, "--target", "second/api")
+        self.assertEqual(one["projects"][0]["root"], str(self.backend))
+        self.assertEqual(two["projects"][0]["root"], str(duplicate))
+        self.resolve(root, "--target", "first/api", "--target", "second/api", accepted=False)
+
+    def test_nested_sibling_tickets_use_deepest_common_verified_home(self):
+        home, project, _ = self.nested_fixture()
+        plan = self.plan()
+        plan["specificationIssue"] = "example/project#21"
+        plan["tickets"][2]["issue"] = "example/project#23"
+        result = self.resolve(home, "--target", "project/api", "--target", "project/web",
+                              plan=plan)
+        self.assertEqual(result["launch"], {"root": str(home), "repository": "example/nested-home"})
+        self.assertEqual(result["specification"]["repository"], "example/project")
+        self.assertEqual(result["tickets"][2]["repository"], "example/project")
+        self.assertCountEqual([entry["repository"] for entry in result["projects"]],
+                              ["example/backend", "example/frontend"])
+        self.assertEqual([route["selector"] for route in result["routes"]], ["project/api", "project/web"])
+        for route in result["routes"]:
+            self.assertEqual(route["permissionLevel"], "Full")
+            self.assertEqual(route["effectiveStatus"], "unverified")
+            self.assertEqual(route["route"][0]["permissionLevel"], "Read")
+            self.assertEqual(route["route"][0]["target"]["root"], str(project))
+        wrong = copy.deepcopy(plan)
+        wrong["specificationIssue"] = "example/nested-home#21"
+        self.resolve(home, "--target", "project/api", "--target", "project/web",
+                     plan=wrong, accepted=False)
+        direct = self.resolve(project, "--target", "api", "--target", "web", plan=plan)
+        self.assertEqual(direct["specification"], result["specification"])
+
+    def test_nested_cross_project_scope_and_project_home_selection_route_independently(self):
+        home, project, other = self.nested_fixture(project_level="Full")
+        plan = {
+            "specRepositories": ["example/backend", "example/other", "example/project"],
+            "specificationIssue": "example/nested-home#30",
+            "tickets": [
+                {"id": "nested", "repositories": ["example/backend", "example/project"],
+                 "blockers": [], "issue": "example/project#31"},
+                {"id": "cross", "repositories": ["example/backend", "example/other"],
+                 "blockers": ["nested"], "issue": "example/nested-home#32"},
+            ],
+        }
+        result = self.resolve(home, "--target", "project/api", "--target", "other",
+                              "--target", "project", plan=plan)
+        self.assertEqual(result["specification"]["repository"], "example/nested-home")
+        self.assertEqual(result["tickets"][0]["repository"], "example/project")
+        self.assertEqual(result["tickets"][1]["repository"], "example/nested-home")
+        self.assertEqual(result["tickets"][1]["issueBlockers"], ["example/project#31"])
+        routed = {item["selector"]: item for item in result["routes"]}
+        self.assertEqual(routed["project"]["root"], str(project))
+        self.assertEqual(routed["project"]["permissionLevel"], "Full")
+        self.assertEqual(routed["other"]["root"], str(other))
+        selected = self.resolve(home, "--target", "project/api", "--include-home")
+        launch_route = next(route for route in selected["routes"] if route["selector"] is None)
+        self.assertEqual(launch_route["route"], [])
+        self.assertEqual(launch_route["root"], str(home))
 
     def schedule(self, tickets, *, active=(), completed=(), accepted=True):
         path = self.folder / "schedule.json"
@@ -233,6 +332,8 @@ class MultiRepoStateAcceptance(unittest.TestCase):
         model = json.loads((ROOT / "skills/ai-workflow/references/state-machine.json").read_text())
         policy = model["multiRepositoryPolicy"]
         self.assertEqual(policy["issueIdentity"], "qualified-owner-repository-number")
+        self.assertEqual(policy["selection"], "explicit-authorized-home-paths-or-standalone")
+        self.assertEqual(policy["issueRouting"], "single-scope-target-otherwise-deepest-common-home")
         self.assertEqual(policy["fastScope"], "one-writable-repository")
         validator = ROOT / "scripts/validate_state_machine.py"
         with tempfile.TemporaryDirectory() as folder:
