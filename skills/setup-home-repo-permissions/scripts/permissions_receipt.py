@@ -56,8 +56,8 @@ def receipt_bytes(repository: dict, binding: dict, before: dict, outputs: dict) 
 
 def validate_receipt(root: Path, receipt_path: Path, expected_token: str | None = None) -> int:
     # Import lazily: setup_permissions uses the receipt builder during setup.
-    from setup_permissions import (read_target, git, plan, verify_identity, input_snapshot,
-                                   snapshot_paths, no_setup_options, MATT_RECEIPT_PATH)
+    from setup_permissions import (read_target, git, plan, home_identity, input_snapshot,
+                                   snapshot_paths, no_setup_options, MATT_RECEIPT_PATH, HOME_TRACKER_PATH)
     from validate_setup_receipt import validate_hunks, ReceiptError
 
     if receipt_path != root / RECEIPT_PATH:
@@ -81,8 +81,7 @@ def validate_receipt(root: Path, receipt_path: Path, expected_token: str | None 
     checksum = receipt.pop("checksum")
     if not isinstance(checksum, str) or not hmac.compare_digest(checksum, sha256_text(canonical_json(receipt))):
         raise SetupError("Home permission receipt checksum mismatch")
-    identity = {"root": str(root), "tracker": "github", "trackerRepository": verify_identity(root),
-                "remoteName": "origin"}
+    identity = home_identity(root)
     if receipt["repository"] != identity:
         raise SetupError("Home permission receipt identity drift")
     approved = receipt["approvedPlan"]
@@ -96,7 +95,10 @@ def validate_receipt(root: Path, receipt_path: Path, expected_token: str | None 
             or (expected_token is not None and not hmac.compare_digest(token, expected_token))):
         raise SetupError("Home permission receipt approved plan binding mismatch")
     inputs, expected_outputs = binding["inputs"], binding["outputs"]
-    if not isinstance(inputs, dict) or set(inputs) != {path.as_posix() for path in snapshot_paths()}:
+    expected_inputs = {path.as_posix() for path in snapshot_paths()}
+    legacy_inputs = expected_inputs - {HOME_TRACKER_PATH.as_posix()}
+    if (not isinstance(inputs, dict) or (set(inputs) != expected_inputs
+            and not (identity["remoteName"] == "origin" and set(inputs) == legacy_inputs))):
         raise SetupError("invalid Home permission receipt input paths")
     if not isinstance(expected_outputs, dict) or set(expected_outputs) != {path.as_posix() for path in OUTPUT_PATHS}:
         raise SetupError("invalid Home permission receipt managed output paths")
@@ -126,7 +128,7 @@ def validate_receipt(root: Path, receipt_path: Path, expected_token: str | None 
         if current_inputs[path]["mode"] != expected_mode:
             raise SetupError(f"Home permission receipt live output mode drift: {path}")
     for path in snapshot_paths() - OUTPUT_PATHS - {RECEIPT_PATH, MATT_RECEIPT_PATH}:
-        if current_inputs[path] != inputs[path.as_posix()]:
+        if path.as_posix() in inputs and current_inputs[path] != inputs[path.as_posix()]:
             raise SetupError(f"Home permission receipt input drift: {path}")
 
     mutations = receipt["mutations"]

@@ -69,6 +69,36 @@ class StagedWorkflowFixture(unittest.TestCase):
         fixture.write_text(json.dumps(data))
         return json.loads(self.cli(script, fixture, *args))
 
+    def test_staged_home_setup_routes_to_same_installed_permission_skill(self):
+        router = self.setup_scripts / "setup_permissions_handoff.py"
+        before = {p: (self.git(p, "show-ref"), self.git(p, "status", "--porcelain"))
+                  for p in (self.home, self.backend, self.frontend)}
+        route = json.loads(self.cli(router, self.home, "--expect-home"))
+        self.assertEqual(route["mode"], "home")
+        handoff = route["permissionSetup"]
+        expected = self.skills / "setup-home-repo-permissions/scripts/setup_permissions.py"
+        self.assertIn(str(expected), handoff["previewArgv"])
+        result = subprocess.run(handoff["previewArgv"] + ["--permission", "api", "Read"],
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        preview = json.loads(result.stdout)
+        levels = {entry["alias"]: entry["level"] for entry in preview["repositories"]}
+        self.assertEqual(levels, {"api": "Read", "web": "Deny"})
+        self.assertFalse((self.home / ".agents/permissions.toml").exists())
+        self.assertEqual({p: (self.git(p, "show-ref"), self.git(p, "status", "--porcelain"))
+                          for p in before}, before)
+
+        result = subprocess.run(handoff["previewArgv"] + ["--permission", "api", "Read",
+                                "--apply", "--plan-token", preview["planToken"]],
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.home / ".agents/permissions.toml").is_file())
+        self.assertTrue((self.home / ".agents/setup/home-permissions-receipt.json").is_file())
+        self.assertEqual(self.git(self.home, "show-ref"), before[self.home][0])
+        for project in (self.backend, self.frontend):
+            self.assertEqual((self.git(project, "show-ref"), self.git(project, "status", "--porcelain")),
+                             before[project])
+
     def test_fast_staged_install_resolves_single_target_without_git_writes(self):
         self.cli(ROOT / "scripts/validate_fast_workflow.py", self.skills)
         before = {p: self.git(p, "show-ref") for p in (self.home, self.backend, self.frontend)}

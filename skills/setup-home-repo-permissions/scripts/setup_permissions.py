@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup-matt-pocock-skills" / "scripts"))
 from configure_repository import (SetupError, ensure_safe_target, github_repository,
                                   git_remote_url, navigation, SECRET_PATTERNS)
+from setup_permissions_handoff import HOME_TRACKER_PATH, read_home_tracker, require_identity_environment
 from permissions_receipt import (RECEIPT_PATH, DURABLE_PATHS, plan_token, receipt_hash, receipt_bytes)
 from shared_policy import (PROTECTED_PATTERNS, GLOB_SCAN_MAX_DEPTH, empty_shared, read_shared,
                            compose_shared, domain_allowed, tool_name, relative_path, is_sensitive,
@@ -98,25 +99,29 @@ def git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
 
 
-def verify_identity(root: Path, expected: str | None = None) -> str:
-    if any(key in os.environ for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR",
-                                         "GIT_CONFIG", "GIT_CONFIG_PARAMETERS",
-                                         "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-                                         "GIT_ALTERNATE_OBJECT_DIRECTORIES")):
-        raise SetupError("Git environment overrides require separate resolution before identity checking")
-    config_keys = [value.casefold() for key, value in os.environ.items()
-                   if key.startswith("GIT_CONFIG_KEY_")]
-    if any(key in {"core.worktree", "core.bare", "extensions.worktreeconfig"}
-           or key.startswith(("remote.", "url.", "include.", "includeif."))
-           for key in config_keys):
-        raise SetupError("Git configuration overrides affect repository identity or metadata")
+def verify_identity(root: Path, expected: str | None = None, remote_name: str = "origin") -> str:
+    require_identity_environment()
     result = git(root, "rev-parse", "--show-toplevel")
     if result.returncode or Path(result.stdout.strip()).resolve() != root:
         raise SetupError("expected an exact Git worktree root")
-    actual = github_repository(git_remote_url(root, "origin"))
+    actual = github_repository(git_remote_url(root, remote_name))
     if expected is not None and actual.casefold() != expected.casefold():
         raise SetupError(f"repository identity does not match Home pointer {expected}")
     return actual
+
+
+def home_identity(root: Path) -> dict:
+    expected, remote = read_home_tracker(root, allow_unconfigured=True)
+    actual = verify_identity(root, expected, remote)
+    return {"root": str(root), "tracker": "github", "trackerRepository": actual, "remoteName": remote}
+
+
+def target_identity(root: Path, expected: str) -> str:
+    configured, remote = read_home_tracker(root, allow_unconfigured=True, allow_other_tracker=True)
+    if configured is not None and configured.casefold() != expected.casefold():
+        raise SetupError("configured target tracker does not match its Home pointer")
+    verify_identity(root, expected, remote)
+    return remote
 
 
 def read_target(root: Path, path: Path) -> bytes | None:
@@ -295,7 +300,7 @@ def check_operation(root: Path, alias: str, action: str) -> dict:
     """Inspect policy only. No proposal or host authority can be inferred from a decision."""
     if action not in ACTION_GATES:
         raise SetupError("unknown permission operation")
-    home = verify_identity(root)
+    home = home_identity(root)["trackerRepository"]
     instructions = read_target(root, AGENTS)
     if instructions is None:
         raise SetupError("Home needs AGENTS.md with registered repository pointers")
@@ -371,7 +376,7 @@ def git_metadata_paths(target: Path, denied_roots: list[Path]) -> set[Path]:
 
 
 def check_shared(root: Path, kind: str, values: list[str]) -> dict:
-    verify_identity(root)
+    home_identity(root)
     existing, shared = read_policy(read_target(root, DECISIONS))
     if kind == "network":
         allowed = domain_allowed(shared["networkDomains"], values[0])
@@ -515,7 +520,7 @@ def render_config(original: bytes | None, root: Path, rules: dict[str, str], mod
 
 
 def snapshot_paths() -> set[Path]:
-    return {AGENTS, DECISIONS, CONFIG, IGNORE, RECEIPT_PATH, MATT_RECEIPT_PATH, *IGNORE_CONTEXT}
+    return {AGENTS, HOME_TRACKER_PATH, DECISIONS, CONFIG, IGNORE, RECEIPT_PATH, MATT_RECEIPT_PATH, *IGNORE_CONTEXT}
 
 
 def input_snapshot(root: Path) -> tuple[dict, dict]:
@@ -634,7 +639,8 @@ def matt_receipt_status(root: Path, present: bool) -> str:
 
 
 def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tuple[dict, dict, dict, dict]:
-    home = verify_identity(root)
+    identity = home_identity(root)
+    home = identity["trackerRepository"]
     home_metadata = git_metadata_paths(root, [])
     identities, old = input_snapshot(root)
     if old[AGENTS] is None:
@@ -704,7 +710,7 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                 raise SetupError("repository target falls inside globally protected local credentials")
             try:
                 metadata = git_metadata_paths(target, denied_roots + list(home_metadata) + global_denied)
-                verify_identity(target, repository)
+                remote = target_identity(target, repository)
             except (SetupError, OSError) as error:
                 raise SetupError(f"repository {alias} identity or Git metadata needs confirmation: {error}") from None
             target_roots.add(target)
@@ -718,6 +724,7 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                 metadata_rules[str(path)] = git_access
             description["gitMetadataPaths"] = sorted(str(path) for path in metadata)
             description["identityStatus"] = "verified"
+            description["remoteName"] = remote
             description["verifiedRoot"] = str(target)
         descriptions.append(description)
     repository_rules = {**actual_roots, **lexical_rules}
@@ -769,7 +776,7 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
     matt_before = matt_receipt_status(root, old[MATT_RECEIPT_PATH] is not None)
     matt_expected = ("may-be-stale" if matt_before == "valid" and old[IGNORE] != outputs[IGNORE]
                      else matt_before)
-    payload = {"home": home, "root": str(root), "repositories": descriptions,
+    payload = {"home": home, "root": str(root), "remoteName": identity["remoteName"], "repositories": descriptions,
                "repositoryChanges": changed_repositories, "sharedChanges": shared_delta,
                "requiresConfirmation": bool(changes), "localConfigChange": config_change,
                "receiptPath": RECEIPT_PATH.as_posix(), "receiptWillWrite": durable_mutations,
@@ -790,7 +797,6 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
     # The token binds the exact displayed preview, all current inputs (including
     # nested ignore context and any prior local receipt) and all generated outputs.
     # The receipt stores this compact hash binding, never existing config content.
-    identity = {"root": str(root), "tracker": "github", "trackerRepository": home, "remoteName": "origin"}
     binding = {"repository": identity,
                "previewHash": receipt_hash(json.dumps(payload, sort_keys=True).encode("utf-8")),
                "inputs": {path.as_posix(): value for path, value in identities.items()},
