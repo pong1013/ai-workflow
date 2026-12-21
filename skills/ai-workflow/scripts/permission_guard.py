@@ -19,6 +19,7 @@ from configure_repository import SetupError, ensure_safe_target
 from resolve_feature import common_home, validate_route_identities
 from resolve_project import identity, navigation_for, selector_parts, lexical_checkout
 from runtime_permissions import home_profile_evidence
+from runtime_grants import validate_runtime_configuration, validate_target_checkpoint
 from setup_permissions import (CHECKPOINT_DIRECTORY, DECISIONS, checkpoint_directory, checkpoint_ignored,
                                read_policy, read_target, git, current_level, GLOBAL_SENSITIVE, home_identity, verify_identity)
 from shared_policy import domain_allowed, tool_name, PROTECTED_PATTERNS, GLOB_SCAN_MAX_DEPTH
@@ -177,6 +178,7 @@ def verify_home_write_boundaries(root: Path, profile: dict, manifest: dict) -> N
 def check_home_self(root: Path, output: dict, domain: str | None, tool: str | None,
                     checkpoint: str | None, connector: bool) -> None:
     manifest, config, hooks_match = load_local(root)
+    validate_runtime_configuration(root, config, manifest, tool)
     _, shared = read_policy(read_target(root, DECISIONS))
     if manifest["shared"] != shared or not hooks_match:
         raise SetupError("Home shared runtime policy or SessionStart registration drifted")
@@ -346,6 +348,9 @@ def evaluate(selection: dict, name: str, operation: str, domain: str | None = No
             workspace = verify_workspace(workspace, workspace_root, root, chain)
         output["workspaceRoot"] = str(workspace)
         if checkpoint is not None and not (selection["mode"] == "home" and selector is None):
+            if selection["mode"] == "home":
+                manifest, config, _ = load_local(root)
+                validate_target_checkpoint(config, manifest, selector, Path(checkout), workspace)
             verify_checkpoint(workspace, checkpoint)
         if checkpoint is not None and selection["mode"] == "home" and selector is None and workspace != root:
             raise SetupError("Home checkpoint must remain in its approved launch checkout")

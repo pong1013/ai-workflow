@@ -57,7 +57,11 @@ For a planned branch or worktree creation verify the exact proposed path
 through the existing Execution Plan and current host restrictions. For
 `write-run-checkpoint` also supply
 `--checkpoint-path .agents/runs/<feature-id>.json` in the approved target
-workspace. Add `--tool <name>` and `--network-domain <host>` for explicitly
+workspace. A managed primary target requires a separately preview-approved
+`--allow-target-checkpoint <verified-selector>` local grant for its exact
+registered ignored directory; Setup does not write in that target. If needed,
+the existing Execution Plan must cover exact directory creation. The grant
+does not extend to linked worktree paths. Add `--tool <name>` and `--network-domain <host>` for explicitly
 controlled tools or planned network-dependent tests. These checks never permit
 remote tracker operations, push or PR creation.
 

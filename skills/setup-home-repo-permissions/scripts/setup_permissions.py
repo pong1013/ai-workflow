@@ -23,6 +23,7 @@ from configure_repository import (SetupError, ensure_safe_target, github_reposit
 from setup_permissions_handoff import HOME_TRACKER_PATH, read_home_tracker, require_identity_environment
 from permissions_receipt import (RECEIPT_PATH, DURABLE_PATHS, plan_token, receipt_hash, receipt_bytes)
 from runtime_permissions import RUNTIME, HOOKS, derive, load_manifest, render_hooks, manifest_bytes, hook_command
+from runtime_grants import plan_tool_runtime, plan_target_checkpoints
 from shared_policy import (PROTECTED_PATTERNS, GLOB_SCAN_MAX_DEPTH, empty_shared, read_shared,
                            compose_shared, domain_allowed, tool_name, relative_path, is_sensitive,
                            exception_record, shared_result)
@@ -89,6 +90,9 @@ LIMITATIONS = [
     "The repository decision and Delivery Gate remain mandatory, and host enforcement of "
     "command-specific restrictions cannot be inferred from this configuration.",
     "Shared tool decisions are policy checks, not command sandbox or connector permission grants.",
+    "Explicit machine-local tool runtime paths request read access for sandboxed commands, "
+    "not exclusive tool execution. Canonical executable and runtime access remain host-dependent.",
+    "Target checkpoint grants are exact ignored registered-checkout paths; no child directory or ignore rule is created by permission setup.",
     "Write access covers registered repository paths and approved Git metadata only. Tests or "
     "worktree creation needing additional filesystem roots require separate authorization.",
 ]
@@ -767,10 +771,14 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
     shared["sensitiveExceptions"] = exceptions
     rules.update(exception_rules)
     workspace_roots = sorted({str(root), *(path for path, level in repository_rules.items() if level != "Deny")})
+    prior_runtime = load_manifest(old[RUNTIME])
     routes, runtime, workspace_roots, effective_domains = derive(
         root, identity, pointers, descriptions, records, shared,
-        load_manifest(old[RUNTIME]), args, rules, workspace_roots, exception_rules)
+        prior_runtime, args, rules, workspace_roots, exception_rules)
     mode = config_mode()
+    plan_target_checkpoints(prior_runtime, args, runtime, routes, rules, mode)
+    workspace_roots = plan_tool_runtime(prior_runtime, args, runtime, root, rules,
+                                        [*home_metadata, *global_denied], workspace_roots, mode)
     checkpoint_exists = checkpoint_directory(root)
     checkpoint = root / CHECKPOINT_DIRECTORY
     if any(paths_overlap(checkpoint, Path(path)) for path in rules) or any(
@@ -969,6 +977,10 @@ def main() -> None:
     parser.add_argument("--check-network", metavar="DOMAIN")
     parser.add_argument("--check-tool", metavar="NAME")
     parser.add_argument("--check-sensitive", nargs=2, metavar=("ALIAS", "PATH"))
+    parser.add_argument("--tool-runtime-read", nargs=2, action="append", default=[], metavar=("TOOL", "ABSOLUTE_PATH"))
+    parser.add_argument("--remove-tool-runtime-read", nargs=2, action="append", default=[], metavar=("TOOL", "ABSOLUTE_PATH"))
+    parser.add_argument("--allow-target-checkpoint", action="append", default=[], metavar="SELECTOR")
+    parser.add_argument("--remove-target-checkpoint", action="append", default=[], metavar="SELECTOR")
     parser.add_argument("--include-route", action="append", default=[], metavar="SELECTOR")
     parser.add_argument("--remove-route", action="append", default=[], metavar="SELECTOR")
     parser.add_argument("--apply", action="store_true")
@@ -979,7 +991,9 @@ def main() -> None:
     if len(checks) > 1 or (checks and (args.permission or args.apply or args.plan_token
                                       or args.network_domain or args.clear_network or args.tool
                                       or args.sensitive_exception or args.remove_sensitive_exception
-                                      or args.include_route or args.remove_route)):
+                                      or args.include_route or args.remove_route
+                                      or args.tool_runtime_read or args.remove_tool_runtime_read
+                                      or args.allow_target_checkpoint or args.remove_target_checkpoint)):
         parser.error("permission checks are read-only and cannot be combined with each other or setup proposals")
     if args.apply != bool(args.plan_token):
         parser.error("--apply and --plan-token must be provided together")

@@ -658,6 +658,124 @@ class ProjectResolution(unittest.TestCase):
         self.assertEqual(unaffected["configurationStatus"], "matched")
         self.assertEqual(self.snapshot(), before)
 
+    def test_tool_runtime_current_path_and_profile_drift_blocks_selected_tool(self):
+        self.runtime_profile()
+        home = self.home()
+        runtime = self.folder / "external-tool-runtime"
+        runtime.mkdir()
+        (runtime / "tool").write_text("fixture")
+        self.runtime_setup(home, "--tool", "helper", "Allow", "--tool-runtime-read", "helper", str(runtime))
+        allowed = self.runtime_check(home, "api", "read", "--tool", "helper")
+        self.assertFalse(allowed["operationBlocked"])
+        self.assertEqual(allowed["effectiveStatus"], "unverified")
+        config = home / ".codex/config.toml"
+        original = config.read_text()
+        expected = f'{json.dumps(str(runtime))} = "read"'
+        self.assertIn(expected, original)
+        config.write_text(original.replace(expected, f'{json.dumps(str(runtime))} = "write"'))
+        before = self.snapshot()
+        result = self.runtime_check(home, "api", "read", "--tool", "helper")
+        self.assertTrue(result["operationBlocked"])
+        self.assertEqual(result["configurationStatus"], "drift")
+        self.assertEqual(self.snapshot(), before)
+        config.write_text(original)
+        replacement = self.folder / "replacement-runtime"
+        runtime.rename(replacement)
+        runtime.symlink_to(replacement, target_is_directory=True)
+        before = self.snapshot()
+        result = self.runtime_check(home, "api", "read", "--tool", "helper")
+        self.assertTrue(result["operationBlocked"])
+        self.assertEqual(result["configurationStatus"], "drift")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nested_tool_runtime_grant_is_removed_when_owner_revokes_tool(self):
+        self.runtime_profile()
+        home, project = self.nested_home()
+        runtime = self.folder / "shared-tool-runtime"
+        runtime.mkdir()
+        self.runtime_setup(home, "--tool", "helper", "Allow")
+        self.runtime_setup(project, "--tool", "helper", "Allow")
+        self.runtime_setup(home, "--include-route", "project/api")
+        self.runtime_setup(home, "--tool-runtime-read", "helper", str(runtime))
+        self.assertFalse(self.runtime_check(home, "project/api", "read", "--tool", "helper")["operationBlocked"])
+        root_policy = (home / ".agents/permissions.toml").read_bytes()
+        config = home / ".codex/config.toml"
+        self.assertIn(f'{json.dumps(str(runtime))} = "read"', config.read_text())
+        self.runtime_setup(project, "--tool", "helper", "Deny")
+        result = self.runtime_check(home, "project/api", "read", "--tool", "helper")
+        self.assertTrue(result["operationBlocked"])
+        before = self.snapshot()
+        preview = self.runtime_setup(home, apply=False)
+        self.assertEqual(preview["runtime"]["toolRuntimeReads"], [])
+        self.assertIn(str(runtime), json.dumps(preview["runtime"]["toolRuntimeChanges"]))
+        self.assertTrue(preview["requiresConfirmation"])
+        self.assertEqual(self.snapshot(), before)
+        self.runtime_setup(home)
+        self.assertEqual((home / ".agents/permissions.toml").read_bytes(), root_policy)
+        self.assertNotIn(f'{json.dumps(str(runtime))} = "read"', config.read_text())
+        script = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        self.delegated_cli([sys.executable, "-B", str(script), str(home)],
+                           "--tool-runtime-read", "helper", str(runtime), success=False)
+
+    def test_nested_tool_runtime_forgery_cannot_read_unselected_denied_sibling(self):
+        self.runtime_profile()
+        denied = self.folder / "denied-runtime-sibling"
+        denied.mkdir()
+        forbidden = denied / "ordinary.txt"
+        forbidden.write_text("SYNTHETIC_DENIED_RUNTIME_SENTINEL")
+        project = self.configure("project", "--home-project", "api", "../api", "example/api",
+                                 "--home-project", "denied", "../denied-runtime-sibling", "example/denied")
+        self.grant_permissions(project, "--permission", "api", "Full", "--tool", "helper", "Allow")
+        home = self.configure("nested-runtime-home", "--home-project", "project", "../project", "example/project")
+        self.grant_permissions(home, "--permission", "project", "Read", "--tool", "helper", "Allow")
+        self.runtime_setup(home, "--include-route", "project/api")
+        self.assertFalse(self.runtime_check(home, "project/api", "read", "--tool", "helper")["operationBlocked"])
+        manifest_path = home / ".agents/setup/home-permissions-runtime.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["toolRuntimeReads"].append({"tool": "helper", "path": str(forbidden), "kind": "file"})
+        manifest.pop("checksum")
+        canonical = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+        manifest["checksum"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        config = home / ".codex/config.toml"
+        section = "[permissions.ai-workflow-home.filesystem]"
+        original = config.read_text()
+        config.write_text(original.replace(section, section + f'\n{json.dumps(str(forbidden))} = "read"'))
+        before = self.snapshot()
+        result = self.runtime_check(home, "project/api", "read", "--tool", "helper")
+        self.assertTrue(result["operationBlocked"])
+        self.assertNotIn("SYNTHETIC_DENIED_RUNTIME_SENTINEL", json.dumps(result))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nested_target_checkpoint_grant_requires_enrolled_route_and_preserves_owner(self):
+        self.runtime_profile()
+        home, project = self.nested_home()
+        runs = self.api / ".agents/runs"
+        ignore = self.api / ".gitignore"
+        ignore.write_text(ignore.read_text() + "\n/.agents/runs/\n")
+        script = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        argv = [sys.executable, "-B", str(script), str(home)]
+        self.delegated_cli(argv, "--allow-target-checkpoint", "project/api", success=False)
+        self.runtime_setup(home, "--include-route", "project/api")
+        before = self.snapshot()
+        preview = self.runtime_setup(home, "--allow-target-checkpoint", "project/api", apply=False)
+        self.assertTrue(preview["requiresConfirmation"])
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(preview["runtime"]["targetCheckpoints"][0]["selector"], "project/api")
+        self.runtime_setup(home, "--allow-target-checkpoint", "project/api")
+        self.assertFalse(runs.exists())
+        self.assertEqual({path: content for path, content in self.snapshot().items()
+                          if project in path.parents or self.api in path.parents},
+                         {path: content for path, content in before.items()
+                          if project in path.parents or self.api in path.parents})
+        config = home / ".codex/config.toml"
+        self.assertIn(f'{json.dumps(str(runs))} = "write"', config.read_text())
+        self.assertNotIn(f'{json.dumps(str(runs))} = "write"',
+                         (project / ".codex/config.toml").read_text())
+        self.runtime_setup(home, "--remove-target-checkpoint", "project/api")
+        self.assertNotIn(f'{json.dumps(str(runs))} = "write"', config.read_text())
+        self.assertFalse(runs.exists())
+
     def test_nested_shared_network_and_tool_decisions_never_widen_owner_restrictions(self):
         self.runtime_profile()
         home, project = self.nested_home()

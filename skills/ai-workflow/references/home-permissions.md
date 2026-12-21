@@ -129,7 +129,11 @@ authorized connector pass `--connector` with the exact tool identity and
 destination domain. The tool and domain checks are logical policy boundaries.
 The command network proxy does not control connector access; revalidate actual
 connector permissions separately. A tracker Gate grants neither a filesystem
-write nor push/PR authority.
+write nor push/PR authority. If an approved local tool's executable/runtime is
+unavailable, [permission Setup](../../setup-home-repo-permissions/SKILL.md#machine-local-tool-runtime-reads-and-target-checkpoints)
+can preview exact canonical machine-local read paths tied to the allowed tool.
+This is a local profile change requiring its existing separate approval and a
+new Session; no configuration matching proves actual execution.
 
 ## Home checkpoint
 
@@ -149,7 +153,15 @@ python3 -B <ai-workflow-skill>/scripts/permission_guard.py <selection.json> \
 
 The helper checks the ignored safe path, directory and current generated
 boundary without writing a checkpoint or probing a temporary write. In a
-single-target feature whose checkpoint is in the selected target, use that
-repository and actual workspace instead. If capability is unavailable, stop
+single-target feature whose checkpoint is in a managed target, explicitly
+preview and approve `$setup-home-repo-permissions` using
+`--allow-target-checkpoint <verified-selector>` for its existing ignored
+`.agents/runs/` path. Check that exact registered target checkpoint. Setup
+changes the local generated profile only; it never creates the child runtime
+directory or modifies that target's ignore rules. Use the existing exact
+Workspace authority for any required directory creation and verify actual host
+capability. A linked worktree does not inherit the registered checkout's narrow
+checkpoint rule. Standalone checkpoints retain their existing host/Workspace
+checks. If capability is unavailable, stop
 that checkpoint operation under the existing authority rather than silently
 writing elsewhere or changing the Home configuration.

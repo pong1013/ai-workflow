@@ -271,6 +271,8 @@ def manifest_bytes(identity: dict, routes: dict, preview: dict, config: bytes,
               "tools": preview["tools"], "hookHash": receipt_hash(hooks),
               "configHash": receipt_hash(config),
               "checkpoint": {"path": preview["checkpointPath"], "grant": preview["checkpointGrant"]},
+              "toolRuntimeReads": preview["toolRuntimeReads"],
+              "targetCheckpointRoutes": preview["targetCheckpointRoutes"],
               "homeConfiguration": home_profile_evidence(config_values, identity["root"], routes),
               "routes": {selector: {"ancestry": route, "configuration": profile_evidence(config_values, route)}
                          for selector, route in sorted(routes.items())}}

@@ -15,6 +15,7 @@ from setup_permissions import (ACTION_GATES, CAPABILITIES, CONFIG, DECISIONS,
                                SetupError, home_identity, read_policy, read_target, git,
                                validate_config, filesystem_level, GLOBAL_SENSITIVE)
 from runtime_permissions import HOOKS, RUNTIME, load_manifest, profile_evidence, route_snapshot
+from runtime_grants import validate_runtime_configuration
 from resolve_project import navigation_for, resolve_from_home
 from permissions_receipt import receipt_hash
 from shared_policy import domain_allowed, tool_name, PROTECTED_PATTERNS, GLOB_SCAN_MAX_DEPTH
@@ -126,6 +127,7 @@ def check(root: Path, selector: str, action: str, domain: str | None = None,
         if ancestry != entry.get("ancestry"):
             raise SetupError("selected route approval, repository identity, Git metadata or shared decisions drifted")
         actual = profile_evidence(config, ancestry)
+        validate_runtime_configuration(root, config, manifest, tool)
         validate_policy_profile(config, actual, ancestry)
         if actual != entry.get("configuration"):
             raise SetupError("selected route's generated Codex profile rules drifted")

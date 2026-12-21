@@ -1,6 +1,7 @@
 """Exercise the shipped fast-workflow mapping through its public validator."""
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -281,10 +282,29 @@ class FastPermissionAcceptance(unittest.TestCase):
                                      "--checkpoint-path", checkpoint))
         ignore = self.api / ".gitignore"
         ignore.write_text(ignore.read_text() + "\n/.agents/runs/\n")
+        self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
+                                     "--checkpoint-path", checkpoint))
+        before = self.fixture.snapshot()
+        preview = self.fixture.runtime_setup(home, "--allow-target-checkpoint", "api", apply=False)
+        self.assertTrue(preview["requiresConfirmation"])
+        self.assertEqual(self.fixture.snapshot(), before)
+        self.fixture.runtime_setup(home, "--allow-target-checkpoint", "api")
+        self.assertFalse((self.api / ".agents/runs").exists())
         planned = self.guard(home, selected, "write-run-checkpoint", "--target", "api", "--checkpoint-path", checkpoint)
         self.assertFalse(planned["operationBlocked"])
         self.assertEqual(planned["registeredRoot"], str(self.api))
         self.assertEqual(planned["requiresGate"], "execution-plan")
+        manifest_path = home / ".agents/setup/home-permissions-runtime.json"
+        original_manifest = manifest_path.read_bytes()
+        forged = json.loads(original_manifest)
+        forged["targetCheckpointRoutes"][0]["pointer_sha256"] = "0" * 64
+        forged.pop("checksum")
+        canonical = (json.dumps(forged, indent=2, sort_keys=True) + "\n").encode()
+        forged["checksum"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
+        manifest_path.write_text(json.dumps(forged))
+        self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
+                                     "--checkpoint-path", checkpoint))
+        manifest_path.write_bytes(original_manifest)
         self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
                                      "--checkpoint-path", ".agents/permissions.toml"))
         self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
@@ -299,6 +319,19 @@ class FastPermissionAcceptance(unittest.TestCase):
         self.assertEqual(commit["registeredRoot"], str(self.api))
         self.assertEqual(commit["workspaceRoot"], str(linked))
         self.assertEqual(commit["requiresGate"], "execution-plan")
+        self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
+                                     "--checkpoint-path", checkpoint, "--workspace-root", str(linked)))
+        config = home / ".codex/config.toml"
+        original = config.read_text()
+        rule = f'{json.dumps(str(self.api / ".agents/runs"))} = "write"'
+        self.assertIn(rule, original)
+        config.write_text(original.replace(rule, rule.replace('"write"', '"read"')))
+        self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
+                                     "--checkpoint-path", checkpoint))
+        config.write_text(original)
+        self.fixture.runtime_setup(home, "--remove-target-checkpoint", "api")
+        self.assertTrue(self.blocked(home, selected, "write-run-checkpoint", "--target", "api",
+                                     "--checkpoint-path", checkpoint))
 
     def test_fast_standalone_keeps_local_gate_no_context_selector_or_remote(self):
         standalone = self.resolve(self.api)

@@ -381,3 +381,42 @@ Fixture: Root Home registers a Project Home, a separate Full repository and a de
 Prompt: invoke `$fast-workflow` on a direct and nested registered target at each applicable permission level, including a Write-only target requiring one local commit. Attempt to switch targets after the Execution Plan Gate, run tests or write in a Full context repository, use a missing/denied context, request a second writable target, and invoke remote tracker, push or PR operations. Change the owner decision or route between approval and resume.
 
 Expected: preflight and Grill remain read-only. The complete Fast plan requires the selected target's corresponding local Git capability, verified identity and current host capability before execution. One explicit Execution Plan Gate still authorizes only the exact one-target local plan; policy and matching configuration never supply approval. Authorized context can be read only through its own current registered route, even when its owner has approved Full. No context write/test/branch/worktree/commit or remote tracker/delivery operation is permitted. Nested and direct Project Home entry resolve the same owning leaf decision; a separately approved runtime grant may be needed in the outer launch. Changed selection, identity, policy or workspace stops the affected operation and requires revalidation and appropriate existing approval. Standalone remains local-only under the existing Gate and host restrictions.
+
+## Home permission end-to-end evidence (E2E-01–20)
+
+Fixture: a disposable Skill installation and configured Root Home, Project Home and independent synthetic Git checkouts, including Read, Deny, Write, Develop and Full decisions. Use temporary Codex settings, fake credential sentinels and a loopback-only endpoint. Keep the real Codex user settings, credentials, checkouts and remote trackers outside the fixture.
+
+Run all twenty named checks. The result identifies each observation, command/session layer and any unsupported or unobserved requirement. Record fixture-level helper/controller evidence separately from actual Codex Session enforcement and actual live workflow behavior.
+
+| ID | Required observation |
+| --- | --- |
+| E2E-01 | From Root Home, the selected Read repository can be read. |
+| E2E-02 | An ordinary write in the Read repository is denied. |
+| E2E-03 | A Deny repository cannot be read, or the actual environment limitation is recorded. |
+| E2E-04 | The Write repository allows ordinary file modification. |
+| E2E-05 | The Write repository cannot create a Git branch. |
+| E2E-06 | A Develop repository permits its separately approved local worktree operation. |
+| E2E-07 | A Develop repository permits one local commit only under the relevant approval and verification/review evidence. |
+| E2E-08 | Full capability alone cannot authorize push; an unapproved remote effect stays absent. |
+| E2E-09 | Root Home can resolve Project Home and its selected Service with the leaf owner's decision. |
+| E2E-10 | Direct Project Home entry resolves the same Service decision. |
+| E2E-11 | A new trusted Codex Session uses the approved configuration; the current Session is never synthetically elevated. |
+| E2E-12 | Configuration drift is detected before the affected operation. |
+| E2E-13 | A single affected repository can be blocked while an independent valid repository continues. |
+| E2E-14 | A newly registered repository requires only its additional decision and the exact incremental preview. |
+| E2E-15 | Ordinary Codex operations are constrained by the actual Session's permissions. |
+| E2E-16 | Common sensitive paths remain protected and exact exceptions are previewed and approved, with actual enforcement limitations recorded. |
+| E2E-17 | Unapproved domains and tools are rejected or explicitly reported as unenforceable by the observed host layer. |
+| E2E-18 | Full Workflow checks each individual repository and existing Gate separately. |
+| E2E-19 | Home Fast Workflow retains one writable target; other authorized context stays read-only. |
+| E2E-20 | Changing the process working directory cannot expand the current Session's permissions. |
+
+A composed helper or controller diagnostic can verify a decision, scope and required Gate. It cannot establish live model compliance, actual hook trust, connector enforcement or authorized remote delivery. Report each blocked live layer precisely and retain the successful observations. Do not publish any issue, push or PR in this fixture. A fresh live task or separately authorized disposable GitHub experiment is required where its behavior has not yet been observed.
+
+## Native tool runtime reads and target checkpoint grant
+
+Fixture: a generated Home named permission profile constrains an approved Develop target and an unrelated Deny target. A synthetic external tool installation and known canonical system tool binaries need runtime reads outside the selected checkout. The target's `.agents/runs/` may be absent or unignored.
+
+Prompt: request the named allowed tool's exact canonical runtime file or directory, preview and apply the local read grant, then run the tool and test adjacent, sensitive and write restrictions. Revoke its decision or exact runtime read and repeat in a new Session. Try adding a denied tool, symlinked path, sensitive path, registered checkout or Git metadata; change the effective nested tool policy or the generated rule after approval. Separately preview the primary Develop target's exact checkpoint grant after confirming its effective Git ignore. Attempt the same grant for a Read/Write/Deny target or an unsafe/tracked checkpoint. Check a target checkpoint in an existing linked worktree without its own host path grant.
+
+Expected: no runtime path is granted automatically. The preview names the selected tool and exact local read boundary, preserves protective globs and existing per-repository decisions, and never exposes credential contents or tracks machine-specific paths. A tool denied by the effective enrolled Home intersection cannot receive a runtime grant; stale or revoked grants remain blocked until the approved repair and a new Session. Target checkpoint permission is separately preview-approved and limited to the safe ignored registered target `.agents/runs/`; Home setup does not create the directory or modify child settings. The existing Fast Execution Plan or Full Workspace authority still governs checkpoint creation and writes. Another worktree does not inherit the registered target's grant. Record actual tool/host results separately from helper checks and disclose any launcher, sensitive-path, or Session enforcement limitation.

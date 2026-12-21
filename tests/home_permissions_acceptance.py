@@ -509,6 +509,188 @@ class HomePermissionsAcceptance(unittest.TestCase):
                 self.assertNotIn("synthetic-token", response.stdout + response.stderr)
                 self.assertEqual(self.files(), before)
 
+    def test_target_checkpoint_grant_requires_ignored_develop_path_and_no_child_mkdir(self):
+        self.codex_version("0.200.0")
+        runs = self.api / ".agents/runs"
+        runs.parent.mkdir()
+        self.apply("--permission", "api", "Write")
+        self.cli("--allow-target-checkpoint", "api", success=False)
+        self.apply("--permission", "api", "Develop")
+        self.cli("--allow-target-checkpoint", "api", success=False)
+        (self.api / ".gitignore").write_text("/.agents/runs/\n")
+        before = self.files()
+        preview = self.cli("--allow-target-checkpoint", "api")
+        self.assertTrue(preview["requiresConfirmation"])
+        checkpoints = preview["runtime"]["targetCheckpoints"]
+        self.assertEqual(len(checkpoints), 1)
+        entry = checkpoints[0]
+        self.assertEqual(entry["selector"], "api")
+        self.assertEqual(entry["root"], str(self.api))
+        self.assertEqual(entry["repository"], "example/api")
+        self.assertIn(".agents/runs", entry["path"])
+        self.assertFalse(entry["directoryPresentBefore"])
+        self.assertEqual(entry["grant"], "write")
+        self.assertIn("api", json.dumps(preview["runtime"]["targetCheckpointChanges"]))
+        self.assertFalse(runs.exists())
+        self.assertEqual(self.files(), before)
+        self.cli("--allow-target-checkpoint", "api", "--apply", success=False)
+        self.assertFalse(runs.exists())
+        self.cli("--allow-target-checkpoint", "api", "--apply", "--plan-token", preview["planToken"])
+        self.assertFalse(runs.exists())
+        self.assertEqual((self.api / ".gitignore").read_text(), "/.agents/runs/\n")
+        self.assertEqual({path: data for path, data in self.files().items() if path.parts[0] == "api"},
+                         {path: data for path, data in before.items() if path.parts[0] == "api"})
+        self.assertIn(f'{json.dumps(str(runs))} = "write"', self.config.read_text())
+        self.assertNotIn(f'{json.dumps(str(runs.parent))} = "write"', self.config.read_text())
+        manifest = json.loads((self.home / ".agents/setup/home-permissions-runtime.json").read_text())
+        self.assertIn("api", json.dumps(manifest["targetCheckpointRoutes"]))
+        self.assertNotIn(str(self.api).encode(), self.policy.read_bytes())
+        repeated = self.cli()
+        self.assertFalse(repeated["requiresConfirmation"])
+        self.assertFalse(runs.exists())
+        self.apply("--remove-target-checkpoint", "api")
+        self.assertNotIn(f'{json.dumps(str(runs))} = "write"', self.config.read_text())
+        self.assertFalse(runs.exists())
+
+    def test_target_checkpoint_rejects_denied_symlink_tracked_or_ignore_drift(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Develop")
+        self.cli("--allow-target-checkpoint", "secret", success=False)
+        runs = self.api / ".agents/runs"
+        runs.parent.mkdir()
+        (self.api / ".gitignore").write_text("/.agents/runs/\n")
+        outside = self.directory / "outside-runs"
+        outside.mkdir()
+        runs.symlink_to(outside, target_is_directory=True)
+        self.cli("--allow-target-checkpoint", "api", success=False)
+        runs.unlink()
+        runs.mkdir()
+        checkpoint = runs / "tracked.json"
+        checkpoint.write_text("{}")
+        self.git(self.api, "add", "-f", ".agents/runs/tracked.json")
+        self.cli("--allow-target-checkpoint", "api", success=False)
+        self.git(self.api, "rm", "--cached", ".agents/runs/tracked.json")
+        checkpoint.unlink()
+        runs.rmdir()
+        plan = self.cli("--allow-target-checkpoint", "api")
+        (self.api / ".gitignore").write_text("# no effective checkpoint ignore\n")
+        before = self.files()
+        self.cli("--allow-target-checkpoint", "api", "--apply", "--plan-token", plan["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.assertFalse(runs.exists())
+
+    def test_tool_runtime_read_requires_exact_preview_and_keeps_machine_path_untracked(self):
+        self.codex_version("0.200.0")
+        runtime = self.directory / "tool-runtime"
+        runtime.mkdir()
+        (runtime / "normal.txt").write_text("FIXTURE_RUNTIME_DATA")
+        (runtime / ".env").write_text("SYNTHETIC_RUNTIME_SECRET_MUST_NOT_BE_PRINTED")
+        self.apply("--permission", "api", "Read", "--tool", "helper", "Allow")
+        policy = self.policy.read_bytes()
+        before = self.files()
+        unchanged = self.cli()
+        self.assertFalse(unchanged["requiresConfirmation"])
+        self.assertEqual(unchanged["runtime"]["toolRuntimeReads"], [])
+        options = ("--tool-runtime-read", "helper", str(runtime))
+        preview = self.cli(*options)
+        self.assertTrue(preview["requiresConfirmation"])
+        grants = preview["runtime"]["toolRuntimeReads"]
+        self.assertEqual(len(grants), 1)
+        self.assertEqual(grants[0]["tool"], "helper")
+        self.assertEqual(grants[0]["path"], str(runtime))
+        self.assertIn(str(runtime), json.dumps(preview["runtime"]["toolRuntimeChanges"]))
+        self.assertNotIn("SYNTHETIC_RUNTIME_SECRET", json.dumps(preview))
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", success=False)
+        self.cli(*options, "--apply", "--plan-token", "wrong", success=False)
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"])
+        self.assertEqual(self.policy.read_bytes(), policy)
+        self.assertNotIn(str(runtime).encode(), policy)
+        generated = self.config.read_text()
+        self.assertIn(f'{json.dumps(str(runtime))} = "read"', generated)
+        self.assertNotIn(f'{json.dumps(str(runtime))} = "write"', generated)
+        self.assertIn(f'{json.dumps(str(runtime))} = true', generated)
+        self.assertIn('"**/.env" = "deny"', generated)
+        manifest_path = self.home / ".agents/setup/home-permissions-runtime.json"
+        manifest = json.loads(manifest_path.read_text())
+        self.assertEqual(manifest["toolRuntimeReads"], grants)
+        self.assertFalse(manifest["approvalAuthority"])
+        self.assertNotIn("SYNTHETIC_RUNTIME_SECRET", json.dumps(manifest))
+        self.assertEqual(self.git(self.home, "check-ignore", ".agents/setup/home-permissions-runtime.json").returncode, 0)
+        self.assertTrue(self.cli("--check-tool", "helper")["decisionAllows"])
+        repeated = self.cli()
+        self.assertFalse(repeated["requiresConfirmation"])
+        self.assertEqual(repeated["runtime"]["toolRuntimeReads"], grants)
+        revoke = ("--remove-tool-runtime-read", "helper", str(runtime))
+        preview = self.cli(*revoke)
+        self.assertTrue(preview["requiresConfirmation"])
+        self.assertEqual(preview["runtime"]["toolRuntimeReads"], [])
+        self.assertIn(str(runtime), json.dumps(preview["runtime"]["toolRuntimeChanges"]))
+        self.cli(*revoke, "--apply", "--plan-token", preview["planToken"])
+        self.assertNotIn(f'{json.dumps(str(runtime))} = "read"', self.config.read_text())
+        self.assertEqual(self.policy.read_bytes(), policy)
+        self.assertTrue(self.cli("--check-tool", "helper")["decisionAllows"])
+
+    def test_tool_runtime_grants_reject_denied_unknown_noncanonical_sensitive_and_repo_paths(self):
+        self.codex_version("0.200.0")
+        runtime = self.directory / "runtime"
+        runtime.mkdir()
+        (runtime / "helper").write_text("fixture")
+        secret = runtime / ".env"
+        secret.write_text("SYNTHETIC_PRIVATE_NO_READ")
+        denied = self.directory / "missing-secret"
+        denied.mkdir()
+        (denied / "sentinel").write_text("SYNTHETIC_DENIED_DATA")
+        alias = self.directory / "alias"
+        alias.symlink_to(runtime, target_is_directory=True)
+        self.apply("--permission", "api", "Read", "--tool", "helper", "Allow", "--tool", "other", "Deny")
+        before = self.files()
+        for tool, path in (
+            ("other", str(runtime)), ("unknown", str(runtime)),
+            ("helper", "runtime/helper"), ("helper", str(runtime / ".." / "runtime")),
+            ("helper", str(alias / "helper")), ("helper", str(alias)), ("helper", str(secret)),
+            ("helper", str(self.home)), ("helper", str(self.home / "AGENTS.md")),
+            ("helper", str(self.api)), ("helper", str(self.api / ".git")),
+            ("helper", str(denied)), ("helper", str(denied / "sentinel")),
+            ("helper", str(self.directory)), ("helper", str(runtime / "missing")),
+        ):
+            with self.subTest(tool=tool, path=path):
+                result = self.cli("--tool-runtime-read", tool, path, success=False)
+                self.assertNotIn("SYNTHETIC_PRIVATE", result.stdout + result.stderr)
+                self.assertNotIn("SYNTHETIC_DENIED", result.stdout + result.stderr)
+                self.assertEqual(self.files(), before)
+        options = ("--tool-runtime-read", "helper", str(runtime / "helper"))
+        plan = self.cli(*options)
+        actual = runtime / "helper"
+        actual.unlink()
+        actual.symlink_to(secret)
+        changed = self.files()
+        self.cli(*options, "--apply", "--plan-token", plan["planToken"], success=False)
+        self.assertEqual(self.files(), changed)
+
+    def test_tool_runtime_grant_revoke_and_downgrade_stay_preview_bound(self):
+        self.codex_version("0.200.0")
+        executable = self.directory / "tool"
+        executable.write_text("fixture")
+        args = ("--tool", "helper", "Allow", "--tool-runtime-read", "helper", str(executable))
+        self.apply(*args)
+        self.assertIn(f'{json.dumps(str(executable))} = "read"', self.config.read_text())
+        before = self.files()
+        downgrade = self.cli("--tool", "helper", "Deny")
+        self.assertTrue(downgrade["requiresConfirmation"])
+        self.assertEqual(downgrade["runtime"]["toolRuntimeReads"], [])
+        self.assertIn(str(executable), json.dumps(downgrade["runtime"]["toolRuntimeChanges"]))
+        self.assertEqual(self.files(), before)
+        self.cli("--tool", "helper", "Deny", "--apply", "--plan-token", downgrade["planToken"])
+        self.assertNotIn(f'{json.dumps(str(executable))} = "read"', self.config.read_text())
+        self.assertFalse(self.cli("--check-tool", "helper")["decisionAllows"])
+        self.apply(*args)
+        executable.unlink()
+        revoke = ("--remove-tool-runtime-read", "helper", str(executable))
+        self.apply(*revoke)
+        self.assertNotIn(f'{json.dumps(str(executable))} = "read"', self.config.read_text())
+
     def test_tool_decisions_are_explicit_scoped_and_policy_only(self):
         self.codex_version("0.200.0")
         self.apply("--permission", "api", "Full")

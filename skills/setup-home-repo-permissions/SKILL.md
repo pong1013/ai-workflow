@@ -149,3 +149,61 @@ overlap with registered repositories or protected metadata. No Home product
 file or Git write is granted by the checkpoint rule. Legacy read-only mode
 reports the checkpoint grant as unsupported. The controller still requires the
 exact checkpoint Workspace authority and actual host capability before writing.
+
+## Machine-local tool runtime reads and target checkpoints
+
+A tool's Allow decision is logical policy. If an authorized local tool cannot
+run because the current sandbox lacks read access to its executable or runtime,
+preview the necessary **exact canonical local paths** separately:
+
+```bash
+python3 -B <skill-root>/scripts/setup_permissions.py <home-root> \
+  --tool python Allow --tool-runtime-read python <absolute-canonical-runtime-path>
+```
+
+Repeat `--tool-runtime-read <tool> <absolute-path>` for the required executable
+or runtime directories. A tool must remain allowed across the currently
+enrolled Home policies. The preview displays its machine-local read grants and
+exact added/removed entries, with no absolute runtime paths in tracked policy.
+Use the existing exact preview/token approval procedure. The ignored runtime
+manifest records the tool, canonical path and file or directory kind. Revoke a
+specific entry with `--remove-tool-runtime-read <tool> <absolute-path>`; changing
+a shared tool decision to Deny also removes its affected runtime grants in the
+approved preview.
+
+These are physical read rules visible to sandboxed commands in the new
+Session. They do not restrict the grant to only the named program, permit
+writes, enable execution or certify actual host support. Another overlapping
+approved read rule may keep a revoked path readable. Directory grants receive
+the shared sensitive deny patterns, subject to the runtime's documented glob
+limits. The helper refuses symlink components, noncanonical or nonexistent
+paths, and overlap with known Home, registered repository, Git metadata or
+protected credential paths before granting access. Never add a broad tool or
+user home directory merely to make a wrapper succeed. On macOS a system
+launcher or symlink can still be unavailable even when its target has an
+approved read grant. Use the actual verified canonical executable and needed
+runtime paths (for example the installed Python framework interpreter and
+developer Git), and report unavailable commands. Current host restrictions,
+not the configuration alone, determine whether they execute. Restart the
+trusted Session after the explicit apply.
+
+For a managed Develop or Full target whose local workflow needs an ignored
+checkpoint, preview an exact optional grant:
+
+```bash
+python3 -B <skill-root>/scripts/setup_permissions.py <home-root> \
+  --allow-target-checkpoint project/api
+```
+
+The selector must already be a verified direct or enrolled nested route.
+The helper verifies that the target's `.agents/runs/` directory is already
+Git-ignored, untracked and safe from symlinks or other repository/metadata
+overlap. This preview requests only that registered checkout's runtime
+directory write rule. Applying never writes to the child, creates the
+directory, or changes its ignore files. If the directory is absent and the
+host cannot create it, separately approve its exact creation through the
+existing Workspace or Fast Execution Plan authority. An independently
+authorized linked worktree needs its own actual checkpoint location authority;
+the registered checkout grant does not cover it. Use
+`--remove-target-checkpoint <selector>` to revoke the route grant. A downgrade
+below Develop or a changed route identity does not retain its former grant.

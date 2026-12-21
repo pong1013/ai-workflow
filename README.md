@@ -136,6 +136,32 @@ Permission Setup previews a machine-local, ignored runtime manifest and SessionS
 
 Full Workflow checks operation-specific permissions for each selected repository and tracker destination before existing Gates and side effects. A Home tracker destination can be used without selecting its product files for writing. Full is required for managed repository push/PR delivery. Permission Setup previews a narrow write rule for the ignored launch Home checkpoint directory `.agents/runs/`; actual checkpoint writes need the existing exact Workspace authority and host capability. See [Full Workflow operation permissions](skills/ai-workflow/references/home-permissions.md).
 
+Run the Home permission acceptance harness with disposable Git repositories and
+the installed Codex CLI when checking a release candidate:
+
+```bash
+python3 -B evals/home_permissions_e2e.py --output /tmp/home-permissions-evidence.json
+```
+
+The harness stages the bundled Skills into an isolated Codex scope, exercises
+the original twenty Home permission acceptance IDs, probes real command
+sandboxes, and uses a loopback scripted Responses provider to check actual
+SessionStart trust and command behavior when supported. It never contacts
+GitHub or copies account credentials. The JSON report distinguishes local
+guard, sandbox, scripted Session, live conversation and remote evidence.
+Use `--require-live` to fail when required live or platform evidence is still
+pending or limited. See [the Home permission integration matrix](evals/integration-matrix.md#home-permissions-v030-acceptance).
+
+Machine-local tool runtimes may need exact canonical read paths in addition to
+an Allow decision, especially on macOS when a system launcher is unavailable.
+Preview those paths with `--tool-runtime-read <tool> <absolute-canonical-path>`
+under the existing permission Setup approval. The generated grant stays local,
+requests reads only and never certifies actual executable access. For a managed
+Develop or Full target that needs its ignored local checkpoint, separately
+preview `--allow-target-checkpoint <verified-selector>`. Permission Setup does
+not create the target directory or change its ignore policy. See the
+[local runtime grant procedure](skills/setup-home-repo-permissions/SKILL.md#machine-local-tool-runtime-reads-and-target-checkpoints).
+
 Re-run Home permission setup when navigation or approved decisions change. The preview identifies only changed repository and shared permission decisions, and a no-op leaves files and receipts untouched. A successful durable apply produces a separate ignored `.agents/setup/home-permissions-receipt.json`; use the shared setup receipt validator with that exact path and approved plan token to check evidence before configuration handoff.
 
 ## Upgrade an existing project
