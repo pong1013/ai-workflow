@@ -154,6 +154,161 @@ class HomePermissionsAcceptance(unittest.TestCase):
         self.assertIn('sandbox_mode = "read-only"', self.config.read_text())
         self.assertNotIn("default_permissions", self.config.read_text())
 
+    def test_five_levels_have_precise_operation_capabilities(self):
+        self.codex_version("0.200.0")
+        matrix = {
+            "Deny": set(),
+            "Read": {"read"},
+            "Write": {"read", "write", "test"},
+            "Develop": {"read", "write", "test", "branch", "worktree", "commit"},
+            "Full": {"read", "write", "test", "branch", "worktree", "commit", "push", "pr"},
+        }
+        actions = matrix["Full"]
+        for level, allowed in matrix.items():
+            with self.subTest(level=level):
+                plan = self.apply("--permission", "api", level)
+                self.assertEqual(set(self.entries(plan)["api"]["capabilities"]), allowed)
+                before = self.files()
+                for action in sorted(actions):
+                    with self.subTest(action=action):
+                        decision = self.cli("--check", "api", action)
+                        self.assertEqual(decision["decisionAllows"], action in allowed)
+                        if action in allowed:
+                            self.assertEqual(decision["effectiveStatus"], "unverified")
+                            if action in {"branch", "worktree"}:
+                                self.assertIn("Workspace Gate", decision["requiresGate"])
+                            elif action == "commit":
+                                self.assertIn("Review", decision["requiresGate"])
+                            elif action in {"push", "pr"}:
+                                self.assertEqual(decision["requiresGate"], "Delivery Gate")
+                            elif action in {"write", "test"}:
+                                self.assertTrue(decision["requiresGate"])
+                        else:
+                            self.assertEqual(decision["effectiveStatus"], "denied-by-decision")
+                self.assertEqual(self.files(), before)
+
+    def test_upgrade_preview_exposes_added_capabilities_and_binds_approval(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Read")
+        before = self.files()
+        upgrade = self.cli("--permission", "api", "Develop")
+        entry = self.entries(upgrade)["api"]
+        self.assertEqual(entry["previousLevel"], "Read")
+        self.assertEqual(set(entry["capabilityChanges"]["added"]),
+                         {"write", "test", "branch", "worktree", "commit"})
+        self.assertEqual(entry["capabilityChanges"]["removed"], [])
+        self.cli("--permission", "api", "Develop", "--apply", success=False)
+        self.cli("--permission", "api", "Full", "--apply", "--plan-token",
+                 upgrade["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.cli("--permission", "api", "Develop", "--apply", "--plan-token",
+                 upgrade["planToken"])
+        self.assertIn('level = "Develop"', self.policy.read_text())
+        downgrade = self.cli("--permission", "api", "Read")
+        change = self.entries(downgrade)["api"]["capabilityChanges"]
+        self.assertEqual(set(change["removed"]),
+                         {"write", "test", "branch", "worktree", "commit"})
+
+    def test_write_protects_git_metadata_but_develop_can_request_local_git(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Write")
+        config = self.config.read_text()
+        self.assertIn(f'{json.dumps(str(self.api))} = "write"', config)
+        self.assertIn(f'{json.dumps(str(self.api / ".git"))} = "read"', config)
+        self.assertFalse(self.cli("--check", "api", "branch")["decisionAllows"])
+        self.assertFalse(self.cli("--check", "api", "worktree")["decisionAllows"])
+        self.assertFalse(self.cli("--check", "api", "commit")["decisionAllows"])
+        self.apply("--permission", "api", "Develop")
+        config = self.config.read_text()
+        self.assertIn(f'{json.dumps(str(self.api))} = "write"', config)
+        self.assertNotIn(f'{json.dumps(str(self.api / ".git"))} = "read"', config)
+        self.assertTrue(self.cli("--check", "api", "commit")["requiresGate"])
+        self.assertFalse(self.cli("--check", "api", "push")["decisionAllows"])
+
+    def test_write_protects_linked_worktree_metadata_and_common_git_directory(self):
+        self.codex_version("0.200.0")
+        self.git(self.api, "-c", "user.name=Fixture", "-c",
+                 "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "Fixture")
+        linked = self.directory / "linked"
+        self.git(self.api, "worktree", "add", "-b", "linked-fixture", str(linked))
+        self.agents.write_text(self.agents.read_text().replace("../api", "../linked"))
+        self.apply("--permission", "api", "Write")
+        config = self.config.read_text()
+        git_file = linked / ".git"
+        worktree_dir = Path(self.git(linked, "rev-parse", "--absolute-git-dir").stdout.strip())
+        common_dir = Path(self.git(linked, "rev-parse", "--git-common-dir").stdout.strip())
+        if not common_dir.is_absolute():
+            common_dir = (linked / common_dir).resolve()
+        self.assertIn(f'{json.dumps(str(linked))} = "write"', config)
+        for protected in (git_file, worktree_dir, common_dir):
+            self.assertIn(f'{json.dumps(str(protected))} = "read"', config)
+
+    def test_develop_cannot_grant_write_to_home_shared_git_metadata(self):
+        self.codex_version("0.200.0")
+        self.git(self.home, "-c", "user.name=Fixture", "-c",
+                 "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "Fixture")
+        linked = self.directory / "home-linked"
+        self.git(self.home, "worktree", "add", "-b", "linked-home-fixture", str(linked))
+        self.agents.write_text(self.agents.read_text() +
+                               "- linked — ../home-linked — https://github.com/example/home.git\n")
+        before = self.files()
+        self.cli("--permission", "linked", "Develop", success=False)
+        self.assertEqual(self.files(), before)
+
+    def test_git_environment_override_cannot_substitute_checkout_identity(self):
+        self.codex_version("0.200.0")
+        before = self.files()
+        self.environment["GIT_DIR"] = str(self.home / ".git")
+        self.environment["GIT_WORK_TREE"] = str(self.api)
+        self.cli("--permission", "api", "Develop", success=False)
+        self.assertEqual(self.files(), before)
+
+    def test_git_metadata_in_deny_repo_prevents_grant(self):
+        self.codex_version("0.200.0")
+        denied = self.repo("missing-secret")
+        self.git(denied, "-c", "user.name=Fixture", "-c",
+                 "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "Fixture")
+        linked = self.directory / "secret-linked"
+        self.git(denied, "worktree", "add", "-b", "derived-fixture", str(linked))
+        self.agents.write_text(self.agents.read_text() +
+            "- linked — ../secret-linked — https://github.com/example/missing-secret.git\n")
+        before = self.files()
+        self.cli("--permission", "linked", "Develop", success=False)
+        self.assertEqual(self.files(), before)
+
+    def test_higher_level_legacy_fallback_discloses_missing_effective_capability(self):
+        self.codex_version("0.100.0")
+        for level in ("Write", "Develop", "Full"):
+            with self.subTest(level=level):
+                plan = self.apply("--permission", "api", level)
+                self.assertEqual(plan["configMode"], "read-only")
+                self.assertTrue(plan["limitations"])
+                self.assertIn('sandbox_mode = "read-only"', self.config.read_text())
+                check = self.cli("--check", "api", "write")
+                self.assertTrue(check["decisionAllows"])
+                self.assertEqual(check["effectiveStatus"], "unverified")
+
+    def test_check_without_setup_or_unknown_operation_fails_closed(self):
+        before = self.files()
+        result = self.cli_result("--check", "api", "push")
+        if result.returncode == 0:
+            self.assertFalse(json.loads(result.stdout)["decisionAllows"])
+        self.assertEqual(self.files(), before)
+        self.apply("--permission", "api", "Full")
+        after = self.files()
+        self.cli("--check", "api", "arbitrary-command", success=False)
+        self.assertEqual(self.files(), after)
+
+    def test_operation_check_does_not_reuse_decision_after_navigation_drift(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Full")
+        self.agents.write_text(self.agents.read_text().replace("../api", "../missing-api"))
+        before = self.files()
+        result = self.cli_result("--check", "api", "push")
+        if result.returncode == 0:
+            self.assertFalse(json.loads(result.stdout)["decisionAllows"])
+        self.assertEqual(self.files(), before)
+
     def test_unapproved_or_stale_token_is_rejected_without_writes(self):
         options = ("--permission", "api", "Read")
         plan = self.cli(*options)

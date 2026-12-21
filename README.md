@@ -126,9 +126,9 @@ Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See 
 
 ## Configure Home Repository permissions
 
-Use [`$setup-home-repo-permissions`](skills/setup-home-repo-permissions/SKILL.md) from the Home repository. Review the registered aliases and approve each needed access decision. The setup previews the tracked `.agents/permissions.toml`, ignored `.codex/config.toml`, and any ignore change before applying. A missing decision defaults to Deny. Read targets are identity-checked. Denied targets are never inspected during permission setup.
+Use [`$setup-home-repo-permissions`](skills/setup-home-repo-permissions/SKILL.md) from the Home repository. Review the registered aliases and approve each needed access decision. The setup previews the tracked `.agents/permissions.toml`, ignored `.codex/config.toml`, and any ignore change before applying. A missing decision defaults to Deny. All non-Deny targets are identity-checked. Denied targets are never inspected during permission setup.
 
-The setup generates a read/deny permission profile when supported by the installed Codex CLI, or a legacy read-only sandbox setting with a Deny-read enforcement limitation. A new trusted session and runtime verification are required before claiming effective protection. Host policy and applicable workflow gates still govern all operations.
+The setup supports five cumulative levels: Deny, Read, Write, Develop and Full. Write permits ordinary file and approved test writes while protecting known Git metadata. Develop permits gated local Git operations, and Full permits separately approved remote delivery. A named permission profile requests exact read, deny and write paths on supported Codex CLI versions. Legacy read-only mode reports its Deny-read and elevated-write limitations. Use the Skill's --check helper for read-only policy decisions; it cannot establish actual runtime access or waive Gates. A new trusted session and runtime verification are required before claiming effective protection. Host policy and applicable workflow gates still govern all operations.
 
 ## Upgrade an existing project
 
