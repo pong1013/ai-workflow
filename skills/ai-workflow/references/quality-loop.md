@@ -8,6 +8,8 @@ Before delegation, assign disjoint paths or hunks and record them in the run env
 
 Use the [shared worker procedure](harness.md#workers) with the ticket inputs below. Apply [shared verification](harness.md#verification) after both workers return and after each repair.
 
+Before dispatch and each actual verification run, apply the [per-operation permission guard](home-permissions.md#repository-operations) for each affected repository. Check worker write/test capabilities, actual worktree and existing authority, and keep readonly scopes free of test execution that requires writes or the test capability. Pause blocked dependent work without cancelling independent permitted scopes.
+
 ## Dispatch ready tickets
 
 Resolve `schedulingPolicy.helper` from the installed controller and use this read-only command:

@@ -2,6 +2,8 @@
 
 GitHub Issues are the only supported tracker for this release.
 
+Check [tracker-only operation permissions](home-permissions.md#tracker-only-operations) before tracker reads, publishing each parent or ticket, relationship changes and deferred follow-ups. Assess the destination owner/repository independently of product scope, check exact tool and concrete domain and retain the existing tracker Gates.
+
 ## Canonical artifacts
 
 Deferred configuration follow-ups are a separate standalone GitHub issue type authorized only by the exact Exception decision. Record originating feature relationship, reason, provenance and exact path/hunk/hash evidence; keep them outside the current parent's child-ticket/dependency graph. Follow [delivery.md](delivery.md); neither receipt validation nor the current Ticket Breakdown Gate authorizes their publication, and publication cannot initiate a post-merge branch/run.

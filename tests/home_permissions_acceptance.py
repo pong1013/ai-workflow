@@ -139,6 +139,68 @@ class HomePermissionsAcceptance(unittest.TestCase):
             if path != Path("home/.gitignore"):
                 self.assertEqual(after[path], contents, path)
 
+    def test_narrow_checkpoint_directory_grant_requires_approved_setup_preview(self):
+        self.codex_version("0.200.0")
+        run_directory = self.home / ".agents/runs"
+        options = ("--permission", "api", "Read")
+        before = self.files()
+        preview = self.cli(*options)
+        self.assertEqual(preview["runtime"]["checkpointGrant"], "write")
+        self.assertTrue(preview["runtime"]["checkpointWillCreateDirectory"])
+        self.assertIn(".agents/runs", str(preview["runtime"]["checkpointPath"]))
+        self.assertFalse(run_directory.exists())
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", success=False)
+        self.cli(*options, "--apply", "--plan-token", "wrong", success=False)
+        self.assertFalse(run_directory.exists())
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"])
+        self.assertTrue(run_directory.is_dir())
+        self.assertEqual(self.git(self.home, "check-ignore", ".agents/runs/fictional-run.json").returncode, 0)
+        config = self.config.read_text()
+        self.assertIn(f'{json.dumps(str(run_directory))} = "write"', config)
+        for scope in (self.home, self.home / ".agents", self.home / ".git"):
+            self.assertNotIn(f'{json.dumps(str(scope))} = "write"', config)
+        self.assertEqual(self.git(self.home, "check-ignore", ".agents/permissions.toml", check=False).returncode, 1)
+        (run_directory / "fictional-run.json").write_text("{\"fixture\":true}\n")
+        before = self.files()
+        repeated = self.cli()
+        self.assertFalse(repeated["runtime"]["checkpointWillCreateDirectory"])
+        self.assertFalse(repeated["requiresConfirmation"])
+        self.assertEqual(self.files(), before)
+
+    def test_checkpoint_grant_rejects_symlink_tracked_checkpoint_and_ignore_negation(self):
+        self.codex_version("0.200.0")
+        run_directory = self.home / ".agents/runs"
+        run_directory.parent.mkdir()
+        run_directory.symlink_to(self.api, target_is_directory=True)
+        before = self.files()
+        self.cli("--permission", "api", "Read", success=False)
+        self.assertEqual(self.files(), before)
+        self.assertTrue(run_directory.is_symlink())
+        run_directory.unlink()
+        run_directory.mkdir()
+        checkpoint = run_directory / "tracked.json"
+        checkpoint.write_text("{}")
+        self.git(self.home, "add", "-f", ".agents/runs/tracked.json")
+        before = self.files()
+        self.cli("--permission", "api", "Read", success=False)
+        self.assertEqual(self.files(), before)
+        self.git(self.home, "rm", "--cached", ".agents/runs/tracked.json")
+        checkpoint.unlink()
+        (run_directory.parent / ".gitignore").write_text("!runs/\n!runs/*.json\n")
+        before = self.files()
+        self.cli("--permission", "api", "Read", success=False)
+        self.assertEqual(self.files(), before)
+
+    def test_legacy_profile_cannot_claim_checkpoint_write_grant(self):
+        self.codex_version("0.100.0")
+        plan = self.cli("--permission", "api", "Read")
+        self.assertEqual(plan["runtime"]["checkpointGrant"], "unsupported")
+        self.assertNotIn(str(self.home / ".agents/runs") + '" = "write"',
+                         json.dumps(plan["generated"]))
+        self.assertFalse((self.home / ".agents/runs").exists())
+
     def test_supported_codex_version_generates_path_specific_profile(self):
         self.codex_version("0.200.0")
         self.apply("--permission", "api", "Read")

@@ -139,3 +139,13 @@ Gates; the actual host enforces its effective restrictions. Never create test
 files in Read or Deny repositories or assume hooks, tools or connector access
 are sandbox-enforced. Known drift in one unrelated target does not prevent
 working with an independent, verified target.
+
+Full Workflow may retain its cross-repository run checkpoint within the launch
+Home. Permission Setup previews the exact ignored `.agents/runs/` directory and
+its narrow write rule under a supported named profile. It adds the specific
+ignore rule and creates the directory only through the exact approved apply
+when needed. It refuses a symlink or tracked file in that directory and rejects
+overlap with registered repositories or protected metadata. No Home product
+file or Git write is granted by the checkpoint rule. Legacy read-only mode
+reports the checkpoint grant as unsupported. The controller still requires the
+exact checkpoint Workspace authority and actual host capability before writing.

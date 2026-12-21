@@ -241,12 +241,37 @@ def profile_evidence(config: dict, route: list[dict]) -> dict:
             "network": profile.get("network"), "proxy": config.get("features", {}).get("network_proxy")}
 
 
+def home_profile_evidence(config: dict, root: str, routes: dict) -> dict:
+    path = Path(root)
+    separately_governed = {Path(hop["target"]["root"]) for route in routes.values() for hop in route}
+    separately_governed.update(Path(metadata) for route in routes.values() for hop in route
+                               for metadata in hop["gitMetadataPaths"])
+    if config.get("sandbox_mode") == "read-only":
+        return {"mode": "read-only", "selector": config.get("default_permissions"),
+                "legacyWorkspaceOverride": "sandbox_workspace_write" in config}
+    profile = config.get("permissions", {}).get("ai-workflow-home", {})
+    return {"mode": "profile", "selector": config.get("default_permissions"),
+            "legacyOverride": "sandbox_mode" in config or "sandbox_workspace_write" in config,
+            "profileKeys": sorted(profile),
+            "filesystem": {key: value for key, value in profile.get("filesystem", {}).items()
+                           if key.startswith((":", "~")) or key == "glob_scan_max_depth"
+                           or Path(key) == path or Path(key) in path.parents
+                           or (path in Path(key).parents
+                               and not any(child == Path(key) or child in Path(key).parents
+                                           for child in separately_governed))},
+            "workspaceRoot": profile.get("workspace_roots", {}).get(root),
+            "network": profile.get("network"),
+            "proxy": config.get("features", {}).get("network_proxy")}
+
+
 def manifest_bytes(identity: dict, routes: dict, preview: dict, config: bytes,
                    config_values: dict, hooks: bytes, shared: dict) -> bytes:
     result = {"schemaVersion": 1, "approvalAuthority": False, "repository": identity,
               "includedRoutes": preview["includedRoutes"], "shared": shared,
               "tools": preview["tools"], "hookHash": receipt_hash(hooks),
               "configHash": receipt_hash(config),
+              "checkpoint": {"path": preview["checkpointPath"], "grant": preview["checkpointGrant"]},
+              "homeConfiguration": home_profile_evidence(config_values, identity["root"], routes),
               "routes": {selector: {"ancestry": route, "configuration": profile_evidence(config_values, route)}
                          for selector, route in sorted(routes.items())}}
     result["checksum"] = receipt_hash(encode(result))

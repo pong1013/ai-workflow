@@ -15,6 +15,7 @@ Resolve `sharedHarness` relative to this Skill and require [references/harness.m
 
 Read only the references needed for the current stage:
 
+- Throughout Full Workflow, require the registered Home permission guard and follow [per-operation permission checks](references/home-permissions.md) at Preflight, Workspace, execution, verification, tracker, commit and both delivery boundaries. Recheck each affected scope before actual operations and on resume. A blocked scope and its dependents pause; independently verified unaffected work may continue under existing authorities.
 - Before creating a Feature Run, read [references/preflight.md](references/preflight.md) and require the registered [Feature project resolver](scripts/resolve_feature.py). A cross-repository run follows [references/multi-repository.md](references/multi-repository.md) throughout.
 - Before the first repository write or branch change, read [references/workspace-and-contract.md](references/workspace-and-contract.md).
 - Before recording a workspace baseline, importing setup evidence, recording a repository mutation, or reconciling configuration, read [references/configuration-reconciliation.md](references/configuration-reconciliation.md).
@@ -61,7 +62,7 @@ $grill-with-docs -> $to-spec -> $to-tickets -> $implement-spec/$tdd -> $code-rev
 
 ## Stop and resume
 
-Honor natural-language stopping points and return current artifacts without pretending the run is complete. On resume, verify repository identity, GitHub artifacts, current diff, branch, ticket relationships, approval provenance, the workspace baseline, and the mutation-ledger hash chain. A legacy checkpoint without valid provenance evidence remains unverified; never silently upgrade or infer its history. If current-task approval is unavailable, present a Resume Gate describing scope, entry stage, external effects, automatic worker work, ticket commits, and the separate Delivery Gate.
+Honor natural-language stopping points and return current artifacts without pretending the run is complete. On resume, recheck selected operation permissions and verify repository identity, GitHub artifacts, current diff, branch, ticket relationships, approval provenance, the workspace baseline, and the mutation-ledger hash chain. A legacy checkpoint without valid provenance evidence remains unverified; never silently upgrade or infer its history. If current-task approval is unavailable, present a Resume Gate describing scope, entry stage, external effects, automatic worker work, ticket commits, and the separate Delivery Gate.
 
 At an Exception Gate, pause affected workers. Pause all workers if their independence or continued authority cannot be established. Other verified unaffected scopes may continue in a multi-repository run as described in [multi-repository execution](references/multi-repository.md#workspace-evidence-and-parallel-review). Present the stage, blocker, attempts, evidence, options, recommendation, and impact. Include the ordered round ledger accumulated so far when the run stops. Ask one consequential decision question. Continue only when the decision supplies the missing authority or evidence. Stop a review loop when the same blocker repeats without materially new evidence or the scope has exhausted its three automatic retries. Resume cannot reset either test.
 

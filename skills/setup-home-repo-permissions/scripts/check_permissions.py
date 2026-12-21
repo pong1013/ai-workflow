@@ -93,7 +93,7 @@ def validate_policy_profile(config: dict, actual: dict, ancestry: list[dict]) ->
 
 
 def check(root: Path, selector: str, action: str, domain: str | None = None,
-          tool: str | None = None) -> dict:
+          tool: str | None = None, connector: bool = False) -> dict:
     outcome = result(selector, action)
     try:
         source = home_identity(root)["trackerRepository"]
@@ -143,7 +143,8 @@ def check(root: Path, selector: str, action: str, domain: str | None = None,
             raise SetupError("requested tool is outside the approved shared boundary")
         if actual["mode"] == "read-only":
             outcome["configurationStatus"] = "unsupported"
-            outcome["operationBlocked"] = action != "read" or domain is not None
+            outcome["operationBlocked"] = (action not in ({"read", "pr"} if connector else {"read"})
+                                           or domain is not None and not connector)
             outcome["reasons"].append("legacy read-only cannot enforce repository Deny, shared protection or write grants")
         else:
             outcome["configurationStatus"] = "matched"
@@ -153,8 +154,10 @@ def check(root: Path, selector: str, action: str, domain: str | None = None,
         evidence = outcome["sessionEvidence"]
         if evidence["profileMarker"] not in {None, "ai-workflow-home"}:
             outcome["reasons"].append("current profile marker differs from generated profile; verify current Session availability")
-        if evidence["networkDisabledMarker"] and domain:
+        if evidence["networkDisabledMarker"] and domain and not connector:
             outcome["reasons"].append("current Session reports network disabled; verify before network operation")
+        if connector:
+            outcome["reasons"].append("connector host access is independently authorized; command proxy does not govern it")
         outcome["reasons"].append("configuration and process markers do not prove current-session enforcement; existing Gates apply")
     except (SetupError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         outcome["configurationStatus"] = ("missing" if isinstance(error, SetupError) and

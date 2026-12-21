@@ -117,7 +117,7 @@ def validate_receipt(root: Path, receipt_path: Path, expected_token: str | None 
     # A fresh no-change plan re-renders every managed output from the live approved
     # decisions, navigation, target verification and preserved existing local config.
     preview, live, rendered, _ = plan(root, [], no_setup_options())
-    if preview["changes"] or any(live[path] != rendered[path] for path in OUTPUT_PATHS):
+    if preview["requiresConfirmation"] or any(live[path] != rendered[path] for path in OUTPUT_PATHS):
         raise SetupError("Home permission render-equivalence failed")
     for path in OUTPUT_PATHS:
         if receipt_hash(live[path]) != expected_outputs[path.as_posix()]:

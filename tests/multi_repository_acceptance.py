@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETUP = ROOT / "skills/setup-matt-pocock-skills/scripts/configure_repository.py"
 RESOLVER = ROOT / "skills/ai-workflow/scripts/resolve_feature.py"
 SCHEDULER = ROOT / "skills/ai-workflow/scripts/schedule_tickets.py"
+GUARD = ROOT / "skills/ai-workflow/scripts/permission_guard.py"
 
 
 class MultiRepositoryAcceptance(unittest.TestCase):
@@ -31,7 +33,8 @@ class MultiRepositoryAcceptance(unittest.TestCase):
 
     def cli(self, script, *args, accepted=True):
         result = subprocess.run([sys.executable, str(script), *map(str, args)],
-                                capture_output=True, text=True)
+                                capture_output=True, text=True,
+                                env=getattr(self, "guard_environment", None))
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(result.returncode == 0, accepted, result.stdout + result.stderr)
         return result.stdout
@@ -97,6 +100,266 @@ class MultiRepositoryAcceptance(unittest.TestCase):
                  "blockers": ["T01", "T02"], "issue": "example/home#23"},
             ],
         }
+
+    def profile_for_guard(self):
+        mock_bin = self.folder / "guard-bin"
+        mock_bin.mkdir(exist_ok=True)
+        codex = mock_bin / "codex"
+        codex.write_text("#!/bin/sh\nprintf '%s\\n' 'codex-cli 0.200.0'\n")
+        codex.chmod(0o755)
+        self.guard_environment = dict(os.environ)
+        self.guard_environment["PATH"] = str(mock_bin) + os.pathsep + self.guard_environment.get("PATH", "")
+
+    def guard(self, selection, repository, operation, *options):
+        path = self.folder / "guard-selection.json"
+        path.write_text(json.dumps(selection))
+        before = self.snapshot()
+        result = subprocess.run([sys.executable, "-B", str(GUARD), str(path), "--repository", repository,
+                                 "--operation", operation, *options],
+                                capture_output=True, text=True, env=getattr(self, "guard_environment", None))
+        self.assertNotIn("Traceback", result.stderr)
+        try:
+            parsed = json.loads(result.stdout)
+        except ValueError:
+            self.fail(result.stdout + result.stderr)
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(parsed["approvalAuthority"])
+        self.assertTrue(parsed["hostCapabilityRequired"])
+        return parsed
+
+    def test_full_stage_permissions_are_per_repository_and_never_supply_gate_authority(self):
+        self.profile_for_guard()
+        self.grant(self.home, "--permission", "api", "Write", "--permission", "web", "Develop",
+                   "--network-domain", "github.com", "--tool", "git", "Allow", "--tool", "gh", "Allow")
+        selected = self.resolve(self.home, "--target", "api", "--target", "web")
+        stages = {
+            "read-repository": (True, True),
+            "write-repository": (True, True),
+            "test-repository": (True, True),
+            "create-or-switch-feature-branch": (False, True),
+            "create-or-switch-feature-worktree": (False, True),
+            "create-ticket-worktree": (False, True),
+            "synchronize-ticket-worktree": (False, True),
+            "stage-ticket": (False, True),
+            "commit-ticket": (False, True),
+            "integrate-ticket-fast-forward": (False, True),
+            "push-draft-branch": (False, False),
+            "create-pull-request": (False, False),
+            "push-feature-branch": (False, False),
+            "update-pull-request": (False, False),
+            "mark-pull-request-ready": (False, False),
+        }
+        for operation, allowed in stages.items():
+            for repository, expected in zip(("example/backend", "example/frontend"), allowed):
+                with self.subTest(operation=operation, repository=repository):
+                    extra = (("--network-domain", "github.com", "--tool", "gh")
+                             if operation in {"create-pull-request", "update-pull-request", "mark-pull-request-ready"}
+                             else ("--network-domain", "github.com", "--tool", "git")
+                             if operation in {"push-draft-branch", "push-feature-branch"} else ())
+                    result = self.guard(selected, repository, operation, *extra)
+                    self.assertEqual(result["decisionAllows"], expected)
+                    self.assertEqual(result["operationBlocked"], not expected)
+                    if expected:
+                        self.assertEqual(result["effectiveStatus"], "unverified")
+        self.grant(self.home, "--permission", "web", "Full")
+        selected = self.resolve(self.home, "--target", "api", "--target", "web")
+        for operation, gate, tool in (
+            ("push-draft-branch", "draft-pr", "git"),
+            ("create-pull-request", "draft-pr", "gh"),
+            ("push-feature-branch", "delivery", "git"),
+            ("update-pull-request", "delivery", "gh"),
+            ("mark-pull-request-ready", "delivery", "gh"),
+        ):
+            result = self.guard(selected, "example/frontend", operation,
+                                "--network-domain", "github.com", "--tool", tool)
+            self.assertTrue(result["decisionAllows"])
+            self.assertFalse(result["operationBlocked"])
+            self.assertEqual(result["requiresGate"], gate)
+            self.assertEqual(result["effectiveStatus"], "unverified")
+            self.assertTrue(self.guard(selected, "example/frontend", operation,
+                                       "--network-domain", "other.example.test", "--tool", tool)["operationBlocked"])
+
+    def test_permission_guard_revalidates_only_affected_route_and_rejects_forged_scope(self):
+        self.profile_for_guard()
+        self.grant(self.home, "--permission", "api", "Develop", "--permission", "web", "Develop")
+        selected = self.resolve(self.home, "--target", "api", "--target", "web")
+        self.assertFalse(self.guard(selected, "example/backend", "commit-ticket")["operationBlocked"])
+        self.assertFalse(self.guard(selected, "example/frontend", "commit-ticket")["operationBlocked"])
+        # Changing one approved level invalidates that selection without blocking the unrelated route.
+        self.grant(self.home, "--permission", "api", "Read")
+        self.assertTrue(self.guard(selected, "example/backend", "commit-ticket")["operationBlocked"])
+        self.assertFalse(self.guard(selected, "example/frontend", "commit-ticket")["operationBlocked"])
+        for operation in ("write-repository", "push-feature-branch"):
+            self.assertTrue(self.guard(selected, "example/home", operation)["operationBlocked"])
+        forged = copy.deepcopy(selected)
+        forged["routes"][0]["selector"] = "web"
+        self.assertTrue(self.guard(forged, "example/backend", "commit-ticket")["operationBlocked"])
+        forged = copy.deepcopy(selected)
+        forged["projects"][0]["root"] = str(self.frontend)
+        self.assertTrue(self.guard(forged, "example/backend", "read-repository")["operationBlocked"])
+        forged["routes"][0]["root"] = str(self.frontend)
+        self.assertTrue(self.guard(forged, "example/backend", "read-repository")["operationBlocked"])
+        subprocess.run(["git", "-C", str(self.backend), "remote", "set-url", "origin",
+                        "https://github.com/other/backend.git"], check=True)
+        self.assertTrue(self.guard(selected, "example/backend", "read-repository")["operationBlocked"])
+        self.assertFalse(self.guard(selected, "example/frontend", "read-repository")["operationBlocked"])
+
+    def test_guard_binds_existing_linked_worktree_to_selected_git_identity(self):
+        self.profile_for_guard()
+        self.grant(self.home, "--permission", "api", "Develop")
+        selected = self.resolve(self.home, "--target", "api")
+        subprocess.run(["git", "-C", str(self.backend), "add", "AGENTS.md"], check=True)
+        subprocess.run(["git", "-C", str(self.backend), "-c", "user.name=Fixture",
+                        "-c", "user.email=fixture@example.test", "commit", "-qm", "fixture"], check=True)
+        linked = self.folder / "backend-worktree"
+        subprocess.run(["git", "-C", str(self.backend), "worktree", "add", "-q", "--detach", str(linked)], check=True)
+        genuine = self.guard(selected, "example/backend", "synchronize-ticket-worktree",
+                             "--workspace-root", str(linked))
+        self.assertFalse(genuine["operationBlocked"])
+        self.assertEqual(genuine["workspaceRoot"], str(linked))
+        self.assertEqual(genuine["effectiveStatus"], "unverified")
+        self.assertEqual(genuine["requiresGate"], "ticket-workspace-authority")
+        subprocess.run(["git", "-C", str(self.backend), "config", "extensions.worktreeConfig", "true"], check=True)
+        subprocess.run(["git", "-C", str(linked), "config", "--worktree", "remote.origin.pushurl",
+                        "https://github.com/other/backend.git"], check=True)
+        self.assertTrue(self.guard(selected, "example/backend", "synchronize-ticket-worktree",
+                                   "--workspace-root", str(linked))["operationBlocked"])
+        subprocess.run(["git", "-C", str(linked), "config", "--worktree", "--unset", "remote.origin.pushurl"], check=True)
+        for incorrect in (self.frontend, self.folder / "does-not-exist"):
+            bad = self.guard(selected, "example/backend", "synchronize-ticket-worktree",
+                             "--workspace-root", str(incorrect))
+            self.assertTrue(bad["operationBlocked"])
+        # A separate checkout with the same claimed GitHub remote is not a linked worktree.
+        impostor = self.configure("impostor", repository="example/backend")
+        self.assertTrue(self.guard(selected, "example/backend", "synchronize-ticket-worktree",
+                                   "--workspace-root", str(impostor))["operationBlocked"])
+        denied = self.folder / "denied-worktree"
+        subprocess.run(["git", "-C", str(self.backend), "worktree", "add", "-q", "--detach", str(denied)], check=True)
+        instructions = self.home / "AGENTS.md"
+        text = instructions.read_text()
+        pointer = next(line for line in text.splitlines() if "../backend" in line)
+        instructions.write_text(text.replace(pointer, pointer + "\n- denied — ../denied-worktree — https://github.com/example/denied.git"))
+        self.grant(self.home)
+        selected = self.resolve(self.home, "--target", "api")
+        self.assertTrue(self.guard(selected, "example/backend", "synchronize-ticket-worktree",
+                                   "--workspace-root", str(denied))["operationBlocked"])
+
+    def test_parent_tracker_destination_is_exact_and_not_a_product_write_grant(self):
+        self.profile_for_guard()
+        home, project, other = self.nested_fixture()
+        self.grant(project, "--network-domain", "github.com", "--tool", "gh", "Allow")
+        self.grant(home, "--network-domain", "github.com", "--tool", "gh", "Allow")
+        self.grant(home, "--include-route", "project/api", "--include-route", "project/web")
+        plan = self.plan()
+        plan.pop("specificationIssue")
+        for item in plan["tickets"]:
+            item.pop("issue", None)
+        selected = self.resolve(home, "--target", "project/api", "--target", "project/web", plan=plan)
+        self.assertEqual(selected["specification"]["repository"], "example/project")
+        self.assertNotIn("example/project", {row["repository"] for row in selected["projects"]})
+        remote = ("--network-domain", "github.com", "--tool", "gh")
+        parent = self.guard(selected, "example/project", "create-parent-specification-issue", *remote)
+        self.assertEqual(parent["action"], "read")
+        self.assertTrue(parent["decisionAllows"])
+        self.assertFalse(parent["operationBlocked"])
+        self.assertEqual(parent["requiresGate"], "specification")
+        self.assertEqual(parent["effectiveStatus"], "unverified")
+        connector = self.guard(selected, "example/project", "create-parent-specification-issue", *remote, "--connector")
+        self.assertFalse(connector["operationBlocked"])
+        self.assertEqual(connector["effectiveStatus"], "unverified")
+        self.assertIn("connector", " ".join(connector["reasons"]).lower())
+        self.assertTrue(self.guard(selected, "example/project", "create-parent-specification-issue",
+                                   "--tool", "gh", "--connector")["operationBlocked"])
+        for incorrect in ("example/nested-home", "example/backend", "example/other"):
+            self.assertTrue(self.guard(selected, incorrect, "create-parent-specification-issue", *remote)["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/project", "write-repository")["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/project", "create-parent-specification-issue")["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/project", "create-parent-specification-issue",
+                                   "--network-domain", "other.example.test", "--tool", "gh")["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/project", "create-parent-specification-issue",
+                                   "--network-domain", "github.com", "--tool", "unknown")["operationBlocked"])
+        single = self.guard(selected, "example/backend", "create-ticket-sub-issues", *remote, "--ticket-id", "T01")
+        self.assertFalse(single["operationBlocked"])
+        self.assertEqual(single["requiresGate"], "ticket-breakdown")
+        cross = self.guard(selected, "example/project", "create-ticket-sub-issues", *remote, "--ticket-id", "T03")
+        self.assertFalse(cross["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/backend", "create-ticket-sub-issues", *remote,
+                                   "--ticket-id", "T03")["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/project", "create-ticket-sub-issues", *remote,
+                                   "--ticket-id", "unknown")["operationBlocked"])
+        for tracker in ("example/project", "example/backend"):
+            link = self.guard(selected, tracker, "link-tracker-relationships", *remote, "--ticket-id", "T01")
+            self.assertFalse(link["operationBlocked"])
+            self.assertEqual(link["requiresGate"], "ticket-breakdown")
+        self.assertTrue(self.guard(selected, "example/frontend", "link-tracker-relationships", *remote,
+                                   "--ticket-id", "T01")["operationBlocked"])
+        forged = copy.deepcopy(selected)
+        forged["specification"]["repository"] = "example/nested-home"
+        self.assertTrue(self.guard(forged, "example/nested-home", "create-parent-specification-issue", *remote)["operationBlocked"])
+        # Tracker authorization is still tied to live navigation and policy.
+        self.grant(project, "--tool", "gh", "Deny")
+        self.assertTrue(self.guard(selected, "example/project", "create-parent-specification-issue", *remote)["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/backend", "create-ticket-sub-issues", *remote,
+                                   "--ticket-id", "T01")["operationBlocked"])
+
+    def test_checkpoint_guard_is_narrow_and_retains_workspace_authority(self):
+        self.profile_for_guard()
+        self.grant(self.home, "--permission", "api", "Develop", "--permission", "web", "Develop")
+        selected = self.resolve(self.home, "--target", "api", "--target", "web")
+        canonical_path = ".agents/runs/feature-123.json"
+        granted = self.guard(selected, "example/home", "write-run-checkpoint", "--checkpoint-path", canonical_path)
+        self.assertFalse(granted["operationBlocked"])
+        self.assertEqual(granted["requiresGate"], "feature-request-and-workspace")
+        self.assertEqual(granted["effectiveStatus"], "unverified")
+        self.assertTrue(self.guard(selected, "example/home", "write-repository")["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/home", "write-run-checkpoint")["operationBlocked"])
+        for invalid in (".agents/permissions.toml", ".git/config", ".agents/runs/../permissions.toml",
+                        ".agents/runs/feature-123.txt", str(self.home / canonical_path)):
+            self.assertTrue(self.guard(selected, "example/home", "write-run-checkpoint",
+                                       "--checkpoint-path", invalid)["operationBlocked"])
+        path = self.home / canonical_path
+        path.symlink_to(self.backend / "AGENTS.md")
+        self.assertTrue(self.guard(selected, "example/home", "write-run-checkpoint",
+                                   "--checkpoint-path", canonical_path)["operationBlocked"])
+        path.unlink()
+        path.write_text("{}")
+        subprocess.run(["git", "-C", str(self.home), "add", "-f", canonical_path], check=True)
+        self.assertTrue(self.guard(selected, "example/home", "write-run-checkpoint",
+                                   "--checkpoint-path", canonical_path)["operationBlocked"])
+        subprocess.run(["git", "-C", str(self.home), "rm", "--cached", canonical_path], check=True,
+                       capture_output=True)
+        path.unlink()
+        config = self.home / ".codex/config.toml"
+        original = config.read_text()
+        config.write_text(original.replace(f'{json.dumps(str(path.parent))} = "write"',
+                                           f'{json.dumps(str(path.parent))} = "read"'))
+        self.assertTrue(self.guard(selected, "example/home", "write-run-checkpoint",
+                                   "--checkpoint-path", canonical_path)["operationBlocked"])
+        for drift in (
+            original.replace('[permissions.ai-workflow-home.filesystem]',
+                             '[permissions.ai-workflow-home]\nextends = ":workspace"\n[permissions.ai-workflow-home.filesystem]'),
+            original.replace(f'{json.dumps(str(self.home))} = true\n', ""),
+            original.replace('"**/.env" = "deny"', '"**/.env" = "read"'),
+            original.replace('[permissions.ai-workflow-home.filesystem]',
+                             '[permissions.ai-workflow-home.filesystem]\n' + json.dumps(str(self.home / "AGENTS.md")) + ' = "write"'),
+        ):
+            self.assertNotEqual(drift, original)
+            config.write_text(drift)
+            self.assertTrue(self.guard(selected, "example/home", "write-run-checkpoint",
+                                       "--checkpoint-path", canonical_path)["operationBlocked"])
+        self.assertTrue(self.guard(selected, "example/home", "create-or-switch-feature-branch")["operationBlocked"])
+
+    def test_standalone_guard_preserves_existing_authority_without_synthetic_full(self):
+        standalone = self.resolve(self.backend)
+        for operation, gate in (("write-repository", "approved-work-scope"),
+                                ("commit-ticket", "ticket-commit-authority"),
+                                ("push-feature-branch", "delivery")):
+            extra = ("--network-domain", "github.com", "--tool", "git") if operation == "push-feature-branch" else ()
+            result = self.guard(standalone, "example/backend", operation, *extra)
+            self.assertIsNone(result["decisionAllows"])
+            self.assertEqual(result["effectiveStatus"], "unverified")
+            self.assertEqual(result["requiresGate"], gate)
+        self.assertTrue(self.guard(standalone, "example/frontend", "write-repository")["operationBlocked"])
 
     def test_standalone_and_single_home_selection(self):
         standalone = self.resolve(self.backend)
@@ -328,6 +591,46 @@ class MultiRepositoryAcceptance(unittest.TestCase):
 
 
 class MultiRepoStateAcceptance(unittest.TestCase):
+    def test_permission_guard_registry_is_validated_without_replacing_existing_gate_authority(self):
+        model = json.loads((ROOT / "skills/ai-workflow/references/state-machine.json").read_text())
+        operations = model["homePermissionPolicy"]["operations"]
+        self.assertTrue({row["operation"] for row in model["externalOperations"]} <= set(operations))
+        self.assertEqual(operations["read-repository"], {"action": "read", "target": "content"})
+        self.assertEqual(operations["test-repository"], {"action": "test", "target": "content"})
+        self.assertEqual(operations["create-parent-specification-issue"], {"action": "read", "target": "tracker"})
+        self.assertEqual(operations["write-run-checkpoint"], {"action": "write", "target": "checkpoint"})
+        self.assertEqual(operations["push-feature-branch"], {"action": "push", "target": "content"})
+        authority = {row["operation"]: row["authorizedBy"] for row in model["externalOperations"]}
+        for operation, gate in (("create-parent-specification-issue", "specification"),
+                                ("create-ticket-sub-issues", "ticket-breakdown"),
+                                ("create-or-switch-feature-worktree", "workspace"),
+                                ("write-run-checkpoint", "feature-request-and-workspace"),
+                                ("write-repository", "approved-work-scope"),
+                                ("synchronize-ticket-worktree", "ticket-workspace-authority"),
+                                ("commit-ticket", "ticket-commit-authority"),
+                                ("integrate-ticket-fast-forward", "ticket-integration-authority"),
+                                ("push-draft-branch", "draft-pr"),
+                                ("push-feature-branch", "delivery")):
+            self.assertEqual(authority[operation], gate)
+        validator = ROOT / "scripts/validate_state_machine.py"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state-machine.json"
+            for mutation in (
+                lambda m: None,
+                lambda m: m.pop("homePermissionPolicy"),
+                lambda m: m["homePermissionPolicy"]["operations"].pop("synchronize-ticket-worktree"),
+                lambda m: m["homePermissionPolicy"]["operations"]["commit-ticket"].update(action="write"),
+                lambda m: m["homePermissionPolicy"]["operations"]["create-parent-specification-issue"].update(target="content"),
+                lambda m: m["homePermissionPolicy"]["operations"]["write-run-checkpoint"].update(target="content"),
+            ):
+                draft = copy.deepcopy(model)
+                mutation(draft)
+                path.write_text(json.dumps(draft))
+                result = subprocess.run([sys.executable, str(validator), str(path)],
+                                        capture_output=True, text=True)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(result.returncode == 0, draft == model, result.stdout + result.stderr)
+
     def test_exact_multi_repo_policy_rejects_scope_and_authority_drift(self):
         model = json.loads((ROOT / "skills/ai-workflow/references/state-machine.json").read_text())
         policy = model["multiRepositoryPolicy"]

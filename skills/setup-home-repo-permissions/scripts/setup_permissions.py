@@ -32,6 +32,7 @@ CONFIG = Path(".codex/config.toml")
 IGNORE = Path(".gitignore")
 AGENTS = Path("AGENTS.md")
 MATT_RECEIPT_PATH = Path(".agents/setup/receipt.json")
+CHECKPOINT_DIRECTORY = Path(".agents/runs")
 IGNORE_CONTEXT = (Path(".codex/.gitignore"), Path(".agents/.gitignore"),
                   Path(".agents/setup/.gitignore"))
 CAPABILITIES = {
@@ -99,6 +100,22 @@ def digest(data: bytes) -> str:
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+
+
+def checkpoint_directory(root: Path) -> bool:
+    """Check only the ignored runtime directory itself and Git tracking state."""
+    directory = root / CHECKPOINT_DIRECTORY
+    for path in (directory.parent, directory):
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise SetupError("Home checkpoint directory traverses a symlink or non-directory")
+    tracked = git(root, "ls-files", "--", CHECKPOINT_DIRECTORY.as_posix() + "/")
+    if tracked.returncode or tracked.stdout:
+        raise SetupError("Home checkpoint directory must contain no tracked files")
+    return directory.exists()
+
+
+def checkpoint_ignored(root: Path) -> bool:
+    return git(root, "check-ignore", "--quiet", CHECKPOINT_DIRECTORY.as_posix() + "/").returncode == 0
 
 
 def verify_identity(root: Path, expected: str | None = None, remote_name: str = "origin") -> str:
@@ -550,10 +567,13 @@ def probe_ignores(content: bytes, old: dict) -> dict:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(old[path])
         result = {}
-        for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS, DECISIONS):
+        for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS, DECISIONS, CHECKPOINT_DIRECTORY):
             target = probe / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.touch()
+            if path == CHECKPOINT_DIRECTORY:
+                target.mkdir()
+            else:
+                target.touch()
             ignored = git(probe, "-c", "core.excludesFile=/dev/null",
                           "check-ignore", "--no-index", "--quiet", path.as_posix())
             if ignored.returncode not in {0, 1}:
@@ -566,13 +586,13 @@ def render_ignore(old: dict) -> bytes:
     original = old[IGNORE]
     candidate = original or b""
     current = probe_ignores(candidate, old)
-    for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS):
+    for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS, CHECKPOINT_DIRECTORY):
         if not current[path] or original is None:
             if candidate and not candidate.endswith(b"\n"):
                 candidate += b"\n"
-            candidate += ("/" + path.as_posix() + "\n").encode("utf-8")
+            candidate += ("/" + path.as_posix() + ("/" if path == CHECKPOINT_DIRECTORY else "") + "\n").encode("utf-8")
     verified = probe_ignores(candidate, old)
-    if any(not verified[path] for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS)) or verified[DECISIONS]:
+    if any(not verified[path] for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS, CHECKPOINT_DIRECTORY)) or verified[DECISIONS]:
         raise SetupError("proposed Git ignore rules conflict with tracked policy or ignored local setup files")
     return candidate
 
@@ -751,6 +771,17 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
         root, identity, pointers, descriptions, records, shared,
         load_manifest(old[RUNTIME]), args, rules, workspace_roots, exception_rules)
     mode = config_mode()
+    checkpoint_exists = checkpoint_directory(root)
+    checkpoint = root / CHECKPOINT_DIRECTORY
+    if any(paths_overlap(checkpoint, Path(path)) for path in rules) or any(
+            paths_overlap(checkpoint, path) for path in home_metadata):
+        raise SetupError("Home checkpoint directory overlaps a registered repository or Git metadata")
+    if mode == "profile":
+        rules[str(checkpoint)] = "write"
+    runtime["checkpointPath"] = CHECKPOINT_DIRECTORY.as_posix() + "/"
+    runtime["checkpointGrant"] = "write" if mode == "profile" else "unsupported"
+    runtime["checkpointDirectoryPresentBefore"] = checkpoint_exists
+    runtime["checkpointWillCreateDirectory"] = not checkpoint_exists and mode == "profile"
     ignored = git(root, "check-ignore", "--quiet", str(DECISIONS))
     if ignored.returncode != 1:
         raise SetupError("permission decisions must be trackable; check Git ignore rules")
@@ -792,7 +823,7 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                      else matt_before)
     payload = {"home": home, "root": str(root), "remoteName": identity["remoteName"], "repositories": descriptions,
                "repositoryChanges": changed_repositories, "sharedChanges": shared_delta,
-               "requiresConfirmation": bool(changes), "localConfigChange": config_change,
+               "requiresConfirmation": bool(changes) or runtime["checkpointWillCreateDirectory"], "localConfigChange": config_change,
                "receiptPath": RECEIPT_PATH.as_posix(), "receiptWillWrite": durable_mutations,
                "runtime": runtime,
                "mattSetupReceipt": {"path": MATT_RECEIPT_PATH.as_posix(), "beforeStatus": matt_before,
@@ -805,7 +836,7 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                              "codexManagedSections": managed,
                              "gitignoreRule": "/.codex/config.toml",
                              "permissionReceiptIgnoreRule": "/" + RECEIPT_PATH.as_posix(),
-                             "runtimeIgnoreRules": ["/" + path.as_posix() for path in (HOOKS, RUNTIME)]},
+                             "runtimeIgnoreRules": ["/" + path.as_posix() for path in (HOOKS, RUNTIME)] + ["/" + CHECKPOINT_DIRECTORY.as_posix() + "/"]},
                "limitations": LIMITATIONS + (["Installed Codex permission profiles could not be confirmed; "
                    "legacy read-only sandbox cannot enforce per-repository Deny reads, sensitive path restrictions or exceptions, network allowlists, or Write, Develop, or Full write/Git capabilities."]
                    if mode == "read-only" else []), "configMode": mode,
@@ -835,7 +866,7 @@ def atomic_write(target: Path, data: bytes) -> None:
             os.unlink(temporary)
 
 
-def apply(root: Path, old: dict, outputs: dict, binding: dict) -> bool:
+def apply(root: Path, old: dict, outputs: dict, binding: dict, checkpoint_expected: bool) -> bool:
     from permissions_receipt import validate_receipt
 
     receipt = receipt_bytes(binding["repository"], binding, old, outputs)
@@ -845,12 +876,14 @@ def apply(root: Path, old: dict, outputs: dict, binding: dict) -> bool:
     if receipt is not None:
         planned[RECEIPT_PATH] = receipt
     written = []
+    checkpoint_created = False
     parents = {parent for path in planned for parent in path.parents if parent != Path(".")}
     existing_dirs = {parent for parent in parents if (root / parent).exists()}
 
     def require_current_inputs() -> None:
         identities, contents = input_snapshot(root)
-        if identities != expected_ids or contents != expected:
+        if (identities != expected_ids or contents != expected
+                or checkpoint_directory(root) != checkpoint_expected):
             raise SetupError("approved setup inputs changed during apply")
 
     def write(path: Path, data: bytes) -> None:
@@ -873,16 +906,26 @@ def apply(root: Path, old: dict, outputs: dict, binding: dict) -> bool:
             if git(root, "check-ignore", "--quiet", path.as_posix()).returncode != 0:
                 raise SetupError(f"local permission configuration is not effectively ignored: {path}")
         require_current_inputs()
+        directory_exists = checkpoint_directory(root)
+        if not checkpoint_ignored(root):
+            raise SetupError("Home checkpoint directory is not effectively ignored")
+        applied_config = validate_config(read_target(root, CONFIG))
+        if applied_config.get("default_permissions") == "ai-workflow-home" and not directory_exists:
+            (root / CHECKPOINT_DIRECTORY).mkdir()
+            checkpoint_created = True
+            checkpoint_expected = True
         decision_records(read_target(root, DECISIONS))
         validate_config(read_target(root, CONFIG))
         if receipt is not None:
             write(RECEIPT_PATH, receipt)
             validate_receipt(root, root / RECEIPT_PATH, plan_token(binding))
-        elif written:
+        elif written or checkpoint_created:
             fresh, _, _, _ = plan(root, [], no_setup_options())
             if fresh["changes"]:
                 raise SetupError("local permission configuration render-equivalence failed")
         require_current_inputs()
+        if applied_config.get("default_permissions") == "ai-workflow-home" and not checkpoint_directory(root):
+            raise SetupError("approved Home checkpoint directory disappeared during apply")
     except (SetupError, OSError, UnicodeError) as original:
         incomplete = []
         for path in reversed(written):
@@ -897,6 +940,11 @@ def apply(root: Path, old: dict, outputs: dict, binding: dict) -> bool:
                     atomic_write(root / path, old[path])
             except (SetupError, OSError):
                 incomplete.append(str(path))
+        if checkpoint_created:
+            try:
+                (root / CHECKPOINT_DIRECTORY).rmdir()
+            except OSError:
+                incomplete.append(CHECKPOINT_DIRECTORY.as_posix())
         for parent in sorted(parents - existing_dirs, key=lambda path: len(path.parts), reverse=True):
             try:
                 (root / parent).rmdir()
@@ -950,7 +998,7 @@ def main() -> None:
         if args.apply:
             if not hmac.compare_digest(args.plan_token, preview["planToken"]):
                 raise SetupError("approved plan does not match the current preview")
-            if apply(root, old, outputs, binding):
+            if apply(root, old, outputs, binding, preview["runtime"]["checkpointDirectoryPresentBefore"]):
                 preview["receipt"] = RECEIPT_PATH.as_posix()
             matt = preview["mattSetupReceipt"]
             matt_after = matt_receipt_status(root, old[MATT_RECEIPT_PATH] is not None)

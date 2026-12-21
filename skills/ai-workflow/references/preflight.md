@@ -46,6 +46,8 @@ checkout. If effective access is unavailable, report the limitation and stop
 the affected operation. Keep the existing Gates and host restrictions for
 every operation.
 
+For Full Workflow the controller invokes the registered [per-operation guard](home-permissions.md) using the canonical selection JSON. Check `read-repository` for each selected target and recheck the required operation before each subsequent authority boundary. Tracker-only routing follows the same guard without granting product write scope. Standalone selection keeps its existing host capability and workflow authority checks.
+
 ## Check repository evidence
 
 1. Resolve the current repository root and read applicable `AGENTS.md` and `CLAUDE.md` instructions.
