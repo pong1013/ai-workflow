@@ -85,6 +85,7 @@ skills/grill-with-docs
 skills/grilling
 skills/implement
 skills/implement-spec
+skills/setup-home-repo-permissions
 skills/setup-matt-pocock-skills
 skills/tdd
 skills/to-spec
@@ -94,8 +95,8 @@ Review and pin one source commit for the complete set first.
 Review the Matt Pocock provenance and adaptations in UPSTREAM.md.
 Do not modify the current repository.
 Use one multi-path installer invocation with that pinned ref and a temporary
-staging destination. Validate all 12 staged Skills before changing USER scope.
-Preflight all 12 final destinations and stop before promotion if any exists.
+staging destination. Validate all 13 staged Skills before changing USER scope.
+Preflight all 13 final destinations and stop before promotion if any exists.
 If a legacy ship-feature Skill exists, move only that directory to a clearly
 named recoverable backup outside the live USER skills directory (for example,
 $CODEX_HOME/skill-backups/ship-feature-<timestamp>) after staging succeeds and
@@ -109,7 +110,7 @@ Installation makes the Skills available globally. It does not configure or modif
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
 
-For an existing USER installation, first review and pin the new complete source set, stage all twelve Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
+For an existing USER installation, first review and pin the new complete source set, stage all thirteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
 
 ## Choose your starting point
 
@@ -122,6 +123,12 @@ Keep project-specific instructions, verification and trackers in those checkouts
 ```
 
 Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for the format. Start a session in Home and name the project, for example `$ai-workflow Add a health endpoint to api`. The controller checks the local checkout against its GitHub identity, then loads relevant instructions. For a cross-project feature, explicitly name every affected project in one session, for example `$ai-workflow Add OAuth to api and web`. The controller resolves both setup identities, routes a multi-project specification to Home and each ticket to its affected tracker (Home for multi-project tickets), and records fully qualified Issue identities. One controller retains repository-specific workspaces, progress, verification and review. Review an available repository independently while other safe work continues where the harness supports it. See [cross-repository workflow](skills/ai-workflow/references/multi-repository.md). Project conventions override Home defaults. Safety restrictions always apply together. Missing or conflicting evidence stops the workflow before writes.
+
+## Configure Home Repository permissions
+
+Use [`$setup-home-repo-permissions`](skills/setup-home-repo-permissions/SKILL.md) from the Home repository. Review the registered aliases and approve each needed access decision. The setup previews the tracked `.agents/permissions.toml`, ignored `.codex/config.toml`, and any ignore change before applying. A missing decision defaults to Deny. Read targets are identity-checked. Denied targets are never inspected during permission setup.
+
+The setup generates a read/deny permission profile when supported by the installed Codex CLI, or a legacy read-only sandbox setting with a Deny-read enforcement limitation. A new trusted session and runtime verification are required before claiming effective protection. Host policy and applicable workflow gates still govern all operations.
 
 ## Upgrade an existing project
 

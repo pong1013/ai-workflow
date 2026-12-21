@@ -18,6 +18,7 @@ EXPECTED_SKILLS=(
   grilling
   implement
   implement-spec
+  setup-home-repo-permissions
   setup-matt-pocock-skills
   tdd
   to-spec
@@ -2129,6 +2130,7 @@ run_test "Delivery validates concrete Git residuals and approved standalone defe
 run_test "Reconciliation preserves proven canceled action histories and rejects forged anchors" python3 "${ROOT_DIR}/tests/cancellation_acceptance.py"
 run_test "Reconciliation validates commit-relative history and approved knowledge ownership" python3 "${ROOT_DIR}/tests/commit_history_acceptance.py"
 run_test "runtime safety contract is wired" test_runtime_safety_contract
+run_test "standalone Home permission setup observes authorization and approved changes" python3 -B "${ROOT_DIR}/tests/home_permissions_acceptance.py"
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
 
 echo "${tests_run} tests, ${failures} failures"
