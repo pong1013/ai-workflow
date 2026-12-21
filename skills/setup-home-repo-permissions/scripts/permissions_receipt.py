@@ -13,7 +13,8 @@ from configure_repository import SetupError, canonical_json, changed_hunks, sha2
 RECEIPT_PATH = Path(".agents/setup/home-permissions-receipt.json")
 RECEIPT_KIND = "home-repo-permissions"
 DURABLE_PATHS = {Path(".agents/permissions.toml"), Path(".gitignore")}
-OUTPUT_PATHS = DURABLE_PATHS | {Path(".codex/config.toml")}
+OUTPUT_PATHS = DURABLE_PATHS | {Path(".codex/config.toml"), Path(".codex/hooks.json"),
+                                Path(".agents/setup/home-permissions-runtime.json")}
 
 
 def receipt_hash(content: bytes) -> str:

@@ -67,7 +67,8 @@ class ProjectResolution(unittest.TestCase):
         return argv
 
     def delegated_cli(self, argv, *args, success=True):
-        result = subprocess.run([*argv, *args], text=True, capture_output=True)
+        result = subprocess.run([*argv, *args], text=True, capture_output=True,
+                                env=getattr(self, "runtime_environment", None))
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         return json.loads(result.stdout) if success else result
@@ -410,6 +411,292 @@ class ProjectResolution(unittest.TestCase):
                          "project/API", "project/api/extra", "project/"):
             with self.subTest(selector=selector):
                 self.cli("resolve_project.py", home, "--target", selector, success=False)
+        self.assertEqual(self.snapshot(), before)
+
+    def runtime_profile(self, version="0.200.0"):
+        mock_bin = self.folder / "runtime-bin"
+        mock_bin.mkdir(exist_ok=True)
+        binary = mock_bin / "codex"
+        binary.write_text(f"#!/bin/sh\nprintf '%s\\n' 'codex-cli {version}'\n")
+        binary.chmod(0o755)
+        self.runtime_environment = dict(os.environ)
+        self.runtime_environment["PATH"] = str(mock_bin) + os.pathsep + self.runtime_environment.get("PATH", "")
+
+    def runtime_command(self, home):
+        script = ROOT / "skills/setup-home-repo-permissions/scripts/check_permissions.py"
+        return [sys.executable, "-B", str(script), str(home)]
+
+    def runtime_check(self, home, selector, action, *args):
+        result = subprocess.run(self.runtime_command(home) + ["--target", selector, "--action", action, *args],
+                                text=True, capture_output=True,
+                                env=getattr(self, "runtime_environment", None))
+        self.assertNotIn("Traceback", result.stderr)
+        try:
+            diagnostic = json.loads(result.stdout)
+        except ValueError:
+            self.fail(result.stdout + result.stderr)
+        self.assertIn("operationBlocked", diagnostic)
+        return diagnostic
+
+    def runtime_setup(self, home, *args, apply=True):
+        script = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        argv = [sys.executable, "-B", str(script), str(home)]
+        preview = self.delegated_cli(argv, *args)
+        if apply:
+            self.delegated_cli(argv, *args, "--apply", "--plan-token", preview["planToken"])
+        return preview
+
+    def test_runtime_diagnostic_is_read_only_and_does_not_infer_effective_authority(self):
+        self.runtime_profile()
+        home = self.home()
+        before = self.snapshot()
+        allowed = self.runtime_check(home, "api", "read")
+        self.assertTrue(allowed["decisionAllows"])
+        self.assertEqual(allowed["configurationStatus"], "matched")
+        self.assertEqual(allowed["effectiveStatus"], "unverified")
+        self.assertFalse(allowed["operationBlocked"])
+        self.assertEqual(allowed["sessionEvidence"]["authority"], "informational-only")
+        self.assertEqual(allowed["sessionEvidence"]["hookTrust"], "unverified")
+        denied = self.runtime_check(home, "api", "write")
+        self.assertFalse(denied["decisionAllows"])
+        self.assertTrue(denied["operationBlocked"])
+        self.assertEqual(denied["effectiveStatus"], "denied-by-decision")
+        self.assertEqual(self.snapshot(), before)
+        self.runtime_environment["CODEX_SESSION_ID"] = "fixture-untrusted-marker"
+        self.runtime_environment["CODEX_PERMISSION_PROFILE"] = "ai-workflow-home"
+        self.runtime_environment["CODEX_SANDBOX"] = "workspace-write"
+        self.assertEqual(self.runtime_check(home, "api", "read")["effectiveStatus"], "unverified")
+        self.assertTrue(self.runtime_check(home, "api", "write")["operationBlocked"])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_session_start_registration_preserves_custom_hook_and_never_trusts_itself(self):
+        self.runtime_profile()
+        home = self.home(approved=False)
+        local_hooks = home / ".codex/hooks.json"
+        local_hooks.parent.mkdir()
+        custom = {"matcher": "startup", "hooks": [{"type": "command",
+                                                   "command": "printf fixture-not-executed"}]}
+        local_hooks.write_text(json.dumps({"hooks": {"SessionStart": [custom]}}))
+        plan = self.runtime_setup(home, "--permission", "api", "Read")
+        self.assertTrue(plan["runtime"]["hookTrustRequired"])
+        hooks = json.loads(local_hooks.read_text())
+        self.assertIn(custom, hooks["hooks"]["SessionStart"])
+        self.assertIn("check_permissions.py", json.dumps(hooks))
+        self.assertNotIn("trust_level", (home / ".codex/config.toml").read_text())
+        self.assertEqual(subprocess.run(["git", "-C", str(home), "check-ignore", ".codex/hooks.json"],
+                                        capture_output=True).returncode, 0)
+        transcript = self.folder / "synthetic-transcript.txt"
+        transcript.write_text("SYNTHETIC_PRIVATE_TRANSCRIPT_MUST_NOT_BE_READ")
+        before = self.snapshot()
+        payload = {"hook_event_name": "SessionStart", "session_id": "fixture-session",
+                   "cwd": str(self.api), "source": "startup", "permission_mode": "bypassPermissions",
+                   "transcript_path": str(transcript)}
+        result = subprocess.run(self.runtime_command(home) + ["--session-start"],
+                                input=json.dumps(payload), text=True, capture_output=True,
+                                env=self.runtime_environment)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        advisory = json.loads(result.stdout)
+        self.assertEqual(advisory["hookSpecificOutput"]["hookEventName"], "SessionStart")
+        self.assertIn("unverified", json.dumps(advisory).lower())
+        self.assertNotIn("SYNTHETIC_PRIVATE_TRANSCRIPT", result.stdout + result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_route_drift_blocks_only_affected_repo_but_shared_config_drift_blocks_both(self):
+        self.runtime_profile()
+        web = self.configure("web")
+        home = self.configure("runtime-home", "--home-project", "api", "../api", "example/api",
+                              "--home-project", "web", "../web", "example/web")
+        self.grant_permissions(home, "--permission", "api", "Develop", "--permission", "web", "Read")
+        self.assertFalse(self.runtime_check(home, "api", "commit")["operationBlocked"])
+        self.assertFalse(self.runtime_check(home, "web", "read")["operationBlocked"])
+        config = home / ".codex/config.toml"
+        original = config.read_text()
+        config.write_text(original.replace(f'{json.dumps(str(self.api))} = "write"',
+                                           f'{json.dumps(str(self.api))} = "read"'))
+        self.assertTrue(self.runtime_check(home, "api", "commit")["operationBlocked"])
+        self.assertFalse(self.runtime_check(home, "web", "read")["operationBlocked"])
+        config.write_text(original.replace(f'{json.dumps(str(home))} = "read"',
+                                           f'{json.dumps(str(home))} = "write"'))
+        self.assertTrue(self.runtime_check(home, "web", "read")["operationBlocked"])
+        config.write_text(original)
+        subprocess.run(["git", "-C", str(self.api), "remote", "set-url", "origin",
+                        "https://github.com/other/api.git"], check=True)
+        before = self.snapshot()
+        self.assertTrue(self.runtime_check(home, "api", "commit")["operationBlocked"])
+        self.assertEqual(self.runtime_check(home, "api", "commit")["configurationStatus"], "drift")
+        self.assertFalse(self.runtime_check(home, "web", "read")["operationBlocked"])
+        self.assertEqual(self.runtime_check(home, "web", "read")["configurationStatus"], "matched")
+        self.assertEqual(self.snapshot(), before)
+        config = home / ".codex/config.toml"
+        config.write_text(config.read_text().replace('enabled = false', 'enabled = true'))
+        before = self.snapshot()
+        web_result = self.runtime_check(home, "web", "read")
+        self.assertTrue(web_result["operationBlocked"])
+        self.assertEqual(web_result["configurationStatus"], "drift")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_missing_runtime_manifest_or_hook_is_reported_not_auto_repaired(self):
+        self.runtime_profile()
+        home = self.home()
+        hooks = home / ".codex/hooks.json"
+        before_hooks = hooks.read_bytes()
+        hooks.unlink()
+        before = self.snapshot()
+        result = self.runtime_check(home, "api", "read")
+        self.assertIn("hook", json.dumps(result).lower())
+        self.assertEqual(self.snapshot(), before)
+        hooks.write_bytes(before_hooks)
+        manifest = home / ".agents/setup/home-permissions-runtime.json"
+        manifest.unlink()
+        before = self.snapshot()
+        result = self.runtime_check(home, "api", "read")
+        self.assertTrue(result["operationBlocked"])
+        self.assertEqual(result["configurationStatus"], "missing")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_legacy_runtime_reports_unsupported_write_and_no_capability_elevation(self):
+        self.runtime_profile("0.100.0")
+        home = self.home(approved=False)
+        self.grant_permissions(home, "--permission", "api", "Full")
+        result = self.runtime_check(home, "api", "write")
+        self.assertTrue(result["decisionAllows"])
+        self.assertTrue(result["operationBlocked"])
+        self.assertEqual(result["configurationStatus"], "unsupported")
+        self.assertNotEqual(result["effectiveStatus"], "verified")
+
+    def test_nested_runtime_grant_requires_separate_approval_and_owner_policy_remains_source(self):
+        self.runtime_profile()
+        home, project = self.nested_home()
+        policy = home / ".agents/permissions.toml"
+        root_policy = policy.read_bytes()
+        child_before = {path: contents for path, contents in self.snapshot().items()
+                        if project in path.parents or self.api in path.parents}
+        initial = self.runtime_check(home, "project/api", "commit")
+        self.assertTrue(initial["operationBlocked"])
+        self.assertTrue(initial["decisionAllows"])
+        before = self.snapshot()
+        preview = self.runtime_setup(home, "--include-route", "project/api", apply=False)
+        self.assertIn("project/api", json.dumps(preview["runtime"]["includedRoutes"]))
+        self.assertTrue(preview["requiresConfirmation"])
+        self.assertEqual(self.snapshot(), before)
+        script = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        argv = [sys.executable, "-B", str(script), str(home)]
+        self.delegated_cli(argv, "--include-route", "project/api", "--apply", success=False)
+        current = self.delegated_cli(argv)
+        self.delegated_cli(argv, "--include-route", "project/api", "--apply",
+                           "--plan-token", current["planToken"], success=False)
+        self.assertEqual(self.snapshot(), before)
+        self.delegated_cli(argv, "--include-route", "project/api", "--apply",
+                           "--plan-token", preview["planToken"])
+        self.assertEqual(policy.read_bytes(), root_policy)
+        self.assertEqual({path: contents for path, contents in self.snapshot().items()
+                          if project in path.parents or self.api in path.parents}, child_before)
+        config = (home / ".codex/config.toml").read_text()
+        self.assertIn(f'{json.dumps(str(self.api))} = "write"', config)
+        manifest_path = home / ".agents/setup/home-permissions-runtime.json"
+        manifest = json.loads(manifest_path.read_text())
+        self.assertFalse(manifest["approvalAuthority"])
+        self.assertIn("project/api", json.dumps(manifest["includedRoutes"]))
+        self.assertEqual(subprocess.run(["git", "-C", str(home), "check-ignore",
+                                        ".agents/setup/home-permissions-runtime.json"],
+                                        capture_output=True).returncode, 0)
+        allowed = self.runtime_check(home, "project/api", "commit")
+        self.assertTrue(allowed["decisionAllows"])
+        self.assertFalse(allowed["operationBlocked"])
+        self.assertEqual(allowed["effectiveStatus"], "unverified")
+        self.runtime_setup(home, "--remove-route", "project/api")
+        self.assertEqual(policy.read_bytes(), root_policy)
+        self.assertTrue(self.runtime_check(home, "project/api", "commit")["operationBlocked"])
+
+    def test_nested_runtime_owner_drift_blocks_only_selected_route_and_skips_other_children(self):
+        self.runtime_profile()
+        unused = self.configure("unused")
+        web = self.configure("web")
+        project = self.configure("runtime-project", "--home-project", "api", "../api", "example/api",
+                                 "--home-project", "unused", "../unused", "example/unused")
+        self.grant_permissions(project, "--permission", "api", "Full", "--permission", "unused", "Read")
+        home = self.configure("nested-runtime", "--home-project", "project", "../runtime-project",
+                              "example/runtime-project", "--home-project", "web", "../web", "example/web")
+        self.grant_permissions(home, "--permission", "project", "Read", "--permission", "web", "Read")
+        self.runtime_setup(home, "--include-route", "project/api")
+        (unused / "AGENTS.md").unlink()
+        (unused / "AGENTS.md").mkdir()
+        before = self.snapshot()
+        self.assertFalse(self.runtime_check(home, "project/api", "commit")["operationBlocked"])
+        self.assertEqual(self.snapshot(), before)
+        config = home / ".codex/config.toml"
+        original = config.read_text()
+        config.write_text(original.replace(f'{json.dumps(str(project))} = "read"',
+                                           f'{json.dumps(str(project))} = "write"'))
+        self.assertTrue(self.runtime_check(home, "project/api", "commit")["operationBlocked"])
+        self.assertFalse(self.runtime_check(home, "web", "read")["operationBlocked"])
+        # A missing workspace root can remove sensitive-path globs for that scope.
+        for scope in (project, home):
+            rule = f'{json.dumps(str(scope))} = true\n'
+            self.assertIn(rule, original)
+            config.write_text(original.replace(rule, ""))
+            self.assertTrue(self.runtime_check(home, "project/api", "commit")["operationBlocked"])
+            web_check = self.runtime_check(home, "web", "read")
+            self.assertEqual(web_check["operationBlocked"], scope == home)
+        table = "[permissions.ai-workflow-home.filesystem]"
+        self.assertIn(table, original)
+        config.write_text(original.replace(table, '[permissions.ai-workflow-home]\nextends = ":workspace"\n' + table))
+        for selector in ("project/api", "web"):
+            self.assertTrue(self.runtime_check(home, selector, "read")["operationBlocked"])
+        config.write_text(original)
+        # Change the owner decision without changing the root's local runtime profile.
+        owner_policy = project / ".agents/permissions.toml"
+        contents = owner_policy.read_text()
+        self.assertIn('level = "Full"', contents)
+        owner_policy.write_text(contents.replace('level = "Full"', 'level = "Read"', 1))
+        before = self.snapshot()
+        affected = self.runtime_check(home, "project/api", "commit")
+        self.assertTrue(affected["operationBlocked"])
+        self.assertEqual(affected["configurationStatus"], "drift")
+        unaffected = self.runtime_check(home, "web", "read")
+        self.assertFalse(unaffected["operationBlocked"])
+        self.assertEqual(unaffected["configurationStatus"], "matched")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_nested_shared_network_and_tool_decisions_never_widen_owner_restrictions(self):
+        self.runtime_profile()
+        home, project = self.nested_home()
+        self.runtime_setup(home, "--network-domain", "root.example.test",
+                           "--network-domain", "common.example.test", "--tool", "git", "Allow",
+                           "--tool", "helper", "Allow")
+        self.runtime_setup(project, "--network-domain", "child.example.test",
+                           "--network-domain", "common.example.test", "--tool", "git", "Deny",
+                           "--tool", "helper", "Allow")
+        self.runtime_setup(home, "--include-route", "project/api")
+        before = self.snapshot()
+        for domain in ("root.example.test", "child.example.test"):
+            self.assertTrue(self.runtime_check(home, "project/api", "read",
+                                               "--network-domain", domain)["operationBlocked"])
+        self.assertTrue(self.runtime_check(home, "project/api", "read", "--tool", "git")["operationBlocked"])
+        shared = self.runtime_check(home, "project/api", "read", "--network-domain", "common.example.test")
+        self.assertFalse(shared["operationBlocked"])
+        self.assertEqual(shared["effectiveStatus"], "unverified")
+        self.assertEqual(self.runtime_check(home, "project/api", "read",
+                                            "--tool", "helper")["effectiveStatus"], "unverified")
+        config = (home / ".codex/config.toml").read_text()
+        self.assertNotIn('"root.example.test" = "allow"', config)
+        self.assertNotIn('"child.example.test" = "allow"', config)
+        self.assertIn('"common.example.test" = "allow"', config)
+        self.assertEqual(self.snapshot(), before)
+        self.runtime_environment["CODEX_SANDBOX_NETWORK_DISABLED"] = "1"
+        marked = self.runtime_check(home, "project/api", "read", "--network-domain", "common.example.test")
+        self.assertTrue(marked["sessionEvidence"]["networkDisabledMarker"])
+        self.assertEqual(marked["effectiveStatus"], "unverified")
+        self.assertIn("network disabled", " ".join(marked["reasons"]).lower())
+        manifest_path = home / ".agents/setup/home-permissions-runtime.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest.pop("checksum")
+        manifest["tools"].append("git")
+        raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+        manifest["checksum"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        before = self.snapshot()
+        self.assertTrue(self.runtime_check(home, "project/api", "read", "--tool", "git")["operationBlocked"])
         self.assertEqual(self.snapshot(), before)
 
     def test_refuse_ambiguous_or_missing_target(self):

@@ -16,11 +16,13 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup-matt-pocock-skills" / "scripts"))
 from configure_repository import (SetupError, ensure_safe_target, github_repository,
                                   git_remote_url, navigation, SECRET_PATTERNS)
 from setup_permissions_handoff import HOME_TRACKER_PATH, read_home_tracker, require_identity_environment
 from permissions_receipt import (RECEIPT_PATH, DURABLE_PATHS, plan_token, receipt_hash, receipt_bytes)
+from runtime_permissions import RUNTIME, HOOKS, derive, load_manifest, render_hooks, manifest_bytes, hook_command
 from shared_policy import (PROTECTED_PATTERNS, GLOB_SCAN_MAX_DEPTH, empty_shared, read_shared,
                            compose_shared, domain_allowed, tool_name, relative_path, is_sensitive,
                            exception_record, shared_result)
@@ -520,7 +522,7 @@ def render_config(original: bytes | None, root: Path, rules: dict[str, str], mod
 
 
 def snapshot_paths() -> set[Path]:
-    return {AGENTS, HOME_TRACKER_PATH, DECISIONS, CONFIG, IGNORE, RECEIPT_PATH, MATT_RECEIPT_PATH, *IGNORE_CONTEXT}
+    return {AGENTS, HOME_TRACKER_PATH, DECISIONS, CONFIG, IGNORE, RECEIPT_PATH, MATT_RECEIPT_PATH, RUNTIME, HOOKS, *IGNORE_CONTEXT}
 
 
 def input_snapshot(root: Path) -> tuple[dict, dict]:
@@ -548,7 +550,7 @@ def probe_ignores(content: bytes, old: dict) -> dict:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(old[path])
         result = {}
-        for path in (CONFIG, RECEIPT_PATH, DECISIONS):
+        for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS, DECISIONS):
             target = probe / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.touch()
@@ -564,13 +566,13 @@ def render_ignore(old: dict) -> bytes:
     original = old[IGNORE]
     candidate = original or b""
     current = probe_ignores(candidate, old)
-    for path in (CONFIG, RECEIPT_PATH):
+    for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS):
         if not current[path] or original is None:
             if candidate and not candidate.endswith(b"\n"):
                 candidate += b"\n"
             candidate += ("/" + path.as_posix() + "\n").encode("utf-8")
     verified = probe_ignores(candidate, old)
-    if not verified[CONFIG] or not verified[RECEIPT_PATH] or verified[DECISIONS]:
+    if any(not verified[path] for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS)) or verified[DECISIONS]:
         raise SetupError("proposed Git ignore rules conflict with tracked policy or ignored local setup files")
     return candidate
 
@@ -745,11 +747,14 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
     shared["sensitiveExceptions"] = exceptions
     rules.update(exception_rules)
     workspace_roots = sorted({str(root), *(path for path, level in repository_rules.items() if level != "Deny")})
+    routes, runtime, workspace_roots, effective_domains = derive(
+        root, identity, pointers, descriptions, records, shared,
+        load_manifest(old[RUNTIME]), args, rules, workspace_roots, exception_rules)
     mode = config_mode()
     ignored = git(root, "check-ignore", "--quiet", str(DECISIONS))
     if ignored.returncode != 1:
         raise SetupError("permission decisions must be trackable; check Git ignore rules")
-    for path in (CONFIG, RECEIPT_PATH):
+    for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS):
         tracked = git(root, "ls-files", "--", path.as_posix())
         if tracked.returncode:
             raise SetupError("cannot verify local permission configuration tracking state")
@@ -757,9 +762,18 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
             raise SetupError(f"local permission configuration is already tracked: {path}")
     decisions = render_decisions(records, shared)
     config, managed = render_config(old[CONFIG], root, rules, mode, workspace_roots,
-                                    shared["networkDomains"])
-    validate_config(config)
-    outputs = {IGNORE: render_ignore(old), CONFIG: config, DECISIONS: decisions}
+                                    effective_domains)
+    config_values = validate_config(config)
+    hooks = render_hooks(old[HOOKS], root, config_values)
+    manifest = manifest_bytes(identity, routes, runtime, config, config_values, hooks, shared)
+    outputs = {IGNORE: render_ignore(old), CONFIG: config, DECISIONS: decisions,
+               HOOKS: hooks, RUNTIME: manifest}
+    runtime["effectiveNetworkDomains"] = effective_domains
+    runtime["sensitiveExceptionsRequested"] = not bool(runtime["includedRoutes"])
+    runtime["manifestPath"] = RUNTIME.as_posix()
+    runtime["hookPath"] = HOOKS.as_posix()
+    runtime["hookCommand"] = hook_command(root)
+
     changes = [{"path": str(path), "beforeSha256": digest(old[path]) if old[path] is not None else None,
                 "afterSha256": digest(content)} for path, content in outputs.items()
                if old[path] != content]
@@ -780,6 +794,7 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                "repositoryChanges": changed_repositories, "sharedChanges": shared_delta,
                "requiresConfirmation": bool(changes), "localConfigChange": config_change,
                "receiptPath": RECEIPT_PATH.as_posix(), "receiptWillWrite": durable_mutations,
+               "runtime": runtime,
                "mattSetupReceipt": {"path": MATT_RECEIPT_PATH.as_posix(), "beforeStatus": matt_before,
                                     "expectedAfterStatus": matt_expected},
                "navigationSha256": digest(old[AGENTS]), "changes": changes,
@@ -789,7 +804,8 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                "generated": {"permissionsToml": decisions.decode("utf-8"),
                              "codexManagedSections": managed,
                              "gitignoreRule": "/.codex/config.toml",
-                             "permissionReceiptIgnoreRule": "/" + RECEIPT_PATH.as_posix()},
+                             "permissionReceiptIgnoreRule": "/" + RECEIPT_PATH.as_posix(),
+                             "runtimeIgnoreRules": ["/" + path.as_posix() for path in (HOOKS, RUNTIME)]},
                "limitations": LIMITATIONS + (["Installed Codex permission profiles could not be confirmed; "
                    "legacy read-only sandbox cannot enforce per-repository Deny reads, sensitive path restrictions or exceptions, network allowlists, or Write, Develop, or Full write/Git capabilities."]
                    if mode == "read-only" else []), "configMode": mode,
@@ -853,7 +869,7 @@ def apply(root: Path, old: dict, outputs: dict, binding: dict) -> bool:
             write(path, data)
         if git(root, "check-ignore", "--quiet", str(DECISIONS)).returncode != 1:
             raise SetupError("permission decisions are ignored by Git")
-        for path in (CONFIG, RECEIPT_PATH):
+        for path in (CONFIG, RECEIPT_PATH, RUNTIME, HOOKS):
             if git(root, "check-ignore", "--quiet", path.as_posix()).returncode != 0:
                 raise SetupError(f"local permission configuration is not effectively ignored: {path}")
         require_current_inputs()
@@ -905,6 +921,8 @@ def main() -> None:
     parser.add_argument("--check-network", metavar="DOMAIN")
     parser.add_argument("--check-tool", metavar="NAME")
     parser.add_argument("--check-sensitive", nargs=2, metavar=("ALIAS", "PATH"))
+    parser.add_argument("--include-route", action="append", default=[], metavar="SELECTOR")
+    parser.add_argument("--remove-route", action="append", default=[], metavar="SELECTOR")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--plan-token")
     args = parser.parse_args()
@@ -912,7 +930,8 @@ def main() -> None:
               if value is not None]
     if len(checks) > 1 or (checks and (args.permission or args.apply or args.plan_token
                                       or args.network_domain or args.clear_network or args.tool
-                                      or args.sensitive_exception or args.remove_sensitive_exception)):
+                                      or args.sensitive_exception or args.remove_sensitive_exception
+                                      or args.include_route or args.remove_route)):
         parser.error("permission checks are read-only and cannot be combined with each other or setup proposals")
     if args.apply != bool(args.plan_token):
         parser.error("--apply and --plan-token must be provided together")

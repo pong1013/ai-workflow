@@ -16,6 +16,36 @@ Run the checks below on the launch root, each authorized intermediate Home and e
 
 Load relevant knowledge only. Follow the target's domain pointers and consult Home's shared glossary, standards or system ADRs only when the task needs them. For ordinary conventions prefer the selected Service Repo, then its nearest Project Home, then outer Homes and workflow defaults. Enforce all safety restrictions together. On contradictory restrictions, pause at the Exception Gate before changes and explain the conflict.
 
+## Check selected Home permissions
+
+Before operating on a resolved Home target, run the bundled
+[Session permission check](../../setup-home-repo-permissions/scripts/check_permissions.py):
+
+```bash
+python3 -B <skills-root>/setup-home-repo-permissions/scripts/check_permissions.py <launch-home> \
+  --target <verified-selector> --action <operation>
+```
+
+Check each selected route independently. Use the relevant operation (read,
+write, test, branch, worktree, commit, push or pr), and when applicable the
+concrete network domain and tool with `--network-domain` and `--tool`.
+Compare route identity and policy on resume or before a later authority
+boundary. If `operationBlocked` is true, stop the affected operation and resolve
+the decision or configuration conflict via the existing Exception and Setup
+authority. Unrelated verified scopes may continue. Missing local nested grant
+evidence requires a separately approved permission Setup preview, followed by
+a new Session. Never regenerate a profile automatically.
+
+The generated SessionStart hook is a diagnostic requiring the user's review and
+Codex trust; a hook message cannot establish trust or effective Session access.
+A matching local configuration and informational process markers are still
+unverified runtime enforcement. Check required current-session capabilities
+non-destructively when evidence is available under the existing Workspace,
+Execution or Delivery authority. Never probe writes in a real Read or Deny
+checkout. If effective access is unavailable, report the limitation and stop
+the affected operation. Keep the existing Gates and host restrictions for
+every operation.
+
 ## Check repository evidence
 
 1. Resolve the current repository root and read applicable `AGENTS.md` and `CLAUDE.md` instructions.

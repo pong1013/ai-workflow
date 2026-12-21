@@ -84,3 +84,58 @@ The helper validates TOML with Python 3.11+ or tomli (on older Python, a compati
 The helper uses a Codex named permission profile when the installed CLI supports it. It requests exact local filesystem read, deny and write paths, keeping known Git metadata read-only for Write. Develop and Full request local Git metadata writes. Conflicting metadata permissions stop setup. Older or unavailable CLI versions fall back to the read-only sandbox and report that legacy mode cannot enforce per-repository deny-read or provide write/Git capabilities. Config precedence, trust, host requirements and approved escalations may affect session permissions. Lexically recorded Deny paths are never inspected, so path aliases and symlink targets remain unverified. Do not claim sandbox isolation until runtime evidence establishes it. Separate tool and connector permissions are outside the command sandbox. See the [official permission documentation](https://developers.openai.com/codex/permissions).
 
 Preserve unrelated user settings. Conflicting local permissions settings or tracked local configuration require explicit resolution before setup. Never alter global configuration, trust a project, request elevated repository access, or waive Workflow approval requirements.
+
+## Local Session configuration and drift
+
+Permission Setup also previews a machine-local route manifest at
+`.agents/setup/home-permissions-runtime.json` and a SessionStart registration in
+`.codex/hooks.json`. Both are ignored. The manifest records approved route
+evidence and generated rule expectations, and contains no credentials or
+approval authority. The hook checks only launch Home's local settings and reports
+diagnostics. It does not traverse registered checkouts or stop unrelated work.
+Review and trust the project and the exact generated hook in Codex's Hooks
+settings (or the CLI `/hooks` command). Setup cannot grant this trust. Existing
+inline hook definitions require explicit reconciliation. Start a new Session
+after applying. The current Session does not acquire any grants by changing
+directory.
+
+From Root Home, include an explicitly selected Service route when a new Session
+needs an independent local grant:
+
+```bash
+python3 -B <skill-root>/scripts/setup_permissions.py <root-home> --include-route project/api
+```
+
+Use the same preview and approved plan token procedure. The Project Home must
+already have approved the Service decision, and the Root Home must already
+authorize entering the Project Home. Root decisions remain unchanged. Repeat
+`--include-route` or `--remove-route` to add or remove particular derived grants.
+The profile protects unselected registered siblings encountered along selected
+routes without reading their contents or following denied paths. The selected
+route's ancestry, identity, Git metadata and policy are recorded locally. Shared
+network domain and tool grants use the conservative intersection of the selected
+Home policies. Exact sensitive exceptions are kept out of derived profiles; the
+protected globs remain active. The preview reports this limitation and retains
+the underlying tracked exceptions. If the current sandbox cannot read the
+approved path's verification evidence, stop and obtain access through the
+existing explicit authority before preparing the new configuration. No child
+Home configuration is changed.
+
+For a selected route and specific action, use the read-only runtime check:
+
+```bash
+python3 -B <skill-root>/scripts/check_permissions.py <launch-home> \
+  --target project/api --action write
+```
+
+Add `--network-domain <hostname>` or `--tool <name>` to check relevant shared
+boundaries. A denied decision or known route/configuration conflict blocks the
+affected operation. Investigate and preview a repair for that scope. A matched
+configuration with `effectiveStatus: unverified` means the recorded policy and
+configuration agree. Process environment markers and the hook payload provide
+only informational diagnostics. Verify any required current-session capability
+with available non-destructive current evidence under the applicable existing
+Gates; the actual host enforces its effective restrictions. Never create test
+files in Read or Deny repositories or assume hooks, tools or connector access
+are sandbox-enforced. Known drift in one unrelated target does not prevent
+working with an independent, verified target.
