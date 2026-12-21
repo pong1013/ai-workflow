@@ -1,5 +1,6 @@
 """Exercise the standalone Home permission setup through its CLI."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -307,6 +308,222 @@ class HomePermissionsAcceptance(unittest.TestCase):
         result = self.cli_result("--check", "api", "push")
         if result.returncode == 0:
             self.assertFalse(json.loads(result.stdout)["decisionAllows"])
+        self.assertEqual(self.files(), before)
+
+    def test_full_permission_keeps_common_sensitive_paths_protected(self):
+        self.codex_version("0.200.0")
+        plan = self.apply("--permission", "api", "Full")
+        self.assertEqual(self.entries(plan)["api"]["level"], "Full")
+        self.assertTrue(plan["shared"]["protectedPatterns"])
+        for path in (".env", "config/.env.local", ".aws/credentials", ".ssh/id_rsa",
+                     ".codex/auth.json", "nested/.ssh/id_ed25519"):
+            with self.subTest(path=path):
+                policy = self.cli("--check-sensitive", "api", path)
+                self.assertFalse(policy["decisionAllows"])
+                self.assertEqual(policy["effectiveStatus"], "denied-by-decision")
+        ordinary = self.cli("--check-sensitive", "api", "src/main.py")
+        self.assertTrue(ordinary["decisionAllows"])
+        self.assertEqual(ordinary["effectiveStatus"], "unverified")
+        self.assertFalse(self.cli("--check-sensitive", "secret", "src/main.py")["decisionAllows"])
+        config = self.config.read_text()
+        self.assertIn('"deny"', config)
+        self.assertNotIn('":root" = "write"', config)
+
+    def test_exact_sensitive_exception_requires_new_approval_and_stays_alias_scoped(self):
+        self.codex_version("0.200.0")
+        second = self.repo("second")
+        self.agents.write_text(self.agents.read_text() +
+                               "- second — ../second — https://github.com/example/second.git\n")
+        fake_secret = "SYNTHETIC_EXCEPTION_FIXTURE_ONLY"
+        (self.api / ".env").write_text(fake_secret)
+        (second / ".env").write_text(fake_secret)
+        self.apply("--permission", "api", "Full", "--permission", "second", "Read")
+        before = self.files()
+        options = ("--sensitive-exception", "api", ".env")
+        preview = self.cli(*options)
+        self.assertNotIn(fake_secret, json.dumps(preview))
+        self.assertEqual(self.files(), before)
+        self.assertFalse(self.cli("--check-sensitive", "api", ".env")["decisionAllows"])
+        self.cli(*options, "--apply", success=False)
+        self.cli("--sensitive-exception", "second", ".env", "--apply",
+                 "--plan-token", preview["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"])
+        allowed_exception = self.cli("--check-sensitive", "api", ".env")
+        self.assertTrue(allowed_exception["decisionAllows"])
+        self.assertEqual(allowed_exception["effectiveStatus"], "unverified")
+        self.assertFalse(self.cli("--check-sensitive", "api", ".env.local")["decisionAllows"])
+        self.assertFalse(self.cli("--check-sensitive", "api", "nested/.env")["decisionAllows"])
+        self.assertFalse(self.cli("--check-sensitive", "second", ".env")["decisionAllows"])
+        self.assertNotIn(fake_secret, self.policy.read_text())
+        self.assertNotIn(fake_secret, self.config.read_text())
+        self.apply("--remove-sensitive-exception", "api", ".env")
+        self.assertFalse(self.cli("--check-sensitive", "api", ".env")["decisionAllows"])
+
+    def test_invalid_sensitive_exceptions_fail_without_probe_or_mutation(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Read")
+        (self.api / ".ssh").mkdir()
+        secret = self.api / ".env"
+        secret.symlink_to(self.directory / "missing-secret" / ".env")
+        before = self.files()
+        for alias, path in (("secret", ".env"), ("api", "../missing-secret/.env"),
+                            ("api", "**/.env"), ("api", "/.env"),
+                            ("api", "ordinary.txt"), ("api", ".env"), ("api", ".ssh")):
+            with self.subTest(alias=alias, path=path):
+                self.cli("--sensitive-exception", alias, path, success=False)
+                self.assertEqual(self.files(), before)
+
+    def test_network_defaults_closed_and_requires_exact_allowlist_approval(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Full")
+        self.assertFalse(self.cli("--check-network", "allowed.example.test")["decisionAllows"])
+        options = ("--network-domain", "allowed.example.test",
+                   "--network-domain", "*.other.example.test")
+        before = self.files()
+        preview = self.cli(*options)
+        self.assertEqual(set(preview["shared"]["networkDomains"]),
+                         {"allowed.example.test", "*.other.example.test"})
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", success=False)
+        self.cli("--network-domain", "different.example.test", "--apply",
+                 "--plan-token", preview["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.cli(*options, "--apply", "--plan-token", preview["planToken"])
+        config = self.config.read_text()
+        self.assertIn("[permissions.ai-workflow-home.network]", config)
+        self.assertIn("enabled = true", config)
+        self.assertIn("network_proxy = true", config)
+        self.assertIn('"allowed.example.test" = "allow"', config)
+        self.assertNotIn('"*" = "allow"', config)
+        for domain, allowed in (("allowed.example.test", True),
+                                ("x.other.example.test", True),
+                                ("other.example.test", False),
+                                ("blocked.example.test", False),
+                                ("allowed.example.test.evil.test", False)):
+            decision = self.cli("--check-network", domain)
+            self.assertEqual(decision["decisionAllows"], allowed)
+            self.assertEqual(decision["effectiveStatus"],
+                             "unverified" if allowed else "denied-by-decision")
+        self.assertEqual(set(self.cli()["shared"]["networkDomains"]),
+                         {"allowed.example.test", "*.other.example.test"})
+        self.apply("--clear-network")
+        self.assertFalse(self.cli("--check-network", "allowed.example.test")["decisionAllows"])
+        self.assertIn("enabled = false", self.config.read_text())
+
+    def test_network_proxy_merge_preserves_unrelated_features_or_refuses_conflict(self):
+        self.codex_version("0.200.0")
+        self.config.parent.mkdir()
+        self.config.write_text('model = "fixture-model"\n[features]\nfixture_option = true\n')
+        self.apply("--network-domain", "example.test")
+        config = self.config.read_text()
+        self.assertIn('model = "fixture-model"', config)
+        self.assertIn("fixture_option = true", config)
+        self.assertIn("network_proxy = true", config)
+        self.assertEqual(config.count("[features]"), 1)
+        self.apply("--clear-network")
+        self.assertIn("fixture_option = true", self.config.read_text())
+        self.config.write_text('[features]\nnetwork_proxy = false\nfixture_option = true\n')
+        before = self.files()
+        self.cli("--network-domain", "example.test", success=False)
+        self.assertEqual(self.files(), before)
+
+    def test_apex_and_subdomain_pattern_does_not_allow_unrelated_suffixes(self):
+        self.codex_version("0.200.0")
+        self.apply("--network-domain", "**.example.test")
+        for domain, expected in (("example.test", True), ("nested.api.example.test", True),
+                                 ("unrelatedexample.test", False), ("example.test.evil", False)):
+            self.assertEqual(self.cli("--check-network", domain)["decisionAllows"], expected)
+
+    def test_invalid_network_patterns_cannot_widen_access(self):
+        self.codex_version("0.200.0")
+        before = self.files()
+        for value in ("*", "https://example.test/path", "user:synthetic-token@example.test",
+                      "foo.*.example.test"):
+            with self.subTest(value=value):
+                response = self.cli("--network-domain", value, success=False)
+                self.assertNotIn("synthetic-token", response.stdout + response.stderr)
+                self.assertEqual(self.files(), before)
+
+    def test_tool_decisions_are_explicit_scoped_and_policy_only(self):
+        self.codex_version("0.200.0")
+        self.apply("--permission", "api", "Full")
+        self.assertFalse(self.cli("--check-tool", "git")["decisionAllows"])
+        self.assertFalse(self.cli("--check-tool", "docker")["decisionAllows"])
+        before = self.files()
+        plan = self.cli("--tool", "git", "Allow", "--tool", "docker", "Deny")
+        self.assertEqual(self.files(), before)
+        self.assertIn("tools", plan["shared"])
+        self.cli("--tool", "git", "Allow", "--tool", "docker", "Deny",
+                 "--apply", "--plan-token", plan["planToken"])
+        allowed = self.cli("--check-tool", "git")
+        self.assertTrue(allowed["decisionAllows"])
+        self.assertEqual(allowed["effectiveStatus"], "unverified")
+        for tool in ("docker", "unknown-tool"):
+            self.assertFalse(self.cli("--check-tool", tool)["decisionAllows"])
+        self.apply("--tool", "docker", "Allow")
+        self.assertTrue(self.cli("--check-tool", "git")["decisionAllows"])
+        self.assertTrue(self.cli("--check-tool", "docker")["decisionAllows"])
+        self.cli("--tool", "*", "Allow", success=False)
+
+    def test_legacy_reports_shared_limits_without_unfiltered_network(self):
+        self.codex_version("0.100.0")
+        plan = self.apply("--permission", "api", "Full",
+                          "--network-domain", "allowed.example.test", "--tool", "git", "Allow")
+        self.assertEqual(plan["configMode"], "read-only")
+        joined = " ".join(plan["limitations"]).lower()
+        self.assertIn("sensitive", joined)
+        self.assertIn("network", joined)
+        self.assertIn("tool", joined)
+        config = self.config.read_text()
+        self.assertIn('sandbox_mode = "read-only"', config)
+        self.assertNotIn("network_access = true", config)
+        self.assertNotIn("enabled = true", config)
+        self.assertEqual(self.entries(plan)["api"]["level"], "Full")
+        self.assertEqual(self.cli("--check-network", "allowed.example.test")["effectiveStatus"],
+                         "unverified")
+
+    def test_shared_policy_upgrade_preserves_schema_one_repository_decisions(self):
+        self.codex_version("0.200.0")
+        self.policy.parent.mkdir()
+        fingerprint = hashlib.sha256(b"../api").hexdigest()
+        self.policy.write_text(
+            'schema_version = 1\n[[repositories]]\n'
+            'alias = "api"\nrepository = "example/api"\nlevel = "Develop"\n'
+            f'pointer_sha256 = "{fingerprint}"\n'
+        )
+        self.config.parent.mkdir()
+        self.config.write_text(
+            '# BEGIN ai-workflow Home permissions\n'
+            'default_permissions = "ai-workflow-home"\n'
+            '# END ai-workflow Home permissions\n'
+            'model = "fixture-model"\n'
+            '# BEGIN ai-workflow Home filesystem\n'
+            '[permissions.ai-workflow-home.filesystem]\n'
+            '":minimal" = "read"\n'
+            f'{json.dumps(str(self.home))} = "read"\n'
+            f'{json.dumps(str(self.api))} = "write"\n'
+            f'{json.dumps(str(self.api / ".git"))} = "write"\n'
+            '# END ai-workflow Home filesystem\n'
+        )
+        before = self.files()
+        preview = self.cli("--tool", "git", "Allow")
+        self.assertEqual(self.entries(preview)["api"]["level"], "Develop")
+        self.assertEqual(self.entries(preview)["api"]["previousLevel"], "Develop")
+        self.assertEqual(self.files(), before)
+        self.cli("--tool", "git", "Allow", "--apply", "--plan-token", preview["planToken"])
+        self.assertIn("schema_version = 2", self.policy.read_text())
+        self.assertIn('model = "fixture-model"', self.config.read_text())
+        self.assertTrue(self.cli("--check", "api", "commit")["decisionAllows"])
+        self.assertFalse(self.cli("--check", "api", "push")["decisionAllows"])
+        self.assertTrue(self.cli("--check-tool", "git")["decisionAllows"])
+
+    def test_existing_quoted_profile_cannot_merge_unapproved_permissions(self):
+        self.codex_version("0.200.0")
+        self.config.parent.mkdir()
+        self.config.write_text('[permissions."ai-workflow-home"]\nextends = ":workspace"\n')
+        before = self.files()
+        self.cli("--permission", "api", "Full", success=False)
         self.assertEqual(self.files(), before)
 
     def test_unapproved_or_stale_token_is_rejected_without_writes(self):

@@ -16,7 +16,7 @@ Use the Home's `AGENTS.md` navigation as the inventory. Check its Git identity a
      --permission api Read --permission example Deny
    ```
 
-   Omit permission switches for existing unchanged decisions. The helper checks non-Deny checkout identity and Git metadata without reading project documents, and reports denied entries as uninspected. Show the previous and proposed levels and exact added/removed policy capabilities. Reapproval is required for a higher level and any other changed plan. Show the user the decisions, file paths, planned changes, generated profile type and every limitation. The tracked TOML contains only navigation identity, a path fingerprint and the approved level. The generated machine-local configuration remains ignored and its original contents are never printed.
+   Omit permission switches for existing unchanged decisions. The helper checks non-Deny checkout identity and Git metadata without reading project documents, and reports denied entries as uninspected. Show the previous and proposed levels and exact added/removed policy capabilities. Reapproval is required for a higher level and any other changed plan. Confirm any shared network allowlist, individual tool decisions and exact sensitive exceptions. Show previous and proposed decisions, file paths, planned changes, generated profile type and every limitation. The tracked TOML contains only navigation identity, a path fingerprint and the approved level. The generated machine-local configuration remains ignored and its original contents are never printed.
 
 4. Obtain explicit approval of the complete displayed plan before using the same command and permission switches with `--apply --plan-token <preview.planToken>`. A plan token checks that the plan did not change; it is not user approval. If the user declines, stop without applying.
 5. Read back the status and report whether the generated configuration passed validation. A successful apply only confirms the configuration files and local Git ignore result. A new trusted Codex session is required to check effective permissions.
@@ -31,7 +31,7 @@ Use the Home's `AGENTS.md` navigation as the inventory. Check its Git identity a
 | Develop | Write plus approved local Git branch, worktree and commit operations |
 | Full | Develop plus gated remote delivery, including push and pull request |
 
-These levels are cumulative capability decisions. Read-only policy forbids file mutation. Write requests write access to the registered repository, but protects its .git marker, actual Git directory and common Git directory from mutation. This includes known linked worktree metadata. Develop and Full request Git metadata writes for the verified checkout. A worktree destination or test that needs access outside authorized filesystem paths requires separate authority. The helper does not grant network access; Full cannot by itself bypass a Delivery Gate or any other restriction.
+These levels are cumulative capability decisions. Read-only policy forbids file mutation. Write requests write access to the registered repository, but protects its .git marker, actual Git directory and common Git directory from mutation. This includes known linked worktree metadata. Develop and Full request Git metadata writes for the verified checkout. A worktree destination or test that needs access outside authorized filesystem paths requires separate authority. An explicitly approved shared network allowlist is separate from each repository's level. Full cannot by itself bypass a Delivery Gate or any other restriction.
 
 For a read-only policy query, run:
 
@@ -40,6 +40,31 @@ python3 -B <skill-root>/scripts/setup_permissions.py <home-root> --check api com
 ```
 
 Supported actions are read, write, test, branch, worktree, commit, push and pr. The helper uses only decisions tied to the current registered repository and path, and defaults a missing or stale decision to Deny. It reports whether the decision permits the action, any required Gate, and an effective status of unverified or denied-by-decision. An unverified result never establishes effective host access or an approved operation.
+
+## Common sensitive paths, network and tool controls
+
+All permission levels keep common sensitive paths protected. The preview shows the default protected patterns, including environment files, Secrets, private keys and credential files, cloud credentials, and local Codex auth files. It also shows global credential paths that the generated profile denies. The helper never reads those files to construct an exception.
+
+To change the shared decisions, use the existing preview/apply procedure with switches such as:
+
+```bash
+python3 -B <skill-root>/scripts/setup_permissions.py <home-root> \
+  --network-domain api.github.com --network-domain github.com \
+  --tool git Allow --tool docker Deny \
+  --sensitive-exception api .env
+```
+
+Provide the complete desired network hostname allowlist using repeated --network-domain switches, or --clear-network to remove it. No switch preserves the existing decision. Wildcards must be scoped to an explicit domain suffix, such as *.example.org or **.example.org. A bare wildcard is forbidden. An empty allowlist generates a disabled command network in the named permission profile. A nonempty allowlist requires a configured network proxy and generates only explicit domain rules. If an existing disabled proxy setting conflicts with the requested allowlist, resolve it with the user before writing. If the host disables the proxy, an enabled network can permit direct egress. Verify actual proxy activation before network operations. Domain rules do not apply to separate browser, connector or MCP surfaces. The shared allowlist does not enforce per-repository Git push or PR restrictions: a raw shell or connector may reach an allowed host under Develop. The repository's remote-delivery capability and Delivery Gate remain mandatory; their enforcement cannot be inferred from network configuration. An active network proxy may still reject local and private destinations.
+
+Tool decisions are explicit Allow or Deny entries, with unknown tools denied by policy. They do not enable or configure host tools. Require independent host authorization and enforcement when available.
+
+A sensitive exception must target one exact repository-relative regular file under a non-Deny verified checkout, or an exact file yet to be created. Directory-wide exceptions, wildcards, traversals, symlinks, overlapping Git metadata and crossing into another registered repository are rejected. Use --remove-sensitive-exception with the same alias and relative path to revoke it. The exception inherits the repository's level and is bound to its identity and pointer. It cannot grant higher access than the underlying decision.
+
+For read-only checks, use --check-network with a concrete hostname, --check-tool with the tool's exact name, or --check-sensitive with an alias and relative path. These checks inspect the persisted policy only. An allowed decision requires actual runtime verification and any applicable Gate.
+
+Supported Codex profiles use scoped deny globs with a bounded glob scan depth. Linux, WSL and native Windows may snapshot matches at command startup. Files created after startup or beyond the bounded depth can escape a glob snapshot. Narrow explicit exception entries may still be blocked by a matching deny or stricter host restrictions. Do not disable shared protections to make an exception work. Report the observed runtime limitation and obtain separate approval for any alternate operation. Legacy read-only mode cannot enforce the sensitive-path and network-domain rules. The shared decision remains available as policy evidence. Never claim host tool access is sandbox-enforced from a tool decision alone.
+
+The new shared decisions migrate the existing generated version-1 permission file to version 2 through the same preview and approval. Existing registered levels and unchanged identity bindings are preserved.
 
 The helper validates TOML with Python 3.11+ or tomli (on older Python, a compatible installed pip-vendored tomli also works). If no TOML parser is available, install tomli or use a newer Python before setup.
 
