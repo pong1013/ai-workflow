@@ -1,6 +1,6 @@
 # Repository Setup Preflight
 
-Complete this preflight before creating a Feature Run.
+Complete this preflight before creating a Full Feature Run or presenting the Fast Execution Plan.
 
 ## Upgrade compatibility
 
@@ -46,6 +46,8 @@ checkout. If effective access is unavailable, report the limitation and stop
 the affected operation. Keep the existing Gates and host restrictions for
 every operation.
 
+Fast Workflow uses its own [single-target permission adapter](../../fast-workflow/scripts/permission_guard.py) with the exact retained project resolver output and explicit target selector. Follow [Fast selected target and permission checks](../../fast-workflow/SKILL.md#selected-target-and-permission-checks). An independent context selector is checked for reading only. The complete plan requires local commit capability before implementation; a Read or Write decision does not authorize an incomplete Fast execution. No Fast tracker read or write is performed.
+
 For Full Workflow the controller invokes the registered [per-operation guard](home-permissions.md) using the canonical selection JSON. Check `read-repository` for each selected target and recheck the required operation before each subsequent authority boundary. Tracker-only routing follows the same guard without granting product write scope. Standalone selection keeps its existing host capability and workflow authority checks.
 
 ## Check repository evidence
@@ -55,7 +57,7 @@ For Full Workflow the controller invokes the registered [per-operation guard](ho
 3. If either file is missing, stop and ask the user to run `$setup-matt-pocock-skills`. Do not invoke it automatically or create a Feature Run.
 4. Require the configured issue tracker to be GitHub for this release. An unsupported tracker enters the Exception Gate from `repository-setup`; it does not create a Feature Run or checkpoint.
 5. Compare the configured owner/repository with current Git remotes. A missing, ambiguous, fork/upstream, or conflicting target enters the same pre-run Exception Gate.
-6. Check that `gh` is available. Check authentication and repository access before the first GitHub-dependent read or write; never store credentials in repository files or checkpoints.
+6. For Full Workflow, check that `gh` is available and check authentication and repository access before the first GitHub-dependent read or write. Fast Workflow preserves local tracker/remote identity validation and performs no tracker call or routine remote authentication check. Never store credentials in repository files or checkpoints.
 7. Read `.agents/project-contract.md`. Run the bundled Setup helper `scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract` from the setup Skill. Check the actual verification command, safety policy and live evidence as described in [workspace-and-contract.md](workspace-and-contract.md). Missing or incomplete Contract blocks run creation. Request explicit `$setup-matt-pocock-skills` and stop without writes. Conflicting evidence enters Exception.
 
 If `.agents/setup/receipt.json` or `.agents/setup/home-permissions-receipt.json` exists, treat each only as a candidate provenance handoff. Validate each applicable receipt independently with the setup receipt validator using its exact source-relative path (`--receipt .agents/setup/home-permissions-receipt.json` for Home permission setup) against the current repository, approved plan, and live outputs before importing it into a Feature Run. A valid receipt supplies `setup/configuration` evidence but no approval authority. Missing, invalid, stale, or mismatched evidence remains unverified and enters Exception when its changes cannot otherwise be explained.
