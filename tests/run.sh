@@ -1084,6 +1084,13 @@ test_self_hosted_setup_outputs_are_render_equivalent() {
   output="$(python3 "${SETUP_CONFIGURATOR}" "${ROOT_DIR}" \
     --github-repository pong1013/ai-workflow \
     --remote-name origin)" || return
+  [[ "${output}" == "No changes." ]] || return
+  [[ ! -e "${ROOT_DIR}/.agents/project-contract.md" ]] || return
+  python3 "${SETUP_VALIDATOR}" "${ROOT_DIR}" --require-project-policy \
+    --require-github --remote-name origin >/dev/null || return
+  output="$(python3 "${SETUP_CONFIGURATOR}" "${ROOT_DIR}" \
+    --agents-file "${ROOT_DIR}/AGENTS.md" \
+    --github-repository pong1013/ai-workflow --remote-name origin)" || return
   [[ "${output}" == "No changes." ]]
 }
 

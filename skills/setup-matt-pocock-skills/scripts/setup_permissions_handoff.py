@@ -82,7 +82,7 @@ def resolve_handoff(root: Path, expect_home: bool) -> dict:
     scripts = Path(__file__).resolve().parent
     check = subprocess.run([sys.executable, "-B", str(scripts / "validate_setup.py"),
                             str(root), "--require-github", "--remote-name", remote,
-                            "--require-contract"], capture_output=True, text=True)
+                            "--require-project-policy"], capture_output=True, text=True)
     if check.returncode:
         raise SetupError("Home core Setup is incomplete or incompatible; validate and resolve it before permission setup")
     permission_root = scripts.parent.parent / PERMISSION_SKILL

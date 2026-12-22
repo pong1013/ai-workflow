@@ -55,7 +55,7 @@ class MultiRepositoryAcceptance(unittest.TestCase):
             (root / "Makefile").write_text("verify:\n\t@true\nunit:\n\t@true\n")
             policy_arguments = ("--agents-file", draft)
         else:
-            policy_arguments = ("--contract-file", ROOT / ".agents/project-contract.md")
+            policy_arguments = ("--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md")
             approval = ("--workspace-confirmed", "--contract-confirmed")
         arguments = (root, "--github-repository", repository,
                      *policy_arguments, "--instruction-file", "AGENTS.md", *options)

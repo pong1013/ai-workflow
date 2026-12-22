@@ -117,7 +117,7 @@ class HandoffAcceptance(unittest.TestCase):
 
     def setup_files(self):
         draft = self.folder / "contract.md"
-        draft.write_bytes((ROOT / ".agents/project-contract.md").read_bytes())
+        draft.write_bytes((ROOT / "tests/fixtures/legacy-project-contract.md").read_bytes())
         args = [sys.executable, str(SETUP / "configure_repository.py"), str(self.source),
                 "--github-repository", "fixture/handoff", "--remote-name", "origin",
                 "--instruction-file", "AGENTS.md", "--contract-file", str(draft)]

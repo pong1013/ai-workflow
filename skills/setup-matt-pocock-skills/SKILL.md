@@ -20,7 +20,7 @@ Read existing evidence rather than guessing:
 ## Upgrade checks
 
 When upgrading an existing GitHub project, first run
-`python3 <skill-root>/scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract`.
+`python3 <skill-root>/scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-project-policy`.
 Confirm the current instructions, verification capabilities and policy still agree with that evidence. If compatible, skip core writes without refreshing a receipt or repeating settled setup questions. A new Skill alone does not invalidate core setup. For a confirmed Home Repo, continue directly to the Home permission handoff below; for a standalone repository, stop. Resolve conflicting identities, instructions or policies with the user before changing anything.
 
 When explicitly asked to retire an existing Project Contract, follow the [single-repository migration procedure](../ai-workflow/references/project-migration.md). This independently reviewed operation handles AGENTS-only policy conversion, duplicate global rule cleanup, dependency deferral and recoverable retirement.
@@ -132,7 +132,7 @@ Preserve all surrounding user content; only user-reviewed policy additions and t
 
 ## Validate and finish
 
-Run the bundled `scripts/validate_setup.py <repository-root> --require-contract` after writing. The validator uses the same isolated Git ignore check as preview and apply, accepting effective broader rules such as `.agents/` and rejecting ineffective or negated coverage. This checks ignore rules independently of whether the receipt is tracked; tracked files still remain observable to reconciliation. `$ai-workflow` runs it with `--require-contract --require-github --remote-name <name>` so the validator reads that remote from the live Git worktree and compares it with the concrete configuration. Validate the receipt before handing it to another task:
+Run the bundled `scripts/validate_setup.py <repository-root> --require-project-policy` after writing. The validator uses the same isolated Git ignore check as preview and apply, accepting effective broader rules such as `.agents/` and rejecting ineffective or negated coverage. This checks ignore rules independently of whether the receipt is tracked; tracked files still remain observable to reconciliation. `$ai-workflow` runs it with `--require-project-policy --require-github --remote-name <name>` so the validator reads that remote from the live Git worktree and compares it with the concrete configuration. Validate the receipt before handing it to another task:
 
 ```bash
 python3 <skill-root>/scripts/validate_setup_receipt.py <repository-root> \

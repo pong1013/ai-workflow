@@ -35,7 +35,7 @@ class ProjectResolution(unittest.TestCase):
         subprocess.run(["git", "-C", root, "remote", "add", "origin",
                         f"git@github.com:example/{name}.git"], check=True)
         args = ("configure_repository.py", root, "--github-repository", f"example/{name}",
-                "--contract-file", ROOT / ".agents/project-contract.md",
+                "--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md",
                 "--instruction-file", "AGENTS.md", *options)
         preview = self.cli(*args)
         token = next(line.split(": ", 1)[1] for line in preview.splitlines()
@@ -88,7 +88,7 @@ class ProjectResolution(unittest.TestCase):
         evidence = json.dumps(policy["sources"])
         for path in ("AGENTS.md", "Makefile", "README.md", "verify.yml", "git"):
             self.assertIn(path, evidence, path)
-        self.cli("validate_setup.py", self.api, "--require-contract", "--require-github",
+        self.cli("validate_setup.py", self.api, "--require-project-policy", "--require-github",
                  "--remote-name", "origin")
         selected = json.loads(self.cli("resolve_project.py", self.api))
         self.assertEqual(selected["mode"], "standalone")
@@ -116,7 +116,7 @@ class ProjectResolution(unittest.TestCase):
         error = self.discover_policy(success=False)
         for detail in details:
             self.assertIn(detail, error)
-        self.cli("validate_setup.py", self.api, "--require-contract", "--require-github",
+        self.cli("validate_setup.py", self.api, "--require-project-policy", "--require-github",
                  "--remote-name", "origin", success=False)
         self.cli("resolve_project.py", self.api, success=False)
         self.assertEqual(before, self.snapshot())
@@ -268,7 +268,7 @@ class ProjectResolution(unittest.TestCase):
         subprocess.run(["git", "-C", home, "remote", "add", "origin",
                         "https://github.com/example/home.git"], check=True)
         args = ("configure_repository.py", home, "--github-repository", "example/home",
-                "--contract-file", ROOT / ".agents/project-contract.md",
+                "--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md",
                 "--instruction-file", "AGENTS.md",
                 "--home-project", "api", "../api", "example/api",
                 "--home-project", "missing", "../absent", "example/missing")
@@ -352,7 +352,7 @@ class ProjectResolution(unittest.TestCase):
         subprocess.run(["git", "-C", target, "remote", "add", "service-source",
                         "https://github.com/example/custom-target.git"], check=True)
         target_args = ("configure_repository.py", target, "--github-repository", "example/custom-target",
-                       "--remote-name", "service-source", "--contract-file", ROOT / ".agents/project-contract.md",
+                       "--remote-name", "service-source", "--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md",
                        "--instruction-file", "AGENTS.md")
         target_preview = self.cli(*target_args)
         target_token = next(line.split(": ", 1)[1] for line in target_preview.splitlines()
@@ -367,7 +367,7 @@ class ProjectResolution(unittest.TestCase):
         self.permission_handoff(home, "--expect-home", success=False)
         self.assertEqual(self.snapshot(), before)
         args = ("configure_repository.py", home, "--github-repository", "example/custom-home",
-                "--remote-name", "source", "--contract-file", ROOT / ".agents/project-contract.md",
+                "--remote-name", "source", "--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md",
                 "--instruction-file", "AGENTS.md")
         preview = self.cli(*args)
         token = next(line.split(": ", 1)[1] for line in preview.splitlines()

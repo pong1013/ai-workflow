@@ -21,7 +21,7 @@ class ContractSetup(unittest.TestCase):
         subprocess.run(["git", "-C", self.root, "remote", "add", "origin",
                         "git@github.com:pong1013/example.git"], check=True)
         self.draft = self.root.parent / "draft.md"
-        self.draft.write_bytes((ROOT / ".agents/project-contract.md").read_bytes())
+        self.draft.write_bytes((ROOT / "tests/fixtures/legacy-project-contract.md").read_bytes())
         self.contract = self.root / ".agents/project-contract.md"
         self.args = ["--github-repository", "pong1013/example", "--remote-name", "origin",
                      "--instruction-file", "AGENTS.md", "--contract-file", self.draft]
@@ -319,7 +319,7 @@ class AgentsSetup(unittest.TestCase):
         self.apply(token)
         self.assertFalse((self.root / ".agents/project-contract.md").exists())
         self.assertIn(self.policy, (self.root / "AGENTS.md").read_text())
-        self.cli("validate_setup.py", "--require-contract", "--require-github",
+        self.cli("validate_setup.py", "--require-project-policy", "--require-github",
                  "--remote-name", "origin")
         self.cli("validate_setup_receipt.py", "--plan-token", token)
         policy = json.loads(self.cli("discover_project_policy.py"))
@@ -354,7 +354,7 @@ class AgentsSetup(unittest.TestCase):
         for name, content in preserve.items():
             self.assertEqual((self.root / name).read_text(), content, name)
         self.assertFalse((self.root / ".agents/project-contract.md").exists())
-        self.cli("validate_setup.py", "--require-contract", "--require-github",
+        self.cli("validate_setup.py", "--require-project-policy", "--require-github",
                  "--remote-name", "origin")
         before = self.snapshot()
         self.assertEqual(self.cli("configure_repository.py", *self.args).strip(),

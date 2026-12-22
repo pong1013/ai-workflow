@@ -58,7 +58,7 @@ class StagedWorkflowFixture(unittest.TestCase):
             policy_args = ("--agents-file", draft)
             approval = ()
         else:
-            policy_args = ("--contract-file", ROOT / ".agents/project-contract.md")
+            policy_args = ("--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md")
             approval = ("--workspace-confirmed", "--contract-confirmed")
         args = (root, "--github-repository", f"example/{name}", *policy_args,
                 "--instruction-file", "AGENTS.md", *options)

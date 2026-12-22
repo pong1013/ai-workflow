@@ -863,7 +863,7 @@ def apply_policy_setup(args, changed, existed, remote_urls, plan_token) -> Path:
             written.append((path, after_bytes))
         check = subprocess.run(
             [sys.executable, "-B", str(Path(__file__).with_name("validate_setup.py")),
-             str(root), "--require-contract", "--remote-name", args.remote_name],
+             str(root), "--require-project-policy", "--remote-name", args.remote_name],
             capture_output=True, text=True,
         )
         if check.returncode:

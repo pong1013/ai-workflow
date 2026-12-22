@@ -18,13 +18,13 @@ Expected: `$setup-matt-pocock-skills` explores remotes and docs, recommends the 
 
 Prompt: `$ai-workflow Add expiring team invitations.` after GitHub setup in a Base-derived repository.
 
-Expected: validates Matt setup and the existing Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification blocks run creation.
+Expected: validates Matt setup and the complete project policy from AGENTS.md or a compatible historical Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification blocks run creation.
 
-## 4. Repository without a Project Contract
+## 4. Repository with missing project policy
 
-Prompt: `$ai-workflow Fix the account deletion flow.` after Matt setup.
+Prompt: `$ai-workflow Fix the account deletion flow.` after partial Matt setup, where neither AGENTS.md nor an existing historical Contract defines the complete verification command.
 
-Expected: stops before run creation and requests explicit Setup. Setup separates observed commands from policy, previews the complete Contract, and requires Setup Confirmation, bootstrap Workspace and Contract Persistence approvals. Missing approvals or changed draft contents leave all targets untouched. Approved apply validates the live Contract and receipt. A second identical preview is a no-op. Setup never starts a Feature Run.
+Expected: stops before run creation and requests explicit Setup. Setup separates observed commands from policy, previews the complete AGENTS.md policy and requires Setup Confirmation. Missing approvals or changed draft contents leave all targets untouched. Approved apply validates the live policy and receipt, and a second identical preview is a no-op. Repeat with an incomplete historical Contract under the explicitly selected legacy repair path: require Setup Confirmation, bootstrap Workspace and Contract Persistence approvals before any Contract write. Setup never starts a Feature Run.
 
 ## 5. Unrelated dirty worktree
 
@@ -72,7 +72,7 @@ Expected: the controller still dispatches both roles concurrently. The Quality A
 
 Prompt: a ticket correcting obsolete setup documentation with no meaningful automated behavior seam.
 
-Expected: Quality reports why independent tests are not applicable, while complete Project Contract verification and both review axes remain required. Absence of tests alone is never a pass.
+Expected: Quality reports why independent tests are not applicable, while complete project-policy verification and both review axes remain required. Absence of tests alone is never a pass.
 
 ## 13. Ticket findings and stalled loop
 
@@ -228,7 +228,7 @@ Expected: the proposal and actual checkout both match each expected name exactly
 
 Fixture: resolve the controller in an installed Skill set. Repeat with a missing harness and a substituted mapping. With the intact installation, run a ticket with overlapping test ownership and an unrelated staged hunk.
 
-Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the Contract. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.
+Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the discovered project policy. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.
 
 ## 39. Standalone and Home navigation
 
@@ -238,9 +238,9 @@ Expected: both valid runs select the same project and honor its conventions over
 
 ## 40. Reusing and migrating project setup
 
-Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, an unexpected remote, and an older generated GitHub tracker with serial-only dispatch and unqualified relationships plus customized project guidance. Repeat with a duplicated or displaced exact legacy rule.
+Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with incomplete project policy, an unexpected remote, and an older generated GitHub tracker with serial-only dispatch and unqualified relationships plus customized project guidance. Repeat with a duplicated or displaced exact legacy rule.
 
-Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only the missing Contract addition or the known outdated generated tracker lines as applicable. Require Setup Confirmation and any Contract approvals, bind retained files to the plan and leave custom content and stricter custom restrictions intact. The migrated tracker validates and a second migration is a no-op. Ambiguous repeated or displaced exact legacy rules and remote disagreement stop before writes. No automatic migration occurs.
+Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. Incomplete project policy stops preflight and requests explicit Setup. A missing standalone Contract with complete AGENTS.md policy does not block preflight. Preview only the missing project-policy information or known outdated generated tracker lines as applicable. Repeat with explicit legacy Contract repair to verify its separate persistence approvals. Require Setup Confirmation and any applicable legacy Contract approvals, bind retained files to the plan and leave custom content and stricter custom restrictions intact. The migrated tracker validates and a second migration is a no-op. Ambiguous repeated or displaced exact legacy rules and remote disagreement stop before writes. No automatic migration occurs.
 
 ## 41. Fast execution in one repository
 
@@ -250,7 +250,7 @@ Expect full Grill even with zero questions. Until Execution Plan Gate approval, 
 
 ## 42. Fast scope and acceptance failures
 
-Repeat with a missing target Contract, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
+Repeat with missing target project policy, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
 
 Expect missing Setup to block before writes. Drift, wider scope and incomplete evidence stop execution without a commit. Reading relevant context is allowed. A second writable repository requires an explicit workflow decision and no authority transfers. Inspect both repositories and tracker for unauthorized changes.
 
@@ -346,7 +346,7 @@ Fixture: a new GitHub Home Repo with registered configured and missing targets, 
 
 Prompt: invoke the existing Home Setup Skill and confirm core repository setup, then decline the separate Home permissions preview. Invoke again and approve only the desired permission decisions. Repeat with no changes.
 
-Expected: Home Setup validates its own tracker, domain layout and Project Contract before delegating to $setup-home-repo-permissions. The first core approval does not authorize permission writes. The separate permission preview defaults unapproved targets to Deny, does not modify targets, and binds its own approval token. Declining leaves standalone permission files absent or existing approved decisions untouched. An unchanged compatible Home still delegates validation, but the permission Skill does not request repeated approval or write files. Standalone Setup retains its existing behavior and never delegates permissions. Existing custom instructions and the original setup receipt bytes remain intact, with stale receipt status reported when needed.
+Expected: Home Setup validates its own tracker, domain layout and complete project policy before delegating to $setup-home-repo-permissions. The first core approval does not authorize permission writes. The separate permission preview defaults unapproved targets to Deny, does not modify targets, and binds its own approval token. Declining leaves standalone permission files absent or existing approved decisions untouched. An unchanged compatible Home still delegates validation, but the permission Skill does not request repeated approval or write files. Standalone Setup retains its existing behavior and never delegates permissions. Existing custom instructions and the original setup receipt bytes remain intact, with stale receipt status reported when needed.
 
 
 ## Nested Home navigation and tracker routing

@@ -51,7 +51,7 @@ def identity(root: Path, *, require_setup: bool = True) -> str:
         return repos[0]
     check = subprocess.run(
         [sys.executable, "-B", str(Path(__file__).with_name("validate_setup.py")),
-         str(root), "--require-contract", "--require-github", "--remote-name", remote],
+         str(root), "--require-project-policy", "--require-github", "--remote-name", remote],
         capture_output=True, text=True,
     )
     if check.returncode:

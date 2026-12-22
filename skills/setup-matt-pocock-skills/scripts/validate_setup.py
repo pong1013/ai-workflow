@@ -89,13 +89,13 @@ def main() -> None:
     parser.add_argument("repository", type=Path)
     parser.add_argument("--require-github", action="store_true")
     parser.add_argument("--remote-name")
-    parser.add_argument("--require-contract", action="store_true",
-                        help="require complete project policy (AGENTS.md or legacy Contract)")
+    parser.add_argument("--require-project-policy", "--require-contract", action="store_true",
+                        help="require complete project policy (historical --require-contract remains an alias)")
     args = parser.parse_args()
 
     root = args.repository.resolve()
     errors: list[str] = []
-    if args.require_contract:
+    if args.require_project_policy:
         try:
             discover(root)
         except (SetupError, OSError, ValueError) as error:
