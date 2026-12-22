@@ -323,14 +323,28 @@ def installation_status(codex_home: Path) -> dict:
     return {"status": status, **manifest_result(current)}
 
 
-def preview_install(source: Path, codex_home: Path, legacy_source: Path | None = None) -> dict:
+def preview_install(source: Path, codex_home: Path, legacy_source: Path | None = None,
+                    *, rollback: bool = False) -> dict:
     home, skills, store = locations(codex_home)
     source = source.resolve()
     for candidate in (source, legacy_source.resolve() if legacy_source else source):
         if home == candidate or home in candidate.parents or candidate in home.parents:
             raise InstallationError("Workflow source and installation home must be separate")
-    incoming, _ = source_package(source)
+    # A previously supported release may predate the current resource layout.
+    # Verify its own complete source inventory. An existing retained package
+    # must agree in full; a missing one may be materialized from that source.
+    incoming, _ = source_package(source, legacy=rollback)
     current = read_manifest(store / "current.json")
+    if rollback:
+        if current is None or legacy_source:
+            raise InstallationError("Rollback requires a managed active installation")
+        package = store / "versions" / incoming["packageId"]
+        ensure_directory(package)
+        retained_available = package.exists()
+        if retained_available:
+            if read_manifest(package / "manifest.json") != incoming:
+                raise InstallationError("Retained rollback package conflicts with the reviewed release; repair it before activation")
+            verify_package(package, incoming)
     legacy, _ = source_package(legacy_source, legacy=True) if legacy_source else (None, None)
     occupied = occupied_skills(skills)
     prior = current or legacy
@@ -355,6 +369,9 @@ def preview_install(source: Path, codex_home: Path, legacy_source: Path | None =
         "previous": manifest_result(prior) if prior else None,
         "installed": occupied, "conflicts": conflicts,
     }
+    if rollback:
+        preview["rollbackPackage"] = str(package)
+        preview["retainedPackageAvailable"] = retained_available
     preview["planHash"] = digest(json_bytes(preview))
     return preview
 
@@ -381,8 +398,8 @@ def materialize_package(store: Path, manifest: dict, files: dict) -> Path:
 
 
 def apply_install(source: Path, codex_home: Path, plan_hash: str,
-                  legacy_source: Path | None = None) -> dict:
-    initial = preview_install(source, codex_home, legacy_source)
+                  legacy_source: Path | None = None, *, rollback: bool = False) -> dict:
+    initial = preview_install(source, codex_home, legacy_source, rollback=rollback)
     if initial["status"] != "ready" or initial["planHash"] != plan_hash:
         raise InstallationError("Installation preview is blocked or approval no longer matches")
     _, skills, store = locations(codex_home)
@@ -394,15 +411,19 @@ def apply_install(source: Path, codex_home: Path, plan_hash: str,
         raise InstallationError("An installation is busy or interrupted; inspect the retained lock") from None
     keep_lock = False
     try:
-        preview = preview_install(source, codex_home, legacy_source)
+        preview = preview_install(source, codex_home, legacy_source, rollback=rollback)
         if preview != initial:
             raise InstallationError("Installation inputs changed after approval")
-        incoming, files = source_package(source)
+        incoming, files = source_package(source, legacy=rollback)
         if manifest_result(incoming) != preview["incoming"]:
             raise InstallationError("Reviewed package changed during preparation")
         for path in (store / "versions", store / "backups", skills):
             path.mkdir(parents=True, exist_ok=True)
-        package = materialize_package(store, incoming, files)
+        if rollback and preview["retainedPackageAvailable"]:
+            package = Path(preview["rollbackPackage"])
+            verify_package(package, incoming)
+        else:
+            package = materialize_package(store, incoming, files)
         current = read_manifest(store / "current.json")
         if legacy_source:
             legacy, legacy_files = source_package(legacy_source, legacy=True)

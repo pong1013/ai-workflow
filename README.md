@@ -164,6 +164,16 @@ and preserves all retained packages. Restart Codex for new Runs to use the
 activated version. Existing Runs retain their original package bindings, and
 any required Repository Migration needs its own review and approval.
 
+To roll back, explicitly invoke `$update-ai-workflow` and request restoration of
+the previous stable Workflow release. The [rollback procedure](skills/update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release)
+verifies official release history and the exact complete release package, previews
+compatibility and repair needs, and requires approval of the exact rollback plan
+before activation. It preserves existing Run bindings and repository work, including
+worktrees and committed changes. Any reverse Migration needs its own repository
+review and approval. Restart Codex after verified activation. If the restored
+release predates version-aware tooling, use the original retained paths for bound
+Runs and the trusted retained update helper for lifecycle status and recovery.
+
 ## Choose your starting point
 
 For standalone work, configure the checkout once and start there. For a Home Repo, configure Home and each target separately. In Home, tell Setup which projects to include:

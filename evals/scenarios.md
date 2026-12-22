@@ -485,3 +485,28 @@ rollback availability against official release provenance rather than a version
 number alone. No automatic repository migration, permission changes or Run
 checkpoint rewrites occur. Live USER install, GitHub discovery and Codex restart
 evidence remain separate release checks.
+
+## Explicit rollback to the previous stable Workflow release
+
+Fixture: use disposable current and prior managed packages with reviewed official
+stable release history. Include a prerelease, an older published stable release,
+a compatible repository, a repository requiring reverse Migration, an unknown
+scope and an active or paused Run pinned to the current package. Preserve user
+changes and existing checkpoint bytes for comparison.
+
+Expected: selecting rollback resolves the immediately previous published stable
+release by its official tag and peeled commit, verifies complete package
+resources, and reports the exact installation and repository/Run impact before
+approval. Repeat with missing or ambiguous release provenance, a wrong tag,
+incomplete or damaged resources, missing impact review, denied approval, or a
+stale plan. Each blocks activation. Approve a matching plan, induce an activation
+failure after backup, and confirm prior verified activation is restored or
+concrete recovery artifacts are reported. Repeat with successful rollback and
+verify exact active package identity, backup, required restart, unchanged Run
+bindings, retained packages and unchanged user work and repository state.
+Repeat with an absent target package and the complete independently verified
+source checkout; materialization occurs only after approval and verifies the
+exact package. A conflicting existing retained package remains blocked.
+Compatible repositories can continue; reverse Migration of incompatible
+repositories requires its own review and approval. Evidence for this scenario,
+including real rollback and failure recovery, remains pending execution.

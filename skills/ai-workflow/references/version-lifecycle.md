@@ -73,6 +73,27 @@ and delay incompatible migration while an active or paused Run depends on the
 repository. A required repair blocks new development in that repository through
 the active package’s normal [preflight](preflight.md).
 
+## Roll back a managed installation
+
+Invoke the explicit [rollback procedure](../../update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release)
+through `$update-ai-workflow`. Verify the previous published stable release's
+complete official release history, exact tag and peeled commit independently.
+Rollback requires the reviewed exact source and complete package resources.
+The installer verifies a matching retained package or materializes an absent
+package from the approved complete source. A conflicting retained package or
+missing provenance or resources blocks activation. Verify the target release's
+entire resource layout even if it predates the current installer.
+
+Preview the exact target, installation and repository/Run impact, then obtain
+explicit approval of the `rollbackPlanHash`. The installer uses the same lock,
+verified prior backup, staged activation and failure recovery as an update.
+After successful activation verify the resulting package and restart Codex.
+Retain all packages and original Run bindings. If the restored version predates
+version-aware lifecycle tooling, use its newer trusted retained helper for status
+and the original retained controller and helper for an existing bound Run.
+Repository policy and compatibility repair require independent review and approval;
+rollback leaves all repository changes and user work in place.
+
 ## Bind one complete version to a Run
 
 Both controllers use the same read-only [Run version helper](../scripts/run_version.py). It returns the selected controller Skill and absolute retained package and Skill roots, plus the identity to record. Resolve the actual USER home from the current Codex installation, using that same home throughout the Run.
