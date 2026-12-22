@@ -564,3 +564,26 @@ exact approved managed packages are quarantined and removed, with all repository
 branch, worktree, checkpoint, backup and work artifacts preserved. Interrupted
 quarantine or purge preserves recovery evidence. Isolated multi-version
 cleanup and E2E remain separate unexecuted verification requirements.
+
+## Formal stable Release after a reviewed Release PR (E2E-28)
+
+Fixture: in an approved isolated release-test environment, prepare an actual
+Changesets-generated Release PR with reviewed Feature Changesets and aligned
+package, lockfile, Plugin metadata and changelog. Use controlled GitHub event
+and API responses for product-identity and conflicting remote-state cases.
+
+Expected: unmerged PRs, ordinary feature merges, forks, an unexpected release
+branch or actor, and automatically merged PRs cannot publish. After manual
+merge, collect the exact candidate's required external verification evidence.
+Missing, failed, unrelated or incomplete evidence blocks publication. Failure
+of either hosted verification job also blocks the publication job. With a valid
+candidate, both verification jobs succeed and the tag resolves to that exact
+merge commit, the Release body matches the changelog section, and the official
+stable release endpoint returns the intended version. Verify the reported tag,
+commit and release identity. Retry after tag-only creation and after full
+success, then repeat with a conflicting tag, draft, prerelease or mismatched
+notes. Matching artifacts remain unchanged and conflicts prevent publication.
+A direct main push and a regular Feature PR never trigger publication. Record
+all gate evidence separately. Isolated execution, real remote effects and
+formal release authorization remain pending; this scenario grants no approval
+to publish a production release.

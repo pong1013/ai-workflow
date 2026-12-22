@@ -28,5 +28,12 @@ Merged product Changesets trigger the product's pinned Changesets action on
 lock and Plugin versions. The installed Workflow does not execute that
 maintainer automation itself. Keep compatibility, breaking-change impact,
 migration instructions and user actions visible in the submitted notes.
-A maintainer reviews and merges the Release PR. Publication and stable
-release verification remain a separate lifecycle step.
+A maintainer reviews and manually merges the Release PR. The formal publication
+workflow uses the exact merge SHA and requires candidate-specific evidence for
+all applicable external release gates plus successful Ubuntu and macOS
+verification. The maintainer records the actual reviewed evidence on that merged
+PR using the product release guide. Unverified requirements block publication.
+The product workflow checks the stable version, lock, Plugin metadata and
+changelog, creates the exact stable tag and GitHub Release, and reads them back.
+Retries accept matching results and stop on conflicts. Installed Skills do not
+publish releases or merge PRs.

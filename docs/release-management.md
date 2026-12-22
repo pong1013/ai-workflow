@@ -99,3 +99,71 @@ publication are separate steps after a maintainer merges the Release PR.
 References:
 [Changesets GitHub action v1.9.0](https://github.com/changesets/action/tree/v1.9.0)
 and [GitHub Actions repository settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
+
+## Verify and publish a stable Release
+
+The [stable Release workflow](../.github/workflows/release.yml) accepts only a
+closed, human-merged Changesets Release PR made by `github-actions[bot]` from
+`changeset-release/main` of `pong1013/ai-workflow` into its own `main`. GitHub
+repository, PR, merger, generated file changes and exact merge commit must
+match. Ordinary Feature PRs and direct pushes never start publication. Use a
+normal manual merge for the Release PR, with automatic merge and merge queue
+disabled for that PR.
+
+The merge records the maintainer's version and release approval. Existing
+release gates must still be demonstrated against the resulting exact merge
+commit. Run the official Skill and Plugin validators and collect actual
+behavioral, installation, restart, Home permissions, lifecycle and disposable
+remote evidence required by [the integration matrix](../evals/integration-matrix.md)
+and the release acceptance scenarios. A blocked, missing or failed gate prevents
+publication. Repository-local validation is distinct from official validation.
+The official Plugin validator remains an unresolved gate while unavailable.
+
+After the evidence has been collected and reviewed, record it as a new comment
+on the merged Release PR with this format (plain text, without Markdown fences):
+
+```text
+AI Workflow release evidence
+{"commit":"<exact merge SHA>","gates":{"<exact required matrix row name>":{"status":"passed","evidence":"<HTTPS URL to actual candidate evidence>"}}}
+```
+
+Include every row whose `Required for release` cell is `yes`, using its exact
+first-column text (including Markdown formatting), except `make verify`, which
+is run directly by the pipeline. Include `Home permissions live acceptance`
+and `Workflow lifecycle live acceptance` with their actual reviewed evidence.
+Each gate must identify a verifiable artifact containing the candidate, observed
+commands or behavior and outcomes. This maintainer-reviewed record provides the
+external verification evidence, without requiring another merge or changing the
+candidate commit. The pipeline validates the author, commit, required gate
+coverage, reported status and evidence URL; external behavioral claims and
+artifact contents require human verification.
+
+A new evidence comment automatically starts the workflow. A maintainer can also
+retry it using **Publish stable Release → Run workflow** on `main` with the
+merged Release PR number and the evidence comment ID. Neither trigger changes
+version files or merges a PR. The workflow checks the candidate authorization,
+then runs the existing `make verify` independently on Ubuntu and macOS at the
+exact merge SHA. Only if both jobs succeed does a separate publication job
+receive `contents: write`. It rechecks release provenance and external evidence,
+then validates the stable SemVer bump, private package, lockfile, Plugin metadata
+and corresponding changelog entry. The release body is the exact changelog
+section for the version.
+
+Publication creates an exact `v<version>` Git tag at the verified commit and a
+non-draft, non-prerelease GitHub Release with that tag and notes. The release is
+registered as latest stable so the updater's release-discovery endpoint can
+recognize it. The job reads back the tag (including the peeled commit for an
+existing annotated tag), release identity and exact body and reports its URL,
+ID and commit SHA. A matching existing release is accepted without modification.
+A matching tag without a release can resume publication. Any conflicting tag,
+draft, prerelease or release body stops the workflow; it never deletes or
+rewrites existing release artifacts. If an API operation fails after tag creation,
+retry with the same evidence only after inspecting the resulting tag/release.
+
+No formal release, version bump, remote write or isolated pipeline execution was
+performed as part of the implementation of this pipeline.
+
+References:
+[GitHub workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
+[GitHub Git references API](https://docs.github.com/en/rest/git/refs), and
+[GitHub Releases API](https://docs.github.com/en/rest/releases/releases).
