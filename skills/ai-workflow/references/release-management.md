@@ -19,3 +19,14 @@ This product release process must not impose Changesets on a managed
 project or modify its package configuration. Drafting a Changeset
 does not grant authority to publish, push, create or merge a PR, or
 choose a final release version.
+
+## Release PR review
+
+Merged product Changesets trigger the product's pinned Changesets action on
+`main`. It collects pending changes in one draft Release PR, using
+`npm run release:prepare` to update the changelog and synchronize package,
+lock and Plugin versions. The installed Workflow does not execute that
+maintainer automation itself. Keep compatibility, breaking-change impact,
+migration instructions and user actions visible in the submitted notes.
+A maintainer reviews and merges the Release PR. Publication and stable
+release verification remain a separate lifecycle step.
