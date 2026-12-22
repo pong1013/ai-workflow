@@ -12,6 +12,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup-matt-pocock-skills/scripts"))
 from resolve_project import identity, resolve_from_home, navigation_for, selector_parts, SetupError
+from discover_project_policy import discover
 
 
 ISSUE = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)")
@@ -36,6 +37,22 @@ def validate_route_identities(source: dict, routes: list[dict]) -> None:
             roots[root] = repository
 
 
+def project_policies(source: dict, routes: list[dict]) -> dict[str, dict]:
+    """Collect read-only policy evidence for exactly the verified route identities."""
+    identities = {source["repository"]: source["root"]}
+    for selected in routes:
+        for hop in selected["route"]:
+            target = hop["target"]
+            identities[target["repository"]] = target["root"]
+    policies = {}
+    for repository, root in identities.items():
+        evidence = discover(Path(root))
+        if evidence.get("git", {}).get("repository") != repository:
+            raise SetupError(f"project policy identity changed for {repository}")
+        policies[repository] = {"root": root, **evidence}
+    return policies
+
+
 def select_projects(root: Path, targets: list[str], include_home: bool) -> dict:
     root = root.resolve(strict=True)
     source = {"root": str(root), "repository": identity(root)}
@@ -43,7 +60,8 @@ def select_projects(root: Path, targets: list[str], include_home: bool) -> dict:
     if not pointers:
         if targets or include_home:
             raise SetupError("standalone repository has no Home Repo target pointers")
-        return {"mode": "standalone", "launch": source, "projects": [source]}
+        return {"mode": "standalone", "launch": source, "projects": [source],
+                "projectPolicies": project_policies(source, [])}
     if not targets and not include_home:
         raise SetupError("Home Repo requires explicit selected targets")
     for selector in targets:
@@ -62,7 +80,8 @@ def select_projects(root: Path, targets: list[str], include_home: bool) -> dict:
     if len({project["repository"].casefold() for project in projects}) != len(projects):
         raise SetupError("selected projects share a GitHub repository")
     validate_route_identities(source, routes)
-    return {"mode": "home", "launch": source, "projects": projects, "routes": routes}
+    return {"mode": "home", "launch": source, "projects": projects, "routes": routes,
+            "projectPolicies": project_policies(source, routes)}
 
 
 def common_home(selection: dict, repositories: list[str]) -> str:

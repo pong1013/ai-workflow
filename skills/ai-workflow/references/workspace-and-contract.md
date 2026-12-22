@@ -1,12 +1,12 @@
-# Workspace and Project Contract
+# Workspace and project policy
 
 ## Contract authority
 
-The Project Contract controls verification, knowledge, work artifacts, workspace policy, and delivery. `docs/agents/issue-tracker.md` controls tracker identity and operations; `docs/agents/domain.md` controls domain-document discovery. A disagreement enters the Exception Gate instead of being resolved silently.
+Discovered project policy supplies the repository-specific verification commands, knowledge references, workspace restrictions and delivery constraints. The Full Workflow retained state machine controls shared execution rules and gates. For new setups use AGENTS.md and repository evidence; a compatible historical Project Contract remains a supported source during migration. `docs/agents/issue-tracker.md` controls tracker identity and operations; `docs/agents/domain.md` controls domain-document discovery. A disagreement enters the Exception Gate instead of being resolved silently.
 
-Only explicit `$setup-matt-pocock-skills` can persist the Contract. During Setup use [shared Contract discovery](harness.md#contract) to prepare a draft. Show the complete draft, obtain Setup Confirmation and obtain both the bootstrap Workspace Gate and Contract Persistence Gate before writing `.agents/project-contract.md`. Neither authority is sufficient alone.
+Only explicit `$setup-matt-pocock-skills` can persist Setup policy. Normal new Setup uses a reviewed AGENTS.md draft and its Setup preview/approval procedure. During explicit legacy Contract Setup use [shared policy discovery](harness.md#contract) to prepare the legacy draft. Show the complete draft, obtain Setup Confirmation and obtain both the bootstrap Workspace Gate and Contract Persistence Gate before writing `.agents/project-contract.md`. Neither authority is sufficient alone.
 
-An incomplete or bootstrap Contract blocks Feature Run creation. Complete verification must be real and must agree with emitted `HARNESS_VERIFICATION_STATUS` evidence.
+Missing or incomplete project policy blocks Feature Run creation. For historical setups an incomplete or bootstrap Contract also blocks creation. The historical `contract` state and `contract-established` event identify the read-only readiness check; passing them never authorizes policy writes. Complete verification must be real and must agree with emitted `HARNESS_VERIFICATION_STATUS` evidence.
 
 ## Workspace Gate
 
@@ -26,7 +26,7 @@ Show the exact branch name at the Workspace Gate. Pass the approved name unchang
 
 ### Bootstrap and provenance
 
-Contract Discovery itself may need to write before a normal feature workspace exists. In that case, present a bootstrap workspace bundle covering only the Contract path and any exact instruction/config updates. Reinspect status after approval and before writing, then record bootstrap workspace evidence so the state machine's composite Contract-write authority can be satisfied.
+Project policy discovery during Full Workflow is read-only. If an explicit legacy Contract Setup requires persistence before a normal feature workspace exists, present a bootstrap workspace bundle covering only the Contract path and any exact instruction/config updates. Reinspect status after approval and before writing, then record bootstrap workspace evidence so the state machine's composite Contract-write authority can be satisfied.
 
 Every repository mutation after baseline capture must append an action-level event with the exact provenance category and before/after hashes. A workspace approval permits preservation of baseline work; it does not reclassify that work or authorize a workflow action to modify its hunks. If a baseline hunk changes, stop treating it as `pre-existing unrelated` and resolve it through reconciliation or Exception.
 

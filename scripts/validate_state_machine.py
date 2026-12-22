@@ -1540,6 +1540,16 @@ def main() -> None:
         errors.append("reconciliation policy differs from the workflow contract")
     if model.get("projectResolver") != "../setup-matt-pocock-skills/scripts/resolve_project.py":
         errors.append("project resolver must use the bundled Setup helper")
+    if model.get("projectPolicy") != {
+        "helper": "../setup-matt-pocock-skills/scripts/discover_project_policy.py",
+        "selectionField": "projectPolicies",
+        "source": "agents-with-legacy-contract-compatibility",
+        "authorization": "evidence-only",
+    }:
+        errors.append("project policy must use the bundled read-only discovery helper")
+    if not (Path(__file__).resolve().parent.parent /
+            "skills/setup-matt-pocock-skills/scripts/discover_project_policy.py").is_file():
+        errors.append("project policy discovery helper is missing")
     if model.get("runVersionPolicy") != {
         "helper": "scripts/run_version.py", "checkpointField": "workflowVersion",
         "selection": "complete-retained-package", "authorization": "evidence-only",

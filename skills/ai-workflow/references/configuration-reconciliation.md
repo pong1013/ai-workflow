@@ -76,7 +76,7 @@ Import only the validated receipt's changed paths/hunks as `setup/configuration`
 Classify the validated setup output before ticket publication:
 
 - Mechanical, preview-approved setup required for this feature becomes the current Feature Run's first blocker ticket.
-- A semantic workflow change, product-scope expansion, or Project Contract conflict enters Exception so the user can include it explicitly or move it to a separate Feature Run.
+- A semantic workflow change, product-scope expansion, or a discovered project policy conflict enters Exception so the user can include it explicitly or move it to a separate Feature Run.
 
 Project-knowledge writes follow the same ownership rule: include them in an approved ticket or obtain the explicitly approved alternative recorded by the controller. New Full Workflow Grill is read-only. The approved ticket and workspace grant authorize the deferred writes. For an older run with existing knowledge mutations, preserve their original evidence and bind the transfer to approved ticket scope before committing.
 
@@ -91,7 +91,7 @@ Enter `configuration-reconciliation` after the last ticket commit. Re-capture th
 5. each `pre-existing unrelated` hunk is byte-for-byte identical to its baseline identity; and
 6. the resulting current view exactly matches the live diff.
 
-Invalid provenance, a broken hash chain, a missing event, a changed baseline hunk, or any unexplained mutation prevents `configuration-reconciled` evidence. Route an owned fix back through ticket work; route a consequential classification, scope, Contract, or evidence gap to Exception. Feature review cannot start until reconciliation passes.
+Invalid provenance, a broken hash chain, a missing event, a changed baseline hunk, or any unexplained mutation prevents `configuration-reconciled` evidence. Route an owned fix back through ticket work; route a consequential classification, scope, project policy, or evidence gap to Exception. Feature review cannot start until reconciliation passes.
 
 Validate the concrete checkpoint instance, rather than only the policy model:
 

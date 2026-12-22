@@ -1,6 +1,6 @@
 # AI Workflow
 
-A Codex-only Plugin with two explicitly invoked engineering controllers, shared Project Contract safety and pinned Matt Pocock-derived methods. Full Workflow supports one or more repositories with GitHub tracking and approved PR delivery. Fast Workflow completes one reviewed local commit.
+A Codex-only Plugin with two explicitly invoked engineering controllers, shared project policy safety and pinned Matt Pocock-derived methods. Full Workflow supports one or more repositories with GitHub tracking and approved PR delivery. Fast Workflow completes one reviewed local commit.
 
 ## Choose a controller
 
@@ -10,7 +10,7 @@ Use `$fast-workflow` for a change that ends at one local commit in one repositor
 
 ```mermaid
 flowchart LR
-    P["Repository setup preflight"] --> C["Project Contract"]
+    P["Repository setup preflight"] --> C["Project policy"]
     C --> W["Workspace Gate"]
     W --> G["$grill-with-docs"]
     G --> S["$to-spec"]
@@ -262,7 +262,7 @@ The workflow reads:
 - `AGENTS.md` for project-specific verification commands and restrictions, with `.agents/project-contract.md` supported for historical setups;
 - applicable `CLAUDE.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, and ADRs.
 
-If Matt setup or complete project policy is missing, either controller stops before creating a run. Explicitly run `$setup-matt-pocock-skills` to review it. During the staged migration, existing controller Contract and execution gates continue to apply; a new Setup does not authorize a run or waive those gates.
+If Matt setup or complete project policy is missing, either controller stops before creating a run. Explicitly run `$setup-matt-pocock-skills` to review it. Full Workflow discovers project-specific policy from each verified checkout and checks its commands, restrictions and repository evidence before proceeding. The historical Contract readiness state remains compatible; no standalone Contract is required for new Full Workflow setups. During the staged migration, legacy Contract persistence and existing execution gates continue to apply; a new Setup does not authorize a run or waive those gates.
 
 The full workflow uses GitHub for its canonical parent specification and ticket sub-issues. Fast Workflow retains the exact locally approved Execution Plan and uses the same ignored checkpoint location. To resume a paused Fast run, explicitly invoke `$fast-workflow Continue the paused run` in its task/workspace with the recoverable plan and evidence. See the [shared checkpoint procedure](skills/ai-workflow/references/checkpoints.md). Ignored `.agents/runs/<feature-id>.json` files store disposable local controller checkpoints, while ignored `.agents/setup/receipt.json` carries non-authoritative setup provenance across tasks. Losing either local artifact never restores or implies approval; an explicit GitHub parent issue can reconstruct work facts, but old approvals are not silently restored.
 
@@ -272,7 +272,7 @@ Configuration reconciliation validates action-level provenance against the live 
 
 - **Setup Confirmation Gate:** authorizes only the displayed per-repository setup files.
 - **Workspace Gate:** authorizes the displayed branch/worktree or ownership change. The workflow preserves a name you supply or follows the repository convention (for example, `bugfix/SEARCH-2005-cloud-disconnect` or `feature/user-login`). It skips the automatic `codex/` prefix and verifies the checked-out name against your approval.
-- **Contract Persistence Gate:** authorizes only the displayed Project Contract.
+- **Contract Persistence Gate:** applies to explicit legacy Contract writes and authorizes only the displayed Project Contract.
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
