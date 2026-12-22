@@ -71,6 +71,38 @@ That single approval covers the displayed workspace changes, parallel Implementa
 
 ## Install at USER scope
 
+Use the versioned bootstrap from a reviewed local checkout pinned to one
+commit. The bootstrap uses Python's standard library and Git. It previews and
+installs a complete set into the explicit Codex USER home; it does not run
+project Setup.
+
+```bash
+python3 scripts/install_workflow.py --source . --codex-home ~/.codex
+```
+
+Review the version, source commit, occupied Skills, conflicts and the returned
+`planHash`. After approval, repeat the same operation with the exact displayed
+hash.
+
+```bash
+python3 scripts/install_workflow.py --source . --codex-home ~/.codex \
+  --apply --plan-hash <approved-plan-hash>
+python3 scripts/install_workflow.py --codex-home ~/.codex --status
+```
+
+For a previous commit-based USER installation without managed metadata,
+supply `--legacy-source /path/to/reviewed/previous-checkout` to both preview
+and apply. The previous checkout must exactly explain the occupied Workflow
+Skill bytes. Unknown conflicting names and edited Workflow Skills require
+manual resolution before applying; unrelated Skills are preserved.
+
+See [version installation and activation](skills/ai-workflow/references/version-lifecycle.md)
+for package provenance, backups, recovery and retained version resources.
+Restart Codex to load a newly activated version. The following manual staging
+procedure remains available for installations that use the built-in Skill
+installer directly.
+
+
 Ask the built-in installer to review and install the complete set from one commit:
 
 ```text
