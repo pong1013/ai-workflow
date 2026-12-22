@@ -1,6 +1,6 @@
 # Home repository migration coordination
 
-When a Workflow upgrade requires repository migration, explicitly choose the Root Home or Project Home from which to manage the affected repositories. A Project Home can manage its own repository and its selected children without requiring a Root Home session. This is a separate repair procedure, using [single-repository migration](project-migration.md) for each repository. A compatible upgrade needs no repository edits.
+After a [reviewed Workflow update](../../update-ai-workflow/SKILL.md) identifies required repository migration, explicitly choose the Root Home or Project Home from which to manage the affected repositories. A Project Home can manage its own repository and its selected children without requiring a Root Home session. This is a separate repair procedure, using [single-repository migration](project-migration.md) for each repository. A compatible upgrade needs no repository edits.
 
 ## Discover authorized scope
 

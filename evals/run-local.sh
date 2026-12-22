@@ -20,6 +20,7 @@ EXPECTED_SKILLS=(
   tdd
   to-spec
   to-tickets
+  update-ai-workflow
 )
 
 cleanup() {

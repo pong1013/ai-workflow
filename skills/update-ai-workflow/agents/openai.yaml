@@ -1,0 +1,6 @@
+interface:
+  display_name: "Update AI Workflow"
+  short_description: "Review and safely activate a stable Workflow release"
+  default_prompt: "Use $update-ai-workflow to check for stable updates, preview compatibility, and install after my approval."
+policy:
+  allow_implicit_invocation: false

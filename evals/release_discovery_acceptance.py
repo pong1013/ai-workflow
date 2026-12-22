@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 import os
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,10 +45,8 @@ class ReleaseDiscoveryAcceptance(unittest.TestCase):
         cls.addClassCleanup(scratch.cleanup)
         cls.source = Path(scratch.name) / "source"
         installation.unpack_head(cls.source)
-        # The global hook must invoke a real, verified installed helper.
-        relative = Path("skills/ai-workflow/scripts/release_discovery.py")
-        if (ROOT / relative).is_file():
-            shutil.copy2(ROOT / relative, cls.source / relative)
+        # Include the exact complete candidate package for the global hook.
+        installation.overlay_skill_candidate(cls.source)
         manifest = cls.source / ".codex-plugin/plugin.json"
         contents = json.loads(manifest.read_text())
         contents["version"] = "0.3.0"

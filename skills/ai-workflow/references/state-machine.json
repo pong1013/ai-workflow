@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "runVersionPolicy": {"helper": "scripts/run_version.py", "checkpointField": "workflowVersion", "selection": "complete-retained-package", "authorization": "evidence-only"},
+  "runVersionPolicy": {"helper": "scripts/run_version.py", "checkpointField": "workflowVersion", "selection": "complete-retained-package", "newRunPreflight": "preflight", "authorization": "evidence-only"},
   "projectPolicy": {"helper": "../setup-matt-pocock-skills/scripts/discover_project_policy.py", "selectionField": "projectPolicies", "source": "agents-with-legacy-contract-compatibility", "authorization": "evidence-only"},
   "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
   "multiRepositoryPolicy": {"helper": "scripts/resolve_feature.py", "session": "single-feature-controller", "selection": "explicit-authorized-home-paths-or-standalone", "issueRouting": "single-scope-target-otherwise-deepest-common-home", "issueIdentity": "qualified-owner-repository-number", "relationshipFallback": "approved-qualified-references", "workspace": "repository-qualified-scopes-and-baselines", "acceptance": "all-affected-repository-evidence", "review": "repository-independent-preview-final-combined", "checkpoint": "one-home-checkpoint-with-per-repository-evidence", "fastScope": "one-writable-repository"},

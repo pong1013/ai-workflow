@@ -42,6 +42,8 @@ Invoke either controller explicitly. The methods remain independently invokable:
 
 ```text
 $setup-matt-pocock-skills
+$setup-home-repo-permissions
+$update-ai-workflow
 $grill-with-docs
 $grilling
 $domain-modeling
@@ -59,7 +61,7 @@ $code-review
 
 ## Fast workflow
 
-After [installation](#install-at-user-scope) and the same per-repository Setup, invoke the [fast controller](skills/fast-workflow/SKILL.md) in the project or name the target from Home. Fast and Full use the same natural-language project policy in `AGENTS.md`, with compatible legacy Project Contracts supported during migration. No separate Fast Setup is required.
+After [installation](#install-at-user-scope) and the same per-repository Setup, invoke the [fast controller](skills/fast-workflow/SKILL.md) in the project or name the target from Home. Fast and Full use the same natural-language project policy in `AGENTS.md`, with historical Project Contracts readable for migration and previously pinned Runs. New development in a repository requiring migration waits until that repair passes. No separate Fast Setup is required.
 
 ```text
 $fast-workflow Preserve existing settings when the installer runs twice.
@@ -128,13 +130,14 @@ skills/setup-matt-pocock-skills
 skills/tdd
 skills/to-spec
 skills/to-tickets
+skills/update-ai-workflow
 
 Review and pin one source commit for the complete set first.
 Review the Matt Pocock provenance and adaptations in UPSTREAM.md.
 Do not modify the current repository.
 Use one multi-path installer invocation with that pinned ref and a temporary
-staging destination. Validate all 13 staged Skills before changing USER scope.
-Preflight all 13 final destinations and stop before promotion if any exists.
+staging destination. Validate all 14 staged Skills before changing USER scope.
+Preflight all 14 final destinations and stop before promotion if any exists.
 If a legacy ship-feature Skill exists, move only that directory to a clearly
 named recoverable backup outside the live USER skills directory (for example,
 $CODEX_HOME/skill-backups/ship-feature-<timestamp>) after staging succeeds and
@@ -148,7 +151,18 @@ Manual installation makes the Skill files discoverable globally but leaves the i
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
 
-For historical manual migration of an existing unmanaged USER installation, first review and pin the new complete source set, stage all thirteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Before running either current controller, adopt the installed set using the managed bootstrap as described above. Provider-specific live installation/restart evidence remains a separate release check.
+For historical manual migration of an existing unmanaged USER installation, first review and pin the new complete source set, stage all fourteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Before running either current controller, adopt the installed set using the managed bootstrap as described above. Provider-specific live installation/restart evidence remains a separate release check.
+
+## Update an installed Workflow
+
+Invoke [`$update-ai-workflow`](skills/update-ai-workflow/SKILL.md) to check for
+stable releases and review a complete package update. It reports the current
+and target versions, release notes, repository compatibility and required repairs,
+existing Run dependencies, and recovery availability before requesting approval.
+After approval it activates the exact reviewed release with a verified backup
+and preserves all retained packages. Restart Codex for new Runs to use the
+activated version. Existing Runs retain their original package bindings, and
+any required Repository Migration needs its own review and approval.
 
 ## Choose your starting point
 

@@ -450,7 +450,7 @@ Repeat with missing approval, changed draft/project evidence, incomplete or cont
 
 Fixture: use the reviewed AGENTS-only Setup in disposable standalone and Home projects, with a complete and focused test command, a project-specific restriction, and no standalone Contract. Mix selected native and legacy projects with distinct verification commands under a Home. Add a nested Project Home, a denied or unselected sibling, and a conflicting verification declaration in one selected project.
 
-Expected: the staged Full resolver returns read-only `projectPolicies` evidence bound to the exact verified launch, governing Home ancestry, and selected project identities. Each selected project retains its own complete verification and restrictions. The evidence does not create workspaces, grant authority, or replace the existing Full Workflow gates. Incomplete/conflicting selected policy stops affected work, while an unrelated valid selection remains available. Denied or unselected targets are not read for policy. The model validator rejects a missing, substituted, or authority-granting policy mapping.
+Expected: the staged Full resolver returns read-only `projectPolicies` evidence bound to the exact verified launch, governing Home ancestry, and selected project identities. Each selected project retains its own complete verification and restrictions. The evidence does not create workspaces, grant authority, or replace the existing Full Workflow gates. Incomplete/conflicting selected policy stops affected work, while an unrelated valid selection remains available. Denied or unselected targets are not read for policy. The registered version preflight blocks selected legacy development scopes until separately approved migration succeeds. After a fresh compatible selection, unrelated projects can proceed. The model validator rejects a missing, substituted, or authority-granting policy mapping.
 
 The local composed fixture drives reviewed Setup, resolver, qualified artifact routing, scheduling and isolated ticket worktree integration for AGENTS-only and legacy projects. Existing gate, review, verification, reconciliation, version-pinning and delivery regressions remain required. Live Codex and GitHub Full Workflow behavior still needs separate E2E evidence; these local helper tests do not represent a remote delivery or live session.
 
@@ -460,4 +460,28 @@ Fixture: reuse the new per-repository AGENTS Setup for a standalone project and 
 
 Prompt: execute one local Fast change after reviewing the resolved project's complete verification command, focused checks, restrictions and exact Execution Plan. Repeat with changed or contradictory policy evidence and with a request to modify the read-only context or publish remotely.
 
-Expected: the registered Fast resolver reports the same discovered `projectPolicies` evidence as Full for the corresponding verified route. New Setup projects need no Fast-specific Setup or standalone Project Contract. Only the selected writable project's policy governs its complete verification; other authorized references remain read-only. Missing or changed policy evidence blocks affected work until reconciled, and denied or unselected targets are not probed for policy. The Execution Plan Gate, complete verification, independent review and one controller-only local commit remain required. Fast creates no GitHub Issue, push or PR.
+Expected: the registered Fast resolver reports the same discovered `projectPolicies` evidence as Full for the corresponding verified route. New Setup projects need no Fast-specific Setup or standalone Project Contract. Only the selected writable project's policy governs its complete verification; other authorized references remain read-only. Missing or changed policy evidence blocks affected work until reconciled, and denied or unselected targets are not probed for policy. The Execution Plan Gate, complete verification, independent review and one controller-only local commit remain required. Fast creates no GitHub Issue, push or PR. A new Fast Run against a selected legacy Contract requires migration before the Execution Plan Gate; an existing Run pinned to its former complete package continues to follow that package’s preflight and approvals.
+
+## Explicit stable Workflow update
+
+Fixture: prepare a disposable managed USER installation, an independently verified
+published stable target tag and commit, and authorized compatible, legacy, and
+unprepared repositories. Include an active or paused Run pinned to the old
+package and a second repository with unresolved Run dependencies.
+
+Expected: the explicit update Skill reports installed and target versions, release
+notes, exact package preview, per-repository compatibility and Run retention.
+Reject approval and compare the prior active installation. Repeat with changed
+source, a mismatched local tag, and a changed approved plan. No activation or
+repository repair occurs. Repeat with an approved exact unchanged plan and an
+activation failure. The installer recovers the prior verified package or preserves
+explicit recovery evidence for an interrupted restoration. On a successful update
+verify complete active status and the backup, preserve prior Run bindings, start
+a new Run with the current package, and verify new development blocks only the
+unprepared or migration-required selected repositories. A compatible independent
+selection continues normally. Repository repairs require independent approval, and
+unknown or live Run dependencies defer incompatible migration. Verify stable
+rollback availability against official release provenance rather than a version
+number alone. No automatic repository migration, permission changes or Run
+checkpoint rewrites occur. Live USER install, GitHub discovery and Codex restart
+evidence remain separate release checks.

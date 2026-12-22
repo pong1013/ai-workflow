@@ -20,9 +20,9 @@ WORKFLOW_SKILLS = {
     "ai-workflow", "code-review", "domain-modeling", "fast-workflow",
     "grill-with-docs", "grilling", "implement", "implement-spec",
     "setup-home-repo-permissions", "setup-matt-pocock-skills", "tdd",
-    "to-spec", "to-tickets",
+    "to-spec", "to-tickets", "update-ai-workflow",
 }
-KNOWN_SKILLS = WORKFLOW_SKILLS | {"update-ai-workflow", "ship-feature"}
+KNOWN_SKILLS = WORKFLOW_SKILLS | {"ship-feature"}
 PLUGIN = ".codex-plugin/plugin.json"
 STORE = "workflow-versions"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
@@ -33,9 +33,13 @@ REQUIRED_RESOURCES = {
         "scripts/ticket_handoff.py", "scripts/ticket_conflict.py",
         "scripts/schedule_tickets.py", "scripts/retry_state.py",
         "scripts/draft_delivery.py", "scripts/feature_delivery.py",
-        "scripts/permission_guard.py",
+        "scripts/permission_guard.py", "scripts/workflow_version.py",
+        "scripts/run_version.py", "scripts/release_discovery.py",
+        "scripts/project_migration.py", "scripts/home_migration.py",
+        "references/version-lifecycle.md", "references/home-migration.md",
     ],
     "fast-workflow": ["references/state-machine.json", "scripts/permission_guard.py"],
+    "update-ai-workflow": ["scripts/update_workflow.py"],
     "setup-matt-pocock-skills": [
         "scripts/configure_repository.py", "scripts/resolve_project.py",
         "scripts/validate_setup.py", "scripts/validate_setup_receipt.py",

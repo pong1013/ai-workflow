@@ -1552,7 +1552,8 @@ def main() -> None:
         errors.append("project policy discovery helper is missing")
     if model.get("runVersionPolicy") != {
         "helper": "scripts/run_version.py", "checkpointField": "workflowVersion",
-        "selection": "complete-retained-package", "authorization": "evidence-only",
+        "selection": "complete-retained-package", "newRunPreflight": "preflight",
+        "authorization": "evidence-only",
     }:
         errors.append("Run version policy differs from the workflow contract")
     if not (Path(__file__).resolve().parent.parent / "skills/ai-workflow/scripts/run_version.py").is_file():

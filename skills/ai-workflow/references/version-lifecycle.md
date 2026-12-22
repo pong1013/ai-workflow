@@ -60,6 +60,19 @@ Installing the Workflow package does not authorize or perform Repository
 Setup or Migration. Project compatibility and Run version binding are
 separate lifecycle procedures.
 
+## Update a managed installation
+
+Invoke [`$update-ai-workflow`](../../update-ai-workflow/SKILL.md) explicitly to
+discover and review a stable published release. Its preview requires a local
+checkout of the reviewed official release tag and exact commit. Activation uses
+the existing complete installer and a separately reviewed update plan hash.
+The helper verifies package provenance, preserves all retained packages and
+creates a recoverable backup before replacement. Approval of activation never
+covers Setup or Repository Migration. Review compatibility by authorized scope
+and delay incompatible migration while an active or paused Run depends on the
+repository. A required repair blocks new development in that repository through
+the active package’s normal [preflight](preflight.md).
+
 ## Bind one complete version to a Run
 
 Both controllers use the same read-only [Run version helper](../scripts/run_version.py). It returns the selected controller Skill and absolute retained package and Skill roots, plus the identity to record. Resolve the actual USER home from the current Codex installation, using that same home throughout the Run.

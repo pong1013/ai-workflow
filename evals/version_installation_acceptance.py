@@ -241,6 +241,7 @@ class VersionInstallationAcceptance(unittest.TestCase):
             with self.subTest(missing=missing):
                 incomplete = self.root / ("incomplete-" + Path(missing).stem)
                 unpack_head(incomplete)
+                overlay_skill_candidate(incomplete)
                 (incomplete / missing).unlink()
                 fixture_commit(incomplete)
                 before = snapshot(self.home)

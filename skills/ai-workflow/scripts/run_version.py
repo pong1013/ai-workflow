@@ -101,6 +101,30 @@ def resolve(codex_home: Path, controller: str, evidence: object) -> dict:
     return retained_package(codex_home, check_binding(evidence.get("workflowVersion")), controller)
 
 
+def preflight(controller: str, selection: dict) -> dict:
+    """Assess new development scopes from the shared, verified resolver output."""
+    projects = selection.get("projects") if controller == "ai-workflow" else [selection]
+    policies = selection.get("projectPolicies")
+    if not isinstance(projects, list) or not projects or not isinstance(policies, dict):
+        raise InstallationError("Missing selected project-policy evidence")
+    results = []
+    for project in projects:
+        repository, root = project["repository"], project["root"]
+        policy = policies.get(repository)
+        if (not isinstance(policy, dict) or policy.get("root") != root
+                or policy.get("git", {}).get("repository") != repository):
+            status = "setup-required"
+        elif policy.get("legacyContract") is True:
+            status = "migration-required"
+        elif policy.get("legacyContract") is False:
+            status = "compatible"
+        else:
+            status = "setup-required"
+        results.append({"repository": repository, "root": root, "status": status})
+    return {"repositories": results,
+            "ready": all(row["status"] == "compatible" for row in results)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
@@ -112,8 +136,20 @@ def main() -> None:
             evidence = command.add_mutually_exclusive_group(required=True)
             evidence.add_argument("--checkpoint", type=Path)
             evidence.add_argument("--binding-json", help="in-memory Run version evidence before checkpoint creation")
+    compatibility = commands.add_parser("preflight")
+    compatibility.add_argument("--controller", choices=CONTROLLERS, required=True)
+    compatibility.add_argument("--selection", type=Path, required=True,
+                               help="exact read-only resolution for a new Run")
     args = parser.parse_args()
     try:
+        if args.operation == "preflight":
+            if args.selection.is_symlink() or not args.selection.is_file():
+                raise InstallationError("Project selection evidence is missing or unsafe")
+            result = preflight(args.controller, json.loads(args.selection.read_bytes()))
+            print(json.dumps(result, sort_keys=True))
+            if not result["ready"]:
+                raise SystemExit(1)
+            return
         if args.operation == "start":
             result = start(args.codex_home, args.controller)
         else:

@@ -18,7 +18,7 @@ Resolve `sharedHarness` relative to this Skill and require [references/harness.m
 Read only the references needed for the current stage:
 
 - Throughout Full Workflow, require the registered Home permission guard and follow [per-operation permission checks](references/home-permissions.md) at Preflight, Workspace, execution, verification, tracker, commit and both delivery boundaries. Recheck each affected scope before actual operations and on resume. A blocked scope and its dependents pause; independently verified unaffected work may continue under existing authorities.
-- Before creating a Feature Run, read [references/preflight.md](references/preflight.md) and require the registered [Feature project resolver](scripts/resolve_feature.py). A cross-repository run follows [references/multi-repository.md](references/multi-repository.md) throughout.
+- Before creating a Feature Run, read [references/preflight.md](references/preflight.md) and require the registered [Feature project resolver](scripts/resolve_feature.py). Apply the retained package’s compatibility gate to each intended development scope; required Setup or Migration blocks new development in that affected repository. A cross-repository run follows [references/multi-repository.md](references/multi-repository.md) throughout.
 - Before the first repository write or branch change, read [references/workspace-and-contract.md](references/workspace-and-contract.md).
 - Before recording a workspace baseline, importing setup evidence, recording a repository mutation, or reconciling configuration, read [references/configuration-reconciliation.md](references/configuration-reconciliation.md).
 - Before creating tickets or workers, read [references/github-flow.md](references/github-flow.md).

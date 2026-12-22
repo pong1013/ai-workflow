@@ -44,7 +44,8 @@ EXPECTED = {
     **RESOURCES,
     "runVersionPolicy": {
         "helper": "../ai-workflow/scripts/run_version.py", "checkpointField": "workflowVersion",
-        "selection": "complete-retained-package", "authorization": "evidence-only",
+        "selection": "complete-retained-package", "newRunPreflight": "preflight",
+        "authorization": "evidence-only",
     },
     "projectPolicy": {
         "helper": "../setup-matt-pocock-skills/scripts/discover_project_policy.py",

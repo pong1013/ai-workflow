@@ -16,9 +16,11 @@ Resolve mappings relative to this Skill. Require the exact [shared harness](../a
 Retain the exact JSON emitted by the registered Fast project resolver, including
 its `projectPolicies` evidence keyed by verified repository identity and its separate
 launch identity. The resolver uses the same policy discovery as Full for the
-authorized launch, selected ancestry and target. A compatible legacy Project
-Contract remains supported; new Setup projects need only their reviewed AGENTS
-policy and existing shared Setup, with no extra Fast Setup or standalone Contract.
+authorized launch, selected ancestry and target. Legacy evidence remains readable for recovery and migration. For a new Run,
+apply the shared preflight compatibility gate to its selected development
+repository. Retire a legacy Project Contract through separately approved
+migration before new development there. Compatible projects need only their
+reviewed AGENTS policy and existing shared Setup.
 Use the selected target's discovered complete verification, focused checks and
 project restrictions. Treat source hashes, observed commands and identity as
 read-only evidence; they never authorize operations. Missing, contradictory or

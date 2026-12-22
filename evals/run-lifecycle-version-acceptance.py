@@ -44,6 +44,7 @@ class RunVersionAcceptance(unittest.TestCase):
         cls.updated_ref = cls.release(cls.updated, "0.4.0", "Current method fixture.")
         cls.unsupported = cls.root / "unsupported-history"
         unpack_head(cls.unsupported)
+        overlay_skill_candidate(cls.unsupported)
         for controller in CONTROLLERS:
             model = cls.unsupported / "skills" / controller / "references/state-machine.json"
             content = json.loads(model.read_text())
