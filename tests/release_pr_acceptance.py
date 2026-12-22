@@ -1,6 +1,7 @@
 """Acceptance of product-only Release PR automation and preparation."""
 import json
 import os
+import re
 import sys
 import subprocess
 import tempfile
@@ -15,6 +16,93 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from changeset_release import DraftError
 import publish_release
+
+
+class VerificationAcceptance(unittest.TestCase):
+    def test_verification_workflows_route_pr_main_and_release(self):
+        def workflow(name):
+            return yaml.load((ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+
+        verify = workflow("verify.yml")
+        self.assertEqual(set(verify["on"]), {"push", "pull_request"})
+        self.assertEqual(verify["on"]["push"], {"branches": ["main"]})
+        self.assertEqual(verify["permissions"], {"contents": "read"})
+        concurrency = verify["concurrency"]
+        self.assertIn("github.event.pull_request.number || github.run_id", concurrency["group"])
+        self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(set(verify["jobs"]), {"verify"})
+        job = verify["jobs"]["verify"]
+        self.assertEqual(job["runs-on"], "${{ matrix.os }}")
+        platforms = ["ubuntu-latest", "macos-latest"]
+        matrix = job["strategy"]["matrix"]["os"]
+        branches = re.search(r"github.event_name == 'pull_request' && '([^']+)' [|][|] '([^']+)'", matrix)
+        self.assertIsNotNone(branches)
+        self.assertEqual(json.loads(branches[1]), ["ubuntu-latest"])
+        self.assertEqual(json.loads(branches[2]), platforms)
+        steps = job["steps"]
+        scope = next(step for step in steps if step.get("id") == "scope")
+        self.assertEqual(scope["if"], "github.event_name == 'pull_request'")
+        self.assertIn("scripts/ci_scope.py", scope["run"])
+        self.assertIn("mode=preview", scope["run"])
+        self.assertEqual([step.get("if") for step in steps if step.get("run") == "make verify"],
+                         ["steps.scope.outputs.mode != 'preview'"])
+        self.assertEqual([step.get("if") for step in steps if "npm run release:prepare" in step.get("run", "")],
+                         ["steps.scope.outputs.mode == 'preview'"])
+        release = workflow("release.yml")["jobs"]["verify"]
+        self.assertEqual(release["strategy"]["matrix"]["os"], platforms)
+        self.assertTrue(any(step.get("run") == "make verify" for step in release["steps"]))
+
+    def test_only_changeset_notes_use_preview(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+            def commit():
+                git("add", "-A")
+                git("commit", "-qm", "fixture")
+                return git("rev-parse", "HEAD")
+
+            def scope(base, head):
+                return subprocess.check_output(
+                    [sys.executable, str(ROOT / "scripts/ci_scope.py"), base, head],
+                    cwd=root, text=True, stderr=subprocess.PIPE).strip()
+
+            git("init", "-q", "-b", "main")
+            git("config", "user.name", "Fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            notes = root / ".changeset"
+            notes.mkdir()
+            code = root / "code.py"
+            code.write_text("pass")
+            base = commit()
+            note = notes / "first-note.md"
+            note.write_text("summary")
+            added = commit()
+            self.assertEqual(scope(base, added), "preview")
+            self.assertEqual(scope(added, added), "full")
+            self.assertEqual(scope("0" * 40, added), "full")
+            note.write_text("revised")
+            edited = commit()
+            self.assertEqual(scope(added, edited), "preview")
+            code.write_text("pass # changed")
+            mixed = commit()
+            self.assertEqual(scope(base, mixed), "full")
+            for name in ("config.json", "README.md"):
+                (notes / name).write_text("metadata")
+                metadata = commit()
+                self.assertEqual(scope(mixed, metadata), "full")
+                mixed = metadata
+            before = git("rev-parse", "HEAD")
+            code.rename(notes / "second.md")
+            renamed = commit()
+            self.assertEqual(scope(before, renamed), "full")
+            note.unlink()
+            deleted = commit()
+            self.assertEqual(scope(renamed, deleted), "full")
+            note.symlink_to("second.md")
+            self.assertEqual(scope(deleted, commit()), "full")
 
 
 class ReleasePrAcceptance(unittest.TestCase):
