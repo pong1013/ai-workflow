@@ -93,6 +93,8 @@ Permission Setup also previews a machine-local route manifest at
 evidence and generated rule expectations, and contains no credentials or
 approval authority. The hook checks only launch Home's local settings and reports
 diagnostics. It does not traverse registered checkouts or stop unrelated work.
+The launch Home SessionStart hook also checks the shared [stable release cache](../ai-workflow/references/release-discovery.md) for a version-managed installation. It only attempts a network check when the live Home policy, generated profile and applicable host access permit the GitHub API. Offline checks or unavailable version state do not suppress permission diagnostics or install updates.
+
 Review and trust the project and the exact generated hook in Codex's Hooks
 settings (or the CLI `/hooks` command). Setup cannot grant this trust. Existing
 inline hook definitions require explicit reconciliation. Start a new Session

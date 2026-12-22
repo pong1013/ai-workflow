@@ -104,6 +104,7 @@ echo "PASS staged legacy migration preserves a recoverable ship-feature backup"
 
 python3 -B "${ROOT_DIR}/evals/version_installation_acceptance.py"
 python3 -B "${ROOT_DIR}/evals/run-lifecycle-version-acceptance.py"
+python3 -B "${ROOT_DIR}/evals/release_discovery_acceptance.py"
 python3 "${ROOT_DIR}/scripts/validate_plugin.py" "${ROOT_DIR}" >/dev/null
 [[ "$(git -C "${ROOT_DIR}" status --porcelain=v1)" == "${SOURCE_STATUS}" ]]
 echo "PASS packaging runner leaves the source repository unchanged"
