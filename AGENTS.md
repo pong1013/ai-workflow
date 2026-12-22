@@ -41,4 +41,4 @@ This is a single-context repository with lazy root domain documentation. See `do
 - Update deterministic mappings and behavioral scenarios whenever workflow transitions, authorities, public Skills, gates, or tracker effects change.
 - Keep README installation, per-repository setup, invocation, and resume examples aligned with the Skills.
 - Preserve the pinned upstream commit, MIT attribution, and documented adaptation boundaries in `UPSTREAM.md` and `THIRD_PARTY_NOTICES.md`.
-- Run `make verify` for complete verification before handing off. Run `tests/run.sh` for focused checks of the deterministic test runner. Treat canonical validators and external behavioral/E2E evidence as separate release gates.
+- Run `make verify` for complete verification before handing off. For focused checks run `make focused FILTER='Plugin manifest'`, replacing the example with a case-sensitive substring of the relevant test name. Treat canonical validators and external behavioral/E2E evidence as separate release gates.

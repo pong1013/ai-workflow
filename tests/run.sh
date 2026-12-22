@@ -2,6 +2,15 @@
 
 set -uo pipefail
 
+test_filter=""
+if (( $# )); then
+  if [[ $# -ne 2 || "$1" != --filter || ! "$2" =~ [^[:space:]] ]]; then
+    echo "Usage: bash tests/run.sh [--filter 'test name substring']" >&2
+    exit 2
+  fi
+  test_filter="$2"
+fi
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTROLLER_DIR="${ROOT_DIR}/skills/ai-workflow"
 STATE_MODEL="${CONTROLLER_DIR}/references/state-machine.json"
@@ -50,6 +59,7 @@ trap cleanup EXIT
 run_test() {
   local name="$1"
   shift
+  [[ "$name" == *"$test_filter"* ]] || return 0
   tests_run=$((tests_run + 1))
   if "$@"; then
     echo "PASS: ${name}"
@@ -2144,5 +2154,11 @@ run_test "AI Workflow product Changesets drafts preserve reviewed release intent
 run_test "Release PR automation prepares synchronized product versions" python3 -B "${ROOT_DIR}/tests/release_pr_acceptance.py"
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
 
+run_test "focused runner selects checks by literal name" python3 -B "${ROOT_DIR}/tests/focused_acceptance.py"
+
+if (( tests_run == 0 )); then
+  echo "No tests matched filter: $test_filter" >&2
+  exit 2
+fi
 echo "${tests_run} tests, ${failures} failures"
 [[ "${failures}" -eq 0 ]]
