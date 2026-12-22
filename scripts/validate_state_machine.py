@@ -1540,6 +1540,13 @@ def main() -> None:
         errors.append("reconciliation policy differs from the workflow contract")
     if model.get("projectResolver") != "../setup-matt-pocock-skills/scripts/resolve_project.py":
         errors.append("project resolver must use the bundled Setup helper")
+    if model.get("runVersionPolicy") != {
+        "helper": "scripts/run_version.py", "checkpointField": "workflowVersion",
+        "selection": "complete-retained-package", "authorization": "evidence-only",
+    }:
+        errors.append("Run version policy differs from the workflow contract")
+    if not (Path(__file__).resolve().parent.parent / "skills/ai-workflow/scripts/run_version.py").is_file():
+        errors.append("Run version helper is missing")
     if model.get("sharedHarness") != "references/harness.md":
         errors.append("shared harness must resolve to references/harness.md")
     if model.get("branchNamingPolicy") != EXPECTED_BRANCH_NAMING_POLICY:

@@ -14,11 +14,15 @@ For Fast Workflow retain the exact primary alias path (when launched from Home),
 
 For Full Workflow check the exact checkpoint path and relevant live operation permissions using the [operation guard](home-permissions.md#home-checkpoint) before each checkpoint write and on resume. Preserve prior observations as historical evidence without inferring renewed authority.
 
+## Version-bound checkpoints
+
+Every new Run records the exact `workflowVersion` identity from [Run version binding](version-lifecycle.md#bind-one-complete-version-to-a-run), together with its controller identity. Keep this identity unchanged in all checkpoint writes. Before loading or interpreting a resumed checkpoint, use the read-only Run version helper to resolve the recorded complete retained package. For an active Run, recheck the same version from its checkpoint before dispatch, retry or other affected operations. Resolve all subsequent instructions and helpers from that package rather than from the current installation. A missing, malformed, unknown or drifted binding enters Exception. A missing checkpoint or legacy unbound record requires independent proof of the original exact package and the applicable Resume Gate before any reconstruction; do not backfill a binding using the currently installed version. The version helper never verifies historical approval, workspace identity, Git evidence, or compatibility of current Repository settings. Apply all recovery checks below using live evidence and retain all applicable approval gates.
+
 ## Bounded retry
 
 Use the same ordered round ledger for both controllers. A scope is a ticket identified by its canonical tracker identity, the full feature's final verification/review (`feature`), or the entire Fast Execution Plan (`fast`). For non-ticket scopes set `ticket` to null. Each scope has one initial attempt and at most three automatic retries, even when another scope interleaves or the session resumes. A changed scope or plan cannot silently reset the budget of unresolved work.
 
-Before dispatch or feature verification, compute the next attempt using the bundled read-only helper. Resolve its path from the installed AI Workflow Skill, and pass the local checkpoint path.
+Before dispatch or feature verification, compute the next attempt using the bundled read-only helper. Resolve its path from the version-bound AI Workflow Skill, and pass the local checkpoint path.
 
 ```bash
 python3 <ai-workflow-skill>/scripts/retry_state.py <checkpoint> --scope ticket --ticket <ticket-id>

@@ -98,12 +98,18 @@ manual resolution before applying; unrelated Skills are preserved.
 
 See [version installation and activation](skills/ai-workflow/references/version-lifecycle.md)
 for package provenance, backups, recovery and retained version resources.
-Restart Codex to load a newly activated version. The following manual staging
-procedure remains available for installations that use the built-in Skill
-installer directly.
+Restart Codex to load a newly activated version. Both controllers require
+this managed installation and bind each Run to its exact retained package.
+See [Run version binding](skills/ai-workflow/references/version-lifecycle.md#bind-one-complete-version-to-a-run)
+for new Runs, updates and Resume.
 
+The following built-in installer procedure describes historical unmanaged
+installation and staging. It does not establish a managed version identity.
+If these Skills are already installed, use the reviewed pinned source and
+the managed bootstrap's `--legacy-source` adoption procedure above before
+running either current controller.
 
-Ask the built-in installer to review and install the complete set from one commit:
+The historical installer instruction reviews and installs the complete set from one commit:
 
 ```text
 $skill-installer Install exactly these Skill paths from
@@ -138,11 +144,11 @@ paths from this attempt and restore the legacy directory from that backup.
 Verify every installed file matches the reviewed source.
 ```
 
-Installation makes the Skills available globally. It does not configure or modify the repository that happens to be open.
+Manual installation makes the Skill files discoverable globally but leaves the installation unmanaged. Managed activation is still required for version-bound Runs. Neither installation procedure configures or modifies the repository that happens to be open.
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
 
-For an existing USER installation, first review and pin the new complete source set, stage all thirteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
+For historical manual migration of an existing unmanaged USER installation, first review and pin the new complete source set, stage all thirteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Before running either current controller, adopt the installed set using the managed bootstrap as described above. Provider-specific live installation/restart evidence remains a separate release check.
 
 ## Choose your starting point
 

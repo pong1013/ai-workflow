@@ -1,4 +1,5 @@
 {
+  "runVersionPolicy": {"helper": "../ai-workflow/scripts/run_version.py", "checkpointField": "workflowVersion", "selection": "complete-retained-package", "authorization": "evidence-only"},
   "preflight": "../ai-workflow/references/preflight.md",
   "sharedHarness": "../ai-workflow/references/harness.md",
   "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",

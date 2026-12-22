@@ -9,6 +9,8 @@ Own one Feature Run from intake until completion, cancellation, a requested stop
 
 ## Load the workflow contract
 
+Before loading the workflow contract, follow [Run version binding](references/version-lifecycle.md#bind-one-complete-version-to-a-run). Resolve the complete version with [the read-only Run version helper](scripts/run_version.py). Start selects the current verified version; continuation or Resume selects the version recorded in the existing Run. Unknown or missing versions block before mutation. Use the returned retained controller and its package root for every subsequent instruction, state machine, helper and delegated Skill. Do not start or continue from the live Skill directory after selecting the Run version.
+
 Read [references/state-machine.json](references/state-machine.json) before starting. Resolve every Skill named by `stageSkills`; a missing or conflicting Skill stops before mutation. Stage Skills return artifacts and evidence, while this controller alone owns transitions, gates, agent ownership, ticket commits, and delivery.
 
 Resolve `sharedHarness` relative to this Skill and require [references/harness.md](references/harness.md). Stop before mutation if it is missing or substituted. Apply its operations at the stages below. Only this controller evaluates their evidence and grants the next operation within the approved scope.
@@ -27,7 +29,7 @@ Read only the references needed for the current stage:
 ## Preserve one run
 
 - Refuse a second unfinished Feature Run in the same Codex task. Different features belong in different tasks and isolated branches or worktrees when edits may overlap.
-- Keep one run envelope containing launch identity, selected repositories and per-repository evidence for multi-repository scope, state, requested stopping point, Project Contract, an exact path/hunk/hash workspace baseline, GitHub parent and ticket identifiers, approvals, ownership, an append-only mutation ledger and its live-diff-derived current view, an ordered round ledger, verification, findings, and checkpoint path. Append history; later passes never erase earlier failures, mutations, or retries.
+- Keep the unchanged `workflowVersion` and controller identity in one run envelope containing launch identity, selected repositories and per-repository evidence for multi-repository scope, state, requested stopping point, Project Contract, an exact path/hunk/hash workspace baseline, GitHub parent and ticket identifiers, approvals, ownership, an append-only mutation ledger and its live-diff-derived current view, an ordered round ledger, verification, findings, and checkpoint path. Append history; later passes never erase earlier failures, mutations, or retries.
 - Never treat a filename, tracker label, issue state, branch, or commit message as approval provenance.
 
 ## Show progress in every reply

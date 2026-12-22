@@ -42,6 +42,10 @@ METHODS = {
 }
 EXPECTED = {
     **RESOURCES,
+    "runVersionPolicy": {
+        "helper": "../ai-workflow/scripts/run_version.py", "checkpointField": "workflowVersion",
+        "selection": "complete-retained-package", "authorization": "evidence-only",
+    },
     "homePermissionPolicy": HOME_PERMISSION_POLICY,
     "stageSkills": METHODS,
     "states": [
@@ -84,6 +88,8 @@ def validate(skills: Path) -> None:
         resource = HOME_PERMISSION_POLICY[field]
         if not (controller / resource).is_file():
             raise ValueError(f"missing Fast Home permission dependency {resource}")
+    if not (controller / EXPECTED["runVersionPolicy"]["helper"]).is_file():
+        raise ValueError("missing shared Run version helper")
     if not (controller / EXPECTED["retryPolicy"]["helper"]).is_file():
         raise ValueError("missing shared retry helper")
     required = {"fast-workflow", "grilling", "domain-modeling", "setup-matt-pocock-skills"}

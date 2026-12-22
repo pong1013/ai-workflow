@@ -174,6 +174,11 @@ def source_package(source: Path, *, legacy: bool = False) -> tuple[dict, dict]:
         for skill in ("ai-workflow", "fast-workflow"):
             try:
                 model = json.loads(files[f"skills/{skill}/references/state-machine.json"])
+                if "runVersionPolicy" in model and (
+                    model["runVersionPolicy"].get("checkpointField") != "workflowVersion" or
+                    "skills/ai-workflow/scripts/run_version.py" not in files
+                ):
+                    raise ValueError
                 stages = model["stageSkills"]
                 if not isinstance(stages, dict) or not stages or any(
                         not isinstance(stage, list) or not stage or

@@ -73,6 +73,24 @@ def unpack_head(destination):
                    input=archive.stdout, check=True)
 
 
+def overlay_skill_candidate(destination):
+    """Include exact candidate Skill changes in a managed release fixture."""
+    candidates = set(command(
+        "git", "-C", str(ROOT), "diff", "--name-only", "HEAD", "--", "skills"
+    ).stdout.splitlines())
+    candidates.update(command(
+        "git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard",
+        "--", "skills"
+    ).stdout.splitlines())
+    for relative in sorted(candidates):
+        source, target = ROOT / relative, destination / relative
+        if source.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        elif target.is_file():
+            target.unlink()
+
+
 class VersionInstallationAcceptance(unittest.TestCase):
     @classmethod
     def release_fixture(cls, destination, version, marker, *, legacy=False):
@@ -86,12 +104,8 @@ class VersionInstallationAcceptance(unittest.TestCase):
                              "skills/ai-workflow/references/version-lifecycle.md"):
                 (destination / relative).unlink(missing_ok=True)
         else:
-            for relative in (
-                "scripts/install_workflow.py",
-                "skills/ai-workflow/scripts/workflow_version.py",
-                "skills/ai-workflow/references/version-lifecycle.md",
-                "README.md",
-            ):
+            overlay_skill_candidate(destination)
+            for relative in ("scripts/install_workflow.py", "README.md"):
                 candidate = ROOT / relative
                 if candidate.is_file():
                     target = destination / relative

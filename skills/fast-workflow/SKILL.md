@@ -5,9 +5,11 @@ description: Run a single-repository change through Grill, one Execution Plan Ga
 
 # Fast Workflow
 
+Before loading the workflow contract, follow the shared [Run version binding](../ai-workflow/references/version-lifecycle.md#bind-one-complete-version-to-a-run). Use [the Run version helper](../ai-workflow/scripts/run_version.py) with controller `fast-workflow`. Select the current verified complete package for a new Run, or the exact recorded retained package for continuation or Resume. Keep the unchanged `workflowVersion` and controller identity in the Run envelope/checkpoint. Unknown, missing or drifted required resources block before mutation. Use the returned retained controller and its package root for all subsequent instructions, helpers and Skills, never the mutable live Skill directory.
+
 Read the [state machine](references/state-machine.json). Follow the ordered success path through `complete`. From any active state, enter `exception` on a blocker. Only this controller evaluates evidence, holds approvals and changes state. Never create or change issues, push, open a PR, merge or deliver remotely. Stop at one local commit.
 
-Resolve mappings relative to this Skill. Require the exact [shared harness](../ai-workflow/references/harness.md), [preflight](../ai-workflow/references/preflight.md), [project resolver](../setup-matt-pocock-skills/scripts/resolve_project.py) and registered stage Skills. Require `homePermissionPolicy.helper`, `sharedGuard` and `configurationCheck` from the installed Skills, and the registered [checkpoint procedure](../ai-workflow/references/checkpoints.md) and [retry helper](../ai-workflow/scripts/retry_state.py). Stop before mutation on missing or substituted resources. Load each method by name at its stage. Report current state, evidence and next action in each reply.
+Resolve mappings relative to this Skill. Require the exact [shared harness](../ai-workflow/references/harness.md), [preflight](../ai-workflow/references/preflight.md), [project resolver](../setup-matt-pocock-skills/scripts/resolve_project.py) and registered stage Skills. Require `homePermissionPolicy.helper`, `sharedGuard` and `configurationCheck` from the selected retained package, and the registered [checkpoint procedure](../ai-workflow/references/checkpoints.md) and [retry helper](../ai-workflow/scripts/retry_state.py). Stop before mutation on missing or substituted resources. Load each method by name at its stage. Report current state, evidence and next action in each reply.
 
 ## Selected target and permission checks
 
