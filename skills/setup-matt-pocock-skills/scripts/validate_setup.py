@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from discover_project_policy import discover
+from discover_project_policy import declarations, discover
 
 from configure_repository import (
     SetupError,
@@ -62,6 +62,26 @@ def managed_block(path: Path, errors: list[str]) -> str | None:
         )
         return None
     return block
+
+
+def validate_tracker_block(path_name: str, block: str, tracker_name: str,
+                           expected_summary: str | None, errors: list[str]) -> None:
+    if tracker_name not in block:
+        errors.append(f"{path_name} managed block does not match tracker {tracker_name}")
+    contradictory = sorted(name for name in KNOWN_TRACKERS - {tracker_name} if name in block)
+    if contradictory:
+        errors.append(
+            f"{path_name} managed block contains contradictory tracker names: {contradictory}"
+        )
+    tracker_section = (
+        block.split("### Issue tracker", 1)[1]
+        .split("### Domain docs", 1)[0]
+        .strip()
+    )
+    if expected_summary and tracker_section != expected_summary:
+        errors.append(
+            f"{path_name} managed tracker section must exactly match its canonical identity"
+        )
 
 
 def main() -> None:
@@ -168,10 +188,20 @@ def main() -> None:
     agents_path = root / "AGENTS.md"
     claude_path = root / "CLAUDE.md"
     agents_block = managed_block(agents_path, errors)
-    claude_block = managed_block(claude_path, errors)
+    # In the AGENTS-only setup, leave a user-owned CLAUDE.md untouched.
+    # Existing legacy Contract installations retain their validation path.
+    agents_policy = (not (root / ".agents/project-contract.md").exists() and agents_path.exists()
+                     and any(item["kind"] == "complete" for item in
+                             declarations(agents_path.read_text(encoding="utf-8"), "AGENTS.md")[0]))
+    claude_has_markers = False
+    if agents_policy and claude_path.exists():
+        claude_text = claude_path.read_text(encoding="utf-8")
+        claude_has_markers = START in claude_text or END in claude_text
+    claude_block = (managed_block(claude_path, errors)
+                    if not agents_policy or claude_has_markers else None)
     if agents_block is None and claude_block is None:
         errors.append("AGENTS.md or CLAUDE.md must contain the managed Agent skills block")
-    if agents_path.exists() and claude_path.exists():
+    if (not agents_policy or claude_has_markers) and agents_path.exists() and claude_path.exists():
         if agents_block is None or claude_block is None:
             errors.append("both existing instruction files must contain the managed block")
         elif agents_block != claude_block:
@@ -180,13 +210,6 @@ def main() -> None:
     for path_name, block in (("AGENTS.md", agents_block), ("CLAUDE.md", claude_block)):
         if block is None or not tracker_name:
             continue
-        if tracker_name not in block:
-            errors.append(f"{path_name} managed block does not match tracker {tracker_name}")
-        contradictory = sorted(name for name in KNOWN_TRACKERS - {tracker_name} if name in block)
-        if contradictory:
-            errors.append(
-                f"{path_name} managed block contains contradictory tracker names: {contradictory}"
-            )
         expected_summary = None
         if tracker_name == "GitHub" and repository_match is not None:
             expected_summary = (
@@ -203,15 +226,7 @@ def main() -> None:
                 f"Specifications and tickets use Local Markdown under `{local_root_match.group(1)}`. "
                 "See `docs/agents/issue-tracker.md`."
             )
-        tracker_section = (
-            block.split("### Issue tracker", 1)[1]
-            .split("### Domain docs", 1)[0]
-            .strip()
-        )
-        if expected_summary and tracker_section != expected_summary:
-            errors.append(
-                f"{path_name} managed tracker section must exactly match its canonical identity"
-            )
+        validate_tracker_block(path_name, block, tracker_name, expected_summary, errors)
 
     if (root / "docs" / "agents" / "triage-labels.md").exists():
         errors.append("triage configuration is outside this release")

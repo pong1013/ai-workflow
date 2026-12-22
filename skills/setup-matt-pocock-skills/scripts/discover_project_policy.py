@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 
 from configure_repository import (
     CONTRACT_PATH, REMOTE_NAME, SECRET_PATTERNS, SetupError, ensure_safe_target,
-    git_remote_urls, github_repository, read_contract,
+    git_remote_urls, github_repository, read_contract, sha256_text,
 )
 
 COMPLETE = re.compile(
@@ -225,18 +225,24 @@ def git_evidence(root: Path, tracker: str) -> dict:
     return evidence
 
 
-def discover(root: Path) -> dict:
+def discover(root: Path, *, projected: dict[Path, str] | None = None) -> dict:
     root = root.resolve(strict=True)
     documents = {}
+    projected = projected or {}
     names = ("AGENTS.md", str(CONTRACT_PATH), "CLAUDE.md", *DOC_NAMES,
              "GNUmakefile", "makefile", "Makefile", "package.json", "pyproject.toml",
              "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts",
              "docs/agents/issue-tracker.md", "docs/agents/domain.md")
     root_names = {path.name for path in root.iterdir()}
     for name in names:
-        if "/" not in name and name not in root_names:
+        if "/" not in name and name not in root_names and root / name not in projected:
             continue
-        content = read_evidence(root, name)
+        if root / name in projected:
+            content = projected[root / name]
+            if any(pattern.search(content) for pattern in SECRET_PATTERNS):
+                raise SetupError(f"{name} contains credential-like content; review locally before discovery")
+        else:
+            content = read_evidence(root, name)
         if content is not None:
             documents[name] = content
 
@@ -318,6 +324,7 @@ def discover(root: Path) -> dict:
                                                       if item["kind"] == "focused")),
             "restrictions": list(dict.fromkeys(restrictions)),
             "sources": [*documents, "git"],
+            "sourceHashes": {name: sha256_text(text) for name, text in documents.items()},
             "observedCommands": observations,
             "git": git,
             "legacyContract": legacy}

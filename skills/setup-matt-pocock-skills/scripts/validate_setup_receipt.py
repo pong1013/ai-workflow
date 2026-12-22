@@ -22,6 +22,8 @@ from configure_repository import (
     changes_for,
     repository_identity,
     receipt_scope,
+    read_text_exact,
+    policy_setup,
     setup_plan_payload,
     sha256_text,
 )
@@ -61,7 +63,10 @@ def receipt_arguments(root: Path, approved_plan: dict[str, object]) -> argparse.
     if not isinstance(approved_plan.get("includesContract", False), bool):
         raise ReceiptError("invalid contract selection")
     migrate = approved_plan.get("migrate", False)
-    if not isinstance(migrate, bool) or (migrate and not approved_plan.get("includesContract")):
+    agents_policy = approved_plan.get("agentsPolicy", False)
+    if not isinstance(agents_policy, bool) or agents_policy and approved_plan.get("includesContract"):
+        raise ReceiptError("invalid AGENTS.md policy selection")
+    if not isinstance(migrate, bool) or (migrate and not (approved_plan.get("includesContract") or agents_policy)):
         raise ReceiptError("invalid migration selection")
     projects = approved_plan.get("homeProjects")
     if projects is not None and (not isinstance(projects, list) or not projects):
@@ -70,6 +75,7 @@ def receipt_arguments(root: Path, approved_plan: dict[str, object]) -> argparse.
         migrate=migrate,
         home_project=projects,
         contract_file=root / CONTRACT_PATH if approved_plan.get("includesContract") else None,
+        agents_file=root / "AGENTS.md" if agents_policy else None,
         repository_root=root,
         tracker=tracker,
         github_repository=approved_plan.get("githubRepository"),
@@ -168,10 +174,10 @@ def validate_receipt(root: Path, receipt_path: Path, expected_plan_token: str | 
         relative = target.relative_to(root)
         relative_value = relative.as_posix()
         try:
-            current = target.read_text(encoding="utf-8")
+            current = read_text_exact(target) if policy_setup(args) else target.read_text(encoding="utf-8")
         except OSError as error:
             raise ReceiptError(f"cannot read {relative_value}: {error}") from error
-        scope = receipt_scope(relative)
+        scope = receipt_scope(relative, policy_setup(args))
         if scope in {"complete-file", "ignore-rule"}:
             equivalent = current == rendered
         else:
@@ -199,7 +205,7 @@ def validate_receipt(root: Path, receipt_path: Path, expected_plan_token: str | 
         if mutation.get("provenance") != "setup/configuration":
             raise ReceiptError(f"{relative_value} has invalid provenance")
         scope = mutation.get("scope")
-        if scope != receipt_scope(relative):
+        if scope != receipt_scope(relative, policy_setup(args)):
             raise ReceiptError(f"{relative_value} has incorrect render scope")
         existed_value = mutation.get("existed")
         if not isinstance(existed_value, bool):

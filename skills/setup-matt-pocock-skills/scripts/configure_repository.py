@@ -8,8 +8,12 @@ import difflib
 import hashlib
 import hmac
 import json
+import os
 import re
+import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -414,14 +418,14 @@ def migrate_github_tracker(current: str) -> str:
     return "".join(lines)
 
 
-def migration_inputs(root: Path, changes: dict[Path, str]) -> None:
+def migration_inputs(root: Path, changes: dict[Path, str], *, upgrade_tracker: bool = True) -> None:
     """Retain existing compatible documents as token-bound identity inputs."""
     for name in ("issue-tracker.md", "domain.md"):
         path = root / "docs/agents" / name
         ensure_safe_target(root, path)
         if not path.exists():
             continue
-        current = path.read_text(encoding="utf-8")
+        current = (path.read_text(encoding="utf-8") if upgrade_tracker else read_text_exact(path))
         if any(pattern.search(current) for pattern in SECRET_PATTERNS):
             raise SetupError(f"possible credential in {name}")
         if name == "issue-tracker.md":
@@ -429,11 +433,63 @@ def migration_inputs(root: Path, changes: dict[Path, str]) -> None:
             if ("<confirmed-" in current or
                     re.findall(fields, current, re.M) != re.findall(fields, changes[path], re.M)):
                 raise SetupError("tracker identity conflict; resolve before migration")
-            if changes[path].startswith("# Issue tracker: GitHub\n"):
+            if upgrade_tracker and changes[path].startswith("# Issue tracker: GitHub\n"):
                 current = migrate_github_tracker(current)
         elif not current.startswith("# Domain Docs"):
             raise SetupError("incompatible domain.md; review before migration")
         changes[path] = current
+
+
+def policy_setup(args: argparse.Namespace) -> bool:
+    return getattr(args, "agents_file", None) is not None
+
+
+def read_text_exact(path: Path) -> str:
+    with path.open(encoding="utf-8", newline="") as stream:
+        return stream.read()
+
+
+def split_instructions(text: str) -> tuple[str, str]:
+    """Separate the generated block without including private user text in it."""
+    if text.count(START) != text.count(END) or text.count(START) > 1:
+        raise SetupError("AGENTS.md has malformed or duplicate managed block markers")
+    if START not in text:
+        return text, ""
+    start = text.index(START)
+    end = text.find(END, start + len(START))
+    if end < 0:
+        raise SetupError("AGENTS.md managed markers are out of order")
+    end += len(END)
+    return text[:start] + text[end:], text[start:end]
+
+
+def update_policy_instruction(original: str, block: str) -> str:
+    _, existing = split_instructions(original)
+    if existing:
+        return original.replace(existing, block, 1)
+    if re.search(r"(?m)^## Agent skills\s*$", original):
+        raise SetupError("AGENTS.md has an unbounded Agent skills section requiring approved migration")
+    separator = "" if not original or original.endswith("\n\n") else ("\n" if original.endswith("\n") else "\n\n")
+    return original + separator + block + "\n"
+
+
+def reviewed_agents(original: str, draft: Path) -> str:
+    if draft.is_symlink() or not draft.is_file():
+        raise SetupError("reviewed AGENTS.md draft must be a regular file")
+    proposed = read_text_exact(draft)
+    if not proposed.strip() or any(pattern.search(proposed) for pattern in SECRET_PATTERNS):
+        raise SetupError("reviewed AGENTS.md draft is empty or contains credential-like content")
+    old_user, old_block = split_instructions(original)
+    proposed_user, proposed_block = split_instructions(proposed)
+    if proposed_block and proposed_block != old_block:
+        raise SetupError("AGENTS.md draft cannot replace the managed tracker and domain block")
+    # Preserve existing authored bytes in their original order. New lines can
+    # be added between existing lines, but cannot replace a project restriction.
+    remaining = iter(proposed_user.rstrip("\r\n").splitlines(keepends=True))
+    for line in old_user.rstrip("\r\n").splitlines(keepends=True):
+        if not any(candidate.rstrip("\r\n") == line.rstrip("\r\n") for candidate in remaining):
+            raise SetupError("AGENTS.md draft must preserve existing user-authored content and its order")
+    return proposed
 
 
 def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, ...]]:
@@ -451,7 +507,8 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
         remote_urls = git_remote_urls(root, args.remote_name)
         remote_identities = {github_repository(url) for url in remote_urls}
         tracker_name = "GitHub"
-        tracker_template_name = "issue-tracker-github.md"
+        tracker_template_name = ("issue-tracker-github-policy.md" if policy_setup(args)
+                                 else "issue-tracker-github.md")
         tracker_summary = f"Specifications and tickets are tracked in `{tracker_repository}` GitHub Issues."
     elif args.tracker == "gitlab":
         tracker_repository = args.tracker_repository
@@ -482,22 +539,23 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
     tracker_template = (skill_root / tracker_template_name).read_text(encoding="utf-8")
     domain_template = (skill_root / "domain.md").read_text(encoding="utf-8")
     block = managed_block(tracker_name, tracker_summary, args.domain_layout)
+    ignore_path = root / ".gitignore"
+    ignore_text = ""
+    if ignore_path.exists():
+        ignore_text = (read_text_exact(ignore_path) if policy_setup(args)
+                       else ignore_path.read_text(encoding="utf-8"))
     changes = {
-        root / ".gitignore": update_gitignore(
-            (root / ".gitignore").read_text(encoding="utf-8")
-            if (root / ".gitignore").exists()
-            else "",
-            root,
-        ),
+        ignore_path: update_gitignore(ignore_text, root),
         root / "docs/agents/issue-tracker.md": render_tracker(
             tracker_template, tracker_repository, args.remote_name
         ),
         root / "docs/agents/domain.md": domain_template,
     }
     migrating = getattr(args, "migrate", False)
-    if migrating:
-        migration_inputs(root, changes)
-    if getattr(args, "contract_file", None) is not None or migrating:
+    new_policy = policy_setup(args)
+    if migrating or new_policy:
+        migration_inputs(root, changes, upgrade_tracker=not new_policy)
+    if getattr(args, "contract_file", None) is not None or migrating and not new_policy:
         target = root / CONTRACT_PATH
         ensure_safe_target(root, target)
         existing = target.read_text(encoding="utf-8") if target.exists() else ""
@@ -513,7 +571,7 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
                     raise SetupError("migration must preserve existing Project Contract instructions")
             else:
                 raise SetupError("migration cannot replace an already complete Project Contract")
-    targets = instruction_targets(root, args.instruction_file)
+    targets = [root / "AGENTS.md"] if new_policy else instruction_targets(root, args.instruction_file)
     projects = getattr(args, "home_project", None)
     if projects:
         if args.tracker != "github" or root / "AGENTS.md" not in targets:
@@ -521,16 +579,47 @@ def changes_for(args: argparse.Namespace) -> tuple[dict[Path, str], tuple[str, .
         block = block.replace(END, "\n" + home_block(projects) + "\n" + END)
     for target in targets:
         ensure_safe_target(root, target)
-        original = target.read_text(encoding="utf-8") if target.exists() else ""
+        original = read_text_exact(target) if target.exists() else ""
+        if new_policy:
+            proposed = reviewed_agents(original, args.agents_file)
+            if START in original and START not in proposed:
+                # Preserve the generated block on repetition of a reviewed pre-Setup draft.
+                _, existing_block = split_instructions(original)
+                proposed = update_policy_instruction(proposed, existing_block)
+            original = proposed
         if not projects and START in original and "## Other Repos" in original.split(START, 1)[1].split(END, 1)[0]:
             raise SetupError("repeat --home-project with all managed pointers to preserve Home Repo mode")
-        changes[target] = update_instruction(original, block, target.name)
+        if new_policy and START in original:
+            _, existing_block = split_instructions(original)
+            if existing_block != block:
+                raise SetupError(f"existing {target.name} managed block conflicts with the requested setup; review before changing it")
+        changes[target] = (update_policy_instruction(original, block) if new_policy
+                           else update_instruction(original, block, target.name))
         if migrating and START in original and changes[target] != original:
             raise SetupError(f"migration cannot replace the existing {target.name} block; review layout and pointers")
         if target.name == "AGENTS.md":
             navigation(changes[target])
     for target in changes:
         ensure_safe_target(root, target)
+    if new_policy:
+        from discover_project_policy import discover
+        from validate_setup import managed_block as read_managed_block, validate_tracker_block
+        claude_path = root / "CLAUDE.md"
+        ensure_safe_target(root, claude_path)
+        if claude_path.exists():
+            claude_text = read_text_exact(claude_path)
+            if START in claude_text or END in claude_text:
+                errors = []
+                claude_block = read_managed_block(claude_path, errors)
+                if claude_block is not None:
+                    validate_tracker_block("CLAUDE.md", claude_block, tracker_name,
+                                           f"{tracker_summary} See `docs/agents/issue-tracker.md`.",
+                                           errors)
+                    if claude_block != block:
+                        errors.append("AGENTS.md and CLAUDE.md managed blocks differ")
+                if errors:
+                    raise SetupError("; ".join(errors))
+        discover(root, projected=changes)
     return changes, remote_urls
 
 
@@ -564,7 +653,13 @@ def setup_plan_payload(
     remote_urls: tuple[str, ...],
 ) -> dict[str, object]:
     root = args.repository_root.resolve()
+    policy_fields = {}
+    if policy_setup(args):
+        from discover_project_policy import discover
+        policy = discover(root, projected=changes)
+        policy_fields = {"agentsPolicy": True, "policyEvidence": policy["sourceHashes"]}
     return {
+        **policy_fields,
         **({"migrate": True} if getattr(args, "migrate", False) else {}),
         "repositoryRoot": str(root),
         "tracker": args.tracker,
@@ -615,7 +710,9 @@ def changed_hunks(before: str, after: str) -> list[dict[str, object]]:
     return hunks
 
 
-def receipt_scope(relative: Path) -> str:
+def receipt_scope(relative: Path, agents_policy: bool = False) -> str:
+    if agents_policy and relative == Path("AGENTS.md"):
+        return "complete-file"
     if relative == CONTRACT_PATH or relative.parts[:2] == ("docs", "agents"):
         return "complete-file"
     if relative == Path(".gitignore"):
@@ -657,7 +754,7 @@ def write_setup_receipt(
         mutations.append(
             {
                 "path": relative.as_posix(),
-                "scope": receipt_scope(relative),
+                "scope": receipt_scope(relative, policy_setup(args)),
                 "existed": existed[path],
                 "beforeHash": sha256_text(before),
                 "afterHash": sha256_text(after),
@@ -671,7 +768,8 @@ def write_setup_receipt(
         "approvedPlan": {
             "token": plan_token,
             "homeProjects": args.home_project,
-            "includesContract": args.contract_file is not None or args.migrate,
+            "includesContract": args.contract_file is not None or args.migrate and not policy_setup(args),
+            **({"agentsPolicy": True} if policy_setup(args) else {}),
             "migrate": args.migrate,
             "tracker": args.tracker,
             "githubRepository": args.github_repository,
@@ -686,8 +784,128 @@ def write_setup_receipt(
     }
     receipt["checksum"] = sha256_text(canonical_json(receipt))
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
-    receipt_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    output = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
+    if policy_setup(args):
+        atomic_write(receipt_path, output.encode("utf-8"))
+    else:
+        receipt_path.write_text(output, encoding="utf-8")
     return receipt_path
+
+
+def atomic_write(path: Path, data: bytes) -> None:
+    """Replace a single regular file without exposing a partially written file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+    descriptor, temporary = tempfile.mkstemp(prefix=".setup-", dir=path.parent)
+    temporary_path = Path(temporary)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary_path.chmod(mode)
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def apply_policy_setup(args, changed, existed, remote_urls, plan_token) -> Path:
+    """Keep recoverable original bytes until the whole plan and receipt validate."""
+    root = args.repository_root.resolve()
+    receipt = root / RECEIPT_PATH
+    ensure_safe_target(root, receipt)
+    originals = {}
+    for path, approved_before, _ in changed:
+        ensure_safe_target(root, path)
+        present = path.exists()
+        current = path.read_bytes() if present else None
+        expected = approved_before.encode("utf-8") if existed[path] else None
+        if present != existed[path] or current != expected:
+            raise SetupError(f"{path.relative_to(root)} changed after preview; preview again")
+        originals[path] = (current, stat.S_IMODE(path.stat().st_mode)) if present else None
+    originals[receipt] = (receipt.read_bytes(), stat.S_IMODE(receipt.stat().st_mode)) if receipt.exists() else None
+    backup = Path(tempfile.mkdtemp(prefix="ai-workflow-setup-backup-"))
+    try:
+        backup_records = []
+        for index, (path, previous) in enumerate(originals.items()):
+            filename = f"{index}.original"
+            if previous is not None:
+                (backup / filename).write_bytes(previous[0])
+            backup_records.append({
+                "destination": path.relative_to(root).as_posix(),
+                "original": filename if previous is not None else None,
+                "mode": previous[1] if previous is not None else None,
+            })
+        (backup / "manifest.json").write_text(
+            json.dumps({"repositoryRoot": str(root), "files": backup_records}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except (OSError, KeyboardInterrupt) as error:
+        shutil.rmtree(backup)
+        raise SetupError("could not create Setup backup; no repository files were written") from error
+
+    written = []
+    created_dirs = []
+    try:
+        for path in originals:
+            parent = path.parent
+            while parent != root and not parent.exists():
+                if parent not in created_dirs:
+                    created_dirs.append(parent)
+                parent = parent.parent
+        for path, _, after in changed:
+            ensure_safe_target(root, path)
+            current = path.read_bytes() if path.exists() else None
+            if current != (originals[path][0] if originals[path] is not None else None):
+                raise SetupError(f"{path.relative_to(root)} changed while applying")
+            after_bytes = after.encode("utf-8")
+            atomic_write(path, after_bytes)
+            written.append((path, after_bytes))
+        check = subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).with_name("validate_setup.py")),
+             str(root), "--require-contract", "--remote-name", args.remote_name],
+            capture_output=True, text=True,
+        )
+        if check.returncode:
+            raise SetupError("applied policy did not validate: " + check.stdout.strip())
+        previous_receipt = originals[receipt]
+        current_receipt = receipt.read_bytes() if receipt.exists() else None
+        if current_receipt != (previous_receipt[0] if previous_receipt is not None else None):
+            raise SetupError("Setup receipt changed during apply")
+        write_setup_receipt(args, changed, existed, remote_urls, plan_token)
+        written.append((receipt, receipt.read_bytes()))
+        receipt_check = subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).with_name("validate_setup_receipt.py")),
+             str(root), "--plan-token", plan_token], capture_output=True, text=True,
+        )
+        if receipt_check.returncode:
+            raise SetupError("applied Setup receipt did not validate: " + receipt_check.stdout.strip())
+    except (OSError, SetupError, ValueError, KeyboardInterrupt) as error:
+        failures = []
+        for path, installed in reversed(written):
+            try:
+                ensure_safe_target(root, path)
+                current = path.read_bytes() if path.exists() else None
+                if current != installed:
+                    raise SetupError("file changed independently after Setup write")
+                previous = originals[path]
+                if previous is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    atomic_write(path, previous[0])
+                    path.chmod(previous[1])
+            except (OSError, SetupError) as failure:
+                failures.append(f"{path.relative_to(root)}: {failure}")
+        if failures:
+            raise SetupError(f"Setup failed; backup retained at {backup}; restoration incomplete: "
+                             + "; ".join(failures)) from error
+        for directory in sorted(created_dirs, key=lambda value: len(value.parts), reverse=True):
+            if directory.exists() and not any(directory.iterdir()):
+                directory.rmdir()
+        shutil.rmtree(backup)
+        raise SetupError(f"Setup failed; original files restored: {error}") from error
+    shutil.rmtree(backup)
+    return receipt
 
 
 def print_diff(path: Path, before: str, after: str, root: Path) -> None:
@@ -713,7 +931,9 @@ def main() -> None:
     parser.add_argument("--home-project", nargs=3, action="append", metavar=("ALIAS", "PATH", "OWNER/REPO"))
     parser.add_argument("--migrate", action="store_true",
                         help="fill setup gaps and preserve compatible project documents")
-    parser.add_argument("--contract-file", type=Path, help="reviewed project contract draft")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--agents-file", type=Path, help="reviewed natural-language AGENTS.md draft")
+    policy.add_argument("--contract-file", type=Path, help="legacy reviewed Project Contract draft")
     parser.add_argument("--workspace-confirmed", action="store_true")
     parser.add_argument("--contract-confirmed", action="store_true")
     parser.add_argument("--apply", action="store_true")
@@ -723,6 +943,8 @@ def main() -> None:
 
     if (args.workspace_confirmed or args.contract_confirmed) and not (args.apply and args.contract_file):
         raise SystemExit("contract approvals require --apply and --contract-file")
+    if policy_setup(args) and args.instruction_file not in (None, "AGENTS.md"):
+        raise SystemExit("--agents-file requires AGENTS.md as the repository policy source")
     if args.confirmed and not args.apply:
         raise SystemExit("--confirmed is valid only with --apply")
 
@@ -737,7 +959,7 @@ def main() -> None:
     changed = []
     for path, after in changes.items():
         existed[path] = path.exists()
-        before[path] = path.read_text(encoding="utf-8") if existed[path] else ""
+        before[path] = (read_text_exact(path) if policy_setup(args) else path.read_text(encoding="utf-8")) if existed[path] else ""
         if before[path] != after:
             changed.append((path, before[path], after))
             print_diff(path, before[path], after, root)
@@ -772,7 +994,7 @@ def main() -> None:
     for path, original in before.items():
         ensure_safe_target(root, path)
         current_exists = path.exists()
-        current = path.read_text(encoding="utf-8") if current_exists else ""
+        current = (read_text_exact(path) if policy_setup(args) else path.read_text(encoding="utf-8")) if current_exists else ""
         if current_exists != existed[path] or current != original:
             raise SystemExit(f"{path.relative_to(root)} changed after preview; preview again")
     if not gitignore_ignores_receipt(changes[root / ".gitignore"], root):
@@ -780,14 +1002,25 @@ def main() -> None:
             "refusing to apply because the approved .gitignore does not ignore "
             ".agents/setup/receipt.json"
         )
-    for path, _, after in changed:
-        ensure_safe_target(root, path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(after, encoding="utf-8")
-    receipt_path = write_setup_receipt(args, changed, existed, remote_urls, plan_token)
+    if policy_setup(args):
+        if not hmac.compare_digest(setup_plan_token(args, fresh_changes, before, existed, fresh_remote_urls), plan_token):
+            raise SystemExit("project policy evidence changed after preview; preview again")
+        try:
+            receipt_path = apply_policy_setup(args, changed, existed, remote_urls, plan_token)
+        except (OSError, SetupError, ValueError) as error:
+            raise SystemExit(f"setup configuration error: {error}") from error
+    else:
+        for path, _, after in changed:
+            ensure_safe_target(root, path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(after, encoding="utf-8")
+        receipt_path = write_setup_receipt(args, changed, existed, remote_urls, plan_token)
     print(f"Applied {len(changed)} setup file(s).")
     print(f"Setup receipt: {receipt_path.relative_to(root)}")
 
 
 if __name__ == "__main__":
+    # The projected discovery helper imports this module for shared Git and
+    # safety functions; avoid duplicate exception classes in standalone CLI.
+    sys.modules.setdefault("configure_repository", sys.modules[__name__])
     main()
