@@ -17,7 +17,7 @@ import tempfile
 sys.dont_write_bytecode = True
 
 from run_version import CONTROLLERS, check_binding, retained_package
-from workflow_version import InstallationError
+from workflow_version import InstallationError, locations
 
 INACTIVITY = timedelta(days=30)
 TERMINAL_STATES = {"complete", "cancelled"}
@@ -103,6 +103,24 @@ def assess(path: Path, run: dict, codex_home: Path, now: datetime) -> dict:
         if controller not in CONTROLLERS:
             raise ValueError("unknown controller")
         row["controller"] = controller
+        state = run.get("state")
+        if state == "cancelled" and "inactiveRunReview" in run:
+            reviewed = run["inactiveRunReview"]
+            if (not isinstance(reviewed, dict)
+                    or reviewed.get("choice") not in {"keep-paused", "cancel"}
+                    or not isinstance(reviewed.get("approvalReference"), str)
+                    or not reviewed["approvalReference"].strip()
+                    or not isinstance(reviewed.get("planHash"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", reviewed["planHash"])):
+                raise ValueError("unverified cancellation review evidence")
+            timestamp(reviewed.get("reviewedAt"), now)
+        # Historical terminal checkpoints may outlive an explicitly pruned
+        # package. Existing packages and all other states still require proof.
+        _, _, store = locations(codex_home)
+        package_path = store / "versions" / row["workflowVersion"]["packageId"]
+        if state in TERMINAL_STATES and not package_path.exists() and not package_path.is_symlink():
+            row.update(state=state, status="terminal")
+            return row
         package = retained_package(codex_home, row["workflowVersion"], controller)
         model_path = Path(package["skillsRoot"]) / controller / "references/state-machine.json"
         model = json.loads(model_path.read_bytes())
@@ -145,14 +163,16 @@ def inventory(roots: list[Path], codex_home: Path, now: datetime) -> dict:
                 if path.suffix != ".json":
                     continue
                 try:
-                    run, _ = snapshot(path)
-                    runs.append(assess(path, run, codex_home, now))
+                    run, evidence = snapshot(path)
+                    row = assess(path, run, codex_home, now)
+                    row["checkpointEvidence"] = evidence
+                    runs.append(row)
                 except (OSError, ValueError, TypeError):
                     runs.append({"checkpoint": str(path), "status": "unknown",
                                  "reason": "Unreadable or unsafe checkpoint; leave unchanged"})
         except (OSError, ValueError):
             unknown_roots.append(str(root))
-    return {"reminders": [row for row in runs if row["status"] == "inactive"],
+    return {"runs": runs, "reminders": [row for row in runs if row["status"] == "inactive"],
             "unknowns": [row for row in runs if row["status"] == "unknown"],
             "unknownRoots": unknown_roots, "examinedCount": len(runs)}
 

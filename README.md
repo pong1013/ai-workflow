@@ -173,6 +173,13 @@ artifacts, code and approval history. No choice leaves the Run unchanged.
 Routine SessionStart does not report inactive Runs. See the
 [inactive Run review](skills/update-ai-workflow/SKILL.md#review-inactive-runs-during-an-update).
 
+Use the [retained version review](skills/update-ai-workflow/SKILL.md#review-retained-versions)
+to preview unused historical packages and explicitly approve their exact
+removal. The current version, previous verified stable release and every known
+dependency remain installed. Incomplete inventory prevents pruning, and only
+verified managed package directories are eligible for removal. Completed or
+cancelled Runs retain their checkpoints and user work.
+
 To roll back, explicitly invoke `$update-ai-workflow` and request restoration of
 the previous stable Workflow release. The [rollback procedure](skills/update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release)
 verifies official release history and the exact complete release package, previews

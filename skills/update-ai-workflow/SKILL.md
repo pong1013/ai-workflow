@@ -13,7 +13,7 @@ python3 -B <update-skill>/scripts/update_workflow.py --codex-home <home> --statu
 
 Proceed only after an `active` result, retaining its exact package identity. Read [complete installation and recovery](../ai-workflow/references/version-lifecycle.md). Stop and resolve an unmanaged, missing, drifted or interrupted installation using that procedure.
 
-Select the update procedure below when the user requests a newer version. For an explicit request to restore the previous stable release, use [rollback](#roll-back-to-the-previous-stable-release) directly.
+Select the update procedure below when the user requests a newer version. For an explicit request to restore the previous stable release, use [rollback](#roll-back-to-the-previous-stable-release) directly. An explicit request to review or remove unused historical versions uses [retention review](#review-retained-versions) independently of activation.
 
 ## Discover and review the release
 
@@ -33,7 +33,7 @@ Select the update procedure below when the user requests a newer version. For an
 
 Ask the user which authorized repository or Home scope to assess. Global installation can proceed independently when there is no repository in scope. Classify uninspected scope as unknown and require its own normal preflight when a new Run starts there. Follow the read-only inventory in [Home migration coordination](../ai-workflow/references/home-migration.md), using `.` for a standalone checkout or the selected launch Home and explicit authorized aliases for its children. For each selected repository review the target release's actual requirements against observed policy, Setup, navigation, effective authority and current dependencies. Use the reviewed target's read-only shared policy and migration checks for the target format, using the existing trusted procedures and permitted access. Do not enter denied or unselected children. Present each repository's compatibility, required Setup or Migration, conflicts, delays, and any remaining unknowns.
 
-Account for active and paused Runs and their exact recorded version bindings, including relevant uncheckpointed tasks and separately authorized linked worktrees or external Home checkpoints. Use the dependency review procedure in Home migration coordination and the [Run version helper](../ai-workflow/scripts/run_version.py) to verify known bindings. Report known required packages, unavailable or unresolved bindings, and unknown dependencies. Do not broaden repository access to complete an inventory. Keep every retained package, including the current version, and all existing Run envelopes and checkpoints. Delayed or unknown Run dependencies defer any incompatible repository migration. Other repositories can continue independently where their policy and approvals permit it.
+Account for active and paused Runs and their exact recorded version bindings, including relevant uncheckpointed tasks and separately authorized linked worktrees or external Home checkpoints. Use the dependency review procedure in Home migration coordination and the [Run version helper](../ai-workflow/scripts/run_version.py) to verify known bindings. Report known required packages, unavailable or unresolved bindings, and unknown dependencies. Do not broaden repository access to complete an inventory. Keep all existing Run envelopes and checkpoints and preserve every retained package during activation and compatibility review. Delayed or unknown Run dependencies defer any incompatible repository migration. Other repositories can continue independently where their policy and approvals permit it.
 
 ## Review inactive Runs during an update
 
@@ -61,7 +61,7 @@ python3 -B <ai-workflow-skill>/scripts/run_lifecycle.py --codex-home <home> deci
 
 Display the exact checkpoint, known repositories, version, prior state, last activity, selected action and `planHash`. Obtain explicit choice approval of this exact plan and independently resolve its message reference. Recheck the observed task/worker state and operation permissions immediately before applying. Repeat the command with `--apply --plan-hash <approved-plan-hash> --approval-reference <actual-approval-reference>`. The helper checks the exact checkpoint identity and digest, the decision and current eligibility, then atomically replaces only the existing checkpoint. It performs no installation, repository configuration or Git/GitHub action. Any changed plan or observed state requires a fresh review. A denied or failed action does not block unrelated Runs. If a failure occurs after replacement, inspect the saved state before considering another action.
 
-Report the verified action results and recheck all authorized version dependency evidence, including dependencies of other Runs after any cancellation. Keep retained packages while any dependency or inventory scope is unresolved. This review never deletes versions. Reassess repository migration and activation plans against the resulting dependency evidence; activation and repair approvals remain separate.
+Report the verified action results and recheck all authorized version dependency evidence, including dependencies of other Runs after any cancellation. Keep retained packages while any dependency or inventory scope is unresolved. An independent [retention review](#review-retained-versions) can reconsider historical dependencies after these decisions. Reassess repository migration and activation plans against the resulting dependency evidence; activation and repair approvals remain separate.
 
 ## Approve and activate
 
@@ -92,3 +92,22 @@ Use the trusted helper from the currently active package's retained directory (`
 4. Repeat the preview with `--impact <reviewed-impact.json>` and require `ready`. Present the `rollbackPlanHash`, exact release and target package, current recovery package, install and backup scope, compatibility impact, affected repositories, required reverse Migration, unknowns and retained Run bindings. Obtain explicit user approval of this exact plan. On denial, stop without mutation. Recheck the reviewed official provenance and impact immediately before activation. If any selected repository, Run dependency, installation or evidence changes, repeat preview and approval. Approval covers only the global activation.
 5. After approval, repeat the exact second preview command with `--apply --plan-hash <approved-rollback-plan-hash>`. The complete installer verifies or materializes the selected exact package under its activation lock, creates and verifies a backup of the live version, and restores the complete target Skill set through the existing recoverable activation procedure. Require success and verify `--status` using the same trusted retained helper. Report the resulting exact version, commit, package ID and backup and require a Codex restart before new tasks load the restored version. On failure, report whether the previous live version was restored, the repair information and any retained recovery paths or lock. Do not continue activation if restoration is incomplete.
 6. Recheck authorized repository compatibility against the actual restored version and report required repair or reverse Migration explicitly. Save the successful apply report JSON outside affected repositories and preserve the currently executing retained package path. Follow the [reverse Migration procedure](../ai-workflow/references/reverse-migration.md) from that retained package, even if the restored Skill set predates it. Reverse Migration requires its own preview and per-repository approval. Preserve all retained package resources, existing checkpoints, Run version bindings, worktrees, branches, commits and user changes throughout; no repository writes or Git mutations are part of rollback. The rollback report must include the retained cancellation-aware version-helper path for initial checkpoint Resume checks even when the active restored package predates this protection.
+
+## Review retained versions
+
+Only on an explicit request or a separately reviewed follow-up to an update,
+use the [retention procedure](../ai-workflow/references/version-lifecycle.md#review-and-prune-retained-packages).
+Review every possible installation dependency without expanding authorized
+repository access. Preserve the current and independently verified preceding
+published stable packages, every active or paused Run binding, and any other
+required package. Reassess completed or cancelled Runs without changing
+their checkpoints. Unknown or incomplete scope, live writers, unresolved
+bindings, or missing previous stable provenance leave all packages retained.
+
+Preview an exact prune plan with the trusted installed retention helper and
+show the protected packages, evidence, unknowns, and candidate package IDs
+and paths. When a ready plan contains candidates, obtain explicit approval
+of its exact `planHash` and recheck the complete review and permissions before
+applying. Update and rollback approval alone provide no deletion authority.
+Report the verified result or retained recovery lock. No repository or Git
+mutation is part of this procedure.

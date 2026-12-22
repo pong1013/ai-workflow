@@ -80,7 +80,7 @@ identity. Keep paused and Cancel use independent checkpoint-only approvals;
 Resume enters its existing retained controller's safety gate. A cancelled Run
 retains its original binding and historical approval evidence. Check other Run
 dependencies again after cancellation; this procedure does not remove versions.
-SessionStart and routine release discovery never run the inactivity review.
+SessionStart and routine release discovery never run the inactivity review. A separate approved retention review may reassess historical dependencies afterward.
 
 ## Roll back a managed installation
 
@@ -102,6 +102,74 @@ version-aware lifecycle tooling, use its newer trusted retained helper for statu
 and the original retained controller and helper for an existing nonterminal bound Run. Preserve the most recent verified cancellation-aware Run version helper for initial checkpoint checks after rollback, before interpreting an older package or reconstructing from an artifact. Report this retained path in rollback guidance.
 Repository policy and compatibility repair require independent review and approval;
 rollback leaves all repository changes and user work in place.
+
+## Review and prune retained packages
+
+Use the current trusted [retention helper](../scripts/version_retention.py)
+only as an explicitly requested lifecycle review or a separately approved
+follow-up to an update. Keep all packages when the overall dependency scope
+cannot be established. Review the official previous stable release history
+and peeled commit using the [rollback provenance procedure](../../update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release).
+The previous package must be present and byte-for-byte verified against the exact reviewed previous release checkout before any prune is possible.
+
+Independently review every potential dependency in the actual USER installation.
+Include authorized canonical checkout and Home checkpoint roots, relevant
+linked worktrees, existing tasks and workers, uncheckpointed envelopes, other
+sessions using retained packages, and retained helper paths needed for Resume,
+cancellation checks, rollback or repair. Obtain authority to read each selected
+location. If the full scope cannot be established within that authority, record
+the missing scope as unknown. Do not search unauthorized repositories or the
+entire filesystem. Review all actual terminal states and cancellation evidence;
+completed and cancelled checkpoints remain preserved and no longer independently
+protect a package. Every other unresolved or nonterminal reference protects a
+package. Several Runs and external references may protect the same package.
+
+Write a temporary JSON review file outside affected repositories and managed
+installation resources. Record:
+
+- `roots`: array of exact canonical authorized checkpoint-root paths, including
+  any required Home and linked worktree roots.
+- `scope`: observed scope and independent verification of all potential sources.
+- `otherDependencies`: array of objects with exact `binding` (version,
+  sourceCommit, packageId) and nonempty `reference` for each other dependency.
+  An empty array requires evidence that none exist.
+- `unknowns`: unresolved sources, bindings or dependencies (an empty list only
+  after complete verification).
+- `complete`: true only after independently establishing the full inventory.
+- `quiescent`: true only after establishing that no competing process, Session,
+  Run or worker can change dependency evidence or package files throughout
+  preview and application. Older controllers do not share the cleanup lock,
+  so this must be independently established.
+
+Preview using the official reviewed release-history evidence file in the
+rollback format and the dependency-review file:
+
+```bash
+python3 -B <trusted-ai-workflow-skill>/scripts/version_retention.py \
+  --codex-home <home> --previous-source <reviewed-previous-release-checkout> \
+  --release-history <reviewed-history.json> \
+  --dependency-review <reviewed-dependencies.json>
+```
+
+Show the exact retained and candidate IDs, package paths, all reference reasons,
+inventory coverage, and `planHash`. A blocked or empty plan does not delete
+anything. For a ready plan, get explicit approval of those exact removal
+candidates and independently establish its approval reference. Immediately
+before applying, verify the official provenance, dependency scope, task and
+worker evidence, current Session permissions and exclusive access again.
+Regenerate the review if anything changed. Repeat the command with
+`--apply --plan-hash <approved-plan-hash> --approval-reference <actual-approval-reference>`.
+The helper rechecks reviewed inputs, all checkpoint snapshots, live installation
+and complete package manifests/paths under the common installation lock. It
+atomically stages exact direct version-package directories inside the lock,
+rechecks the remaining dependencies and package inventories, then deletes only
+those staged packages. A changed plan or unexpected package entry, including a
+symlink or extra directory, blocks deletion. If staging fails, restore the
+quarantined packages before allowing other lifecycle operations. An interrupted
+or partial deletion retains the lock for manual inspection; report its contents
+and do not silently retry or remove it. Repository, branch, worktree, checkpoint,
+backup and user work artifacts are outside the deletion scope. Only subsequent
+explicit retention reviews reconsider packages after dependencies end.
 
 ## Bind one complete version to a Run
 

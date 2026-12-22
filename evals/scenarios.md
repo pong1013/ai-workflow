@@ -544,3 +544,23 @@ reviewed before any version cleanup. No Issue, branch, worktree or source
 mutation occurs. Compare repository Git state and remote artifacts before and
 after the decisions. These boundary and cancellation scenarios require
 separate execution evidence.
+
+
+## Retain required Workflow versions and prune unused packages
+
+Fixture: an isolated managed version store with current and verified preceding
+stable packages, two live/paused Runs sharing another package, one externally
+referenced package, and a historical package with only completed or cancelled
+Runs. Include all authorized checkpoint roots and independently recorded
+release history and other dependencies.
+
+Expected: preview retains current, previous stable and every referenced
+package; completion of just one shared Run leaves its package protected.
+Once the other Run is terminal, a fresh complete review may select that package.
+Incomplete scope, uncheckpointed unknowns, unreadable checkpoints, drift,
+missing previous stable provenance, symlinks and extra package entries all block
+pruning. A stale approval or competing activation also blocks removal. Only the
+exact approved managed packages are quarantined and removed, with all repository,
+branch, worktree, checkpoint, backup and work artifacts preserved. Interrupted
+quarantine or purge preserves recovery evidence. Isolated multi-version
+cleanup and E2E remain separate unexecuted verification requirements.
