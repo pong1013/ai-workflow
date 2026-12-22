@@ -23,6 +23,8 @@ When upgrading an existing GitHub project, first run
 `python3 <skill-root>/scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract`.
 Confirm the current instructions, verification capabilities and policy still agree with that evidence. If compatible, skip core writes without refreshing a receipt or repeating settled setup questions. A new Skill alone does not invalidate core setup. For a confirmed Home Repo, continue directly to the Home permission handoff below; for a standalone repository, stop. Resolve conflicting identities, instructions or policies with the user before changing anything.
 
+When explicitly asked to retire an existing Project Contract, follow the [single-repository migration procedure](../ai-workflow/references/project-migration.md). This independently reviewed operation handles AGENTS-only policy conversion, duplicate global rule cleanup, dependency deferral and recoverable retirement.
+
 A compatible historical Project Contract remains usable during the migration period. If such a checkout needs legacy Setup repair, use the explicit compatibility path below, preserving existing custom tracker, domain, instruction and Contract contents. A fresh repository uses the AGENTS.md policy path. Never create a legacy Contract to repair a new AGENTS-only setup. If a policy source or existing document conflicts, show the evidence and resolve it before previewing any changes.
 ## Confirm the configuration
 

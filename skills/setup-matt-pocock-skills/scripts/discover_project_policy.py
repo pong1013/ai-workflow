@@ -225,7 +225,7 @@ def git_evidence(root: Path, tracker: str) -> dict:
     return evidence
 
 
-def discover(root: Path, *, projected: dict[Path, str] | None = None) -> dict:
+def discover(root: Path, *, projected: dict[Path, str | None] | None = None) -> dict:
     root = root.resolve(strict=True)
     documents = {}
     projected = projected or {}
@@ -239,7 +239,9 @@ def discover(root: Path, *, projected: dict[Path, str] | None = None) -> dict:
             continue
         if root / name in projected:
             content = projected[root / name]
-            if any(pattern.search(content) for pattern in SECRET_PATTERNS):
+            if content is not None:
+                content = content.replace("\r\n", "\n").replace("\r", "\n")
+            if content is not None and any(pattern.search(content) for pattern in SECRET_PATTERNS):
                 raise SetupError(f"{name} contains credential-like content; review locally before discovery")
         else:
             content = read_evidence(root, name)
