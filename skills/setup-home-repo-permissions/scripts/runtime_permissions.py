@@ -102,11 +102,15 @@ def route_snapshot(route: list[dict]) -> list[dict]:
         protected.extend(git_metadata_paths(owner, protected))
         target = Path(hop["target"]["root"])
         metadata = sorted(str(item) for item in git_metadata_paths(target, protected))
-        evidence.append({"home": hop["home"], "alias": alias,
+        item = {"home": hop["home"], "alias": alias,
                          "target": {"root": str(target), "repository": hop["target"]["repository"]},
                          "decision": records[alias], "shared": shared,
                          "deniedDescendants": denied_descendants(owner, pointers, records, target),
-                         "gitMetadataPaths": metadata})
+                         "gitMetadataPaths": metadata}
+        lexical = str(lexical_checkout(owner, path))
+        if lexical != str(target):
+            item["lexicalRoot"] = lexical
+        evidence.append(item)
     return evidence
 
 
@@ -140,6 +144,9 @@ def derive(root: Path, identity: dict, pointers: dict, descriptions: list[dict],
                           "deniedDescendants": denied_descendants(root, pointers, record_by_alias,
                                                                   Path(entry["verifiedRoot"])),
                           "gitMetadataPaths": entry["gitMetadataPaths"]}]
+        lexical = str(lexical_checkout(root, pointers[alias][0]))
+        if lexical != entry["verifiedRoot"]:
+            routes[alias][0]["lexicalRoot"] = lexical
     selected_edges = {}
     domains = set(shared["networkDomains"])
     tools = {name for name, decision in shared["tools"].items() if decision == "Allow"}
@@ -231,7 +238,10 @@ def profile_evidence(config: dict, route: list[dict]) -> dict:
         if any(Path(path) == Path(owner) or Path(path) in Path(owner).parents
                for owner in ancestors):
             applicable[path] = access
-    return {"mode": "profile", "selector": config.get("default_permissions"),
+    aliases = {item["lexicalRoot"]: {"rule": filesystem.get(item["lexicalRoot"]),
+                                      "workspace": profile.get("workspace_roots", {}).get(item["lexicalRoot"])}
+               for item in route if item.get("lexicalRoot")}
+    evidence = {"mode": "profile", "selector": config.get("default_permissions"),
             "legacyOverride": "sandbox_mode" in config or "sandbox_workspace_write" in config,
             "filesystem": applicable,
             "profileKeys": sorted(profile),
@@ -239,6 +249,9 @@ def profile_evidence(config: dict, route: list[dict]) -> dict:
                                if path in ancestors or any(Path(path) == Path(target) or
                                    Path(path) in Path(target).parents for target in targets)},
             "network": profile.get("network"), "proxy": config.get("features", {}).get("network_proxy")}
+    if aliases:
+        evidence["lexicalAliases"] = aliases
+    return evidence
 
 
 def home_profile_evidence(config: dict, root: str, routes: dict) -> dict:

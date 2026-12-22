@@ -104,7 +104,7 @@ def checkpoint_records(manifest: dict) -> list[dict]:
     return records
 
 
-def plan_target_checkpoints(prior: dict, args, runtime: dict, routes: dict, rules: dict, mode: str) -> None:
+def plan_target_checkpoints(prior: dict, args, runtime: dict, routes: dict, rules: dict, mode: str, lexical_rules: dict) -> None:
     from setup_permissions import CHECKPOINT_DIRECTORY, checkpoint_directory, checkpoint_ignored
     from resolve_project import selector_parts
     previous = checkpoint_records(prior)
@@ -134,7 +134,7 @@ def plan_target_checkpoints(prior: dict, args, runtime: dict, routes: dict, rule
         # The owning repository's ordinary writable grant may contain the
         # checkpoint directory. No separate repo or Git metadata may overlap.
         ancestors = {Path(item["target"]["root"]) for item in route}
-        if any(overlap(path, Path(declared)) for declared in rules if Path(declared) not in ancestors):
+        if any(overlap(path, Path(declared)) for declared in {*rules, *lexical_rules} if Path(declared) not in ancestors):
             raise SetupError("target checkpoint overlaps another registered path or Git metadata")
         exists = checkpoint_directory(target)
         if not checkpoint_ignored(target):
@@ -170,8 +170,20 @@ def validate_runtime_configuration(root: Path, config: dict, manifest: dict, too
               if current_level(policy.get(alias, {}), repository, raw) == "Deny"]
     protected = [root, *global_paths, *declared, *git_metadata_paths(root, global_paths + denied)]
     governed = {root, *declared}
+    workspace = profile.get("workspace_roots", {})
+    for alias, (raw, repository) in pointers.items():
+        entry = manifest["routes"].get(alias)
+        if current_level(policy.get(alias, {}), repository, raw) == "Deny" or not entry:
+            continue
+        lexical = str(lexical_checkout(root, raw))
+        if lexical != entry["ancestry"][-1]["target"]["root"] and (
+                filesystem.get(lexical) in ("read", "write") or workspace.get(lexical) is True):
+            raise SetupError("local profile contains obsolete positive lexical checkout alias; preview canonical repair")
     for route in manifest["routes"].values():
         for hop in route["ancestry"]:
+            alias_path = hop.get("lexicalRoot")
+            if alias_path and (filesystem.get(alias_path) in ("read", "write") or workspace.get(alias_path) is True):
+                raise SetupError("local profile contains obsolete positive lexical checkout alias; preview canonical repair")
             target = Path(hop["target"]["root"])
             metadata = [Path(path) for path in hop["gitMetadataPaths"]]
             protected.extend([target, *metadata])

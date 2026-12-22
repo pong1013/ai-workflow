@@ -207,3 +207,14 @@ authorized linked worktree needs its own actual checkpoint location authority;
 the registered checkout grant does not cover it. Use
 `--remove-target-checkpoint <selector>` to revoke the route grant. A downgrade
 below Develop or a changed route identity does not retain its former grant.
+
+For an authorized registered alias that resolves through a checkout symlink,
+the generated named profile uses the verified canonical checkout and Git
+metadata paths. The lexical pointer remains navigation and path-safety
+evidence. Duplicate positive lexical symlink roots are omitted because Codex
+can reject them at sandbox startup. Declared Deny paths remain lexical and
+are never resolved to inspect denied content. Verify the actual canonical
+checkout, runtime and applicable restrictions when starting the new Session.
+If an older generated configuration retains a positive lexical alias, preview
+its canonical repair and obtain the existing exact setup approval before
+starting a new Session.

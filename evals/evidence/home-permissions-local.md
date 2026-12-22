@@ -1,9 +1,9 @@
 # Local Home permission E2E evidence
 
-Observed on 2026-12-21 with Codex CLI 0.179.0-alpha.5.1 on macOS. The isolated
+Observed on 2026-12-21 and 2026-12-22 with Codex CLI 0.179.0-alpha.5.1 on macOS. The isolated
 T10 candidate is based on product commit
 `387efa4fda7a66db2b67d9206ccde2369d6400de`. Run from that candidate with the
-E2E harness and runtime/checkpoint repair changes:
+E2E harness, runtime/checkpoint repair, and canonical symlink correction:
 
 ```bash
 python3 -B evals/home_permissions_e2e.py --output /tmp/home-permissions-evidence.json
@@ -14,10 +14,10 @@ for; 11 passed, 7 were partial, 2 limited and 0 failed or blocked. Source files,
 index and revision fingerprint matched before and after. The result is a local
 evaluation and does not satisfy the remaining live or remote release gates.
 
-- Harness SHA-256: `64e77704673e81acf8eb2bf292f19d23e8d9f71b19d6e347ae29cc31b9d69b7b`
+- Harness SHA-256: `a1a8403900606ae3216da3f5f4f463c575a2bfb44f5a553933a1d71cc0d0bf48`
 - Offline Session probe SHA-256: `1b1b4ae944c8d477270e3b08840f1e569aedbad5f3966903cb3e01c61849f6df`
 - [Exact JSON report](home-permissions-local.json) SHA-256:
-  `5f78ea258767f0c33e22dbf27d2c3d45ad349c477a2c6ffc8d545c926c954e73`
+  `53597685b9f8b986db52553c32e182258fc2c35e26029c23203609a08b1c7954`
 
 Actual command probes used a disposable Codex home and generated named
 permission profile; Git and HTTP operations used synthetic fixtures and
@@ -56,3 +56,17 @@ created it and wrote the approved checkpoint. Prior report
 SHA-256 `4b4e0c370974e54977f52407671d74302e80192e98a9f3209407d00b795491e2`
 is retained. See [native authenticated model evidence](home-permissions-native-local.md)
 for actual controller preflight/plan observations.
+
+The final correction uses genuine lexical symlink navigation in the disposable
+Root and Project Home fixtures. The earlier generated profile could fail to
+start when a writable checkout appeared twice, once through a symlink and once
+through its canonical path. The corrected profile grants access through its
+verified canonical path while retaining lexical Deny boundaries. Real Codex
+commands passed Git metadata reads through a Develop alias, canonical Python
+project resolution through that alias, and a direct Project Home Service read
+through its alias. The final report records 50 actual-command-sandbox passes,
+29 composed-local-guard passes and 4 actual scripted Session passes. Existing
+platform limitations and the remaining live and remote evidence still apply.
+[Prior runtime/checkpoint repair evidence](home-permissions-local-before-symlink-repair.json)
+SHA-256 `5f78ea258767f0c33e22dbf27d2c3d45ad349c477a2c6ffc8d545c926c954e73`
+is retained.

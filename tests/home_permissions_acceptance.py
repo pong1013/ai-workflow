@@ -201,6 +201,67 @@ class HomePermissionsAcceptance(unittest.TestCase):
                          json.dumps(plan["generated"]))
         self.assertFalse((self.home / ".agents/runs").exists())
 
+    def test_approved_symlink_checkout_only_emits_canonical_positive_profile_rules(self):
+        self.codex_version("0.200.0")
+        alias = self.directory / "api-alias"
+        alias.symlink_to(self.api, target_is_directory=True)
+        denied_alias = self.directory / "missing-secret"
+        denied_alias.symlink_to("missing-secret", target_is_directory=True)
+        self.agents.write_text(self.agents.read_text().replace("../api —", "../api-alias —"))
+        for level, expected, git_access in (("Read", "read", "read"), ("Develop", "write", "write"),
+                                            ("Full", "write", "write")):
+            with self.subTest(level=level):
+                plan = self.cli("--permission", "api", level)
+                entries = self.entries(plan)
+                self.assertEqual(entries["api"]["verifiedRoot"], str(self.api))
+                self.assertEqual(entries["api"]["identityStatus"], "verified")
+                self.assertEqual(entries["secret"]["identityStatus"], "not-checked")
+                self.assertEqual(entries["secret"]["level"], "Deny")
+                config = plan["generated"]["codexManagedSections"]
+                self.assertIn(f'{json.dumps(str(self.api))} = "{expected}"', config)
+                self.assertIn(f'{json.dumps(str(self.api / ".git"))} = "{git_access}"', config)
+                self.assertIn(f'{json.dumps(str(self.api))} = true', config)
+                self.assertNotIn(json.dumps(str(alias)), config)
+                self.assertIn(f'{json.dumps(str(denied_alias))} = "deny"', config)
+                self.assertNotIn(f'{json.dumps(str(denied_alias))} = true', config)
+                self.assertNotIn(str(self.api), plan["generated"]["permissionsToml"])
+                self.assertIn(hashlib.sha256(b"../api-alias").hexdigest(), plan["generated"]["permissionsToml"])
+                self.cli("--permission", "api", level, "--apply", "--plan-token", plan["planToken"])
+                self.validate_permissions_receipt(plan["planToken"])
+                before = self.files()
+                repeated = self.cli()
+                self.assertFalse(repeated["requiresConfirmation"])
+                self.assertEqual(repeated["changes"], [])
+                self.assertEqual(self.files(), before)
+        self.assertTrue(denied_alias.is_symlink())
+        self.assertEqual(os.readlink(denied_alias), "missing-secret")
+
+    def test_symlink_retarget_requires_fresh_local_profile_preview(self):
+        self.codex_version("0.200.0")
+        alias = self.directory / "api-alias"
+        alias.symlink_to(self.api, target_is_directory=True)
+        self.agents.write_text(self.agents.read_text().replace("../api —", "../api-alias —"))
+        original = self.apply("--permission", "api", "Full")
+        self.assertEqual(self.entries(original)["api"]["verifiedRoot"], str(self.api))
+        replacement = self.repo("replacement")
+        self.git(replacement, "remote", "set-url", "origin", "https://github.com/example/api.git")
+        alias.unlink()
+        alias.symlink_to(replacement, target_is_directory=True)
+        before = self.files()
+        preview = self.cli()
+        self.assertTrue(preview["requiresConfirmation"])
+        self.assertEqual(preview["repositoryChanges"], [])
+        self.assertEqual(self.entries(preview)["api"]["verifiedRoot"], str(replacement))
+        config = preview["generated"]["codexManagedSections"]
+        self.assertIn(f'{json.dumps(str(replacement))} = "write"', config)
+        self.assertNotIn(json.dumps(str(alias)), config)
+        self.assertNotIn(f'{json.dumps(str(self.api))} = "write"', config)
+        self.assertEqual(self.files(), before)
+        self.cli("--apply", "--plan-token", original["planToken"], success=False)
+        self.assertEqual(self.files(), before)
+        self.cli("--apply", "--plan-token", preview["planToken"])
+        self.assertNotIn(f'{json.dumps(str(self.api))} = "write"', self.config.read_text())
+
     def test_supported_codex_version_generates_path_specific_profile(self):
         self.codex_version("0.200.0")
         self.apply("--permission", "api", "Read")

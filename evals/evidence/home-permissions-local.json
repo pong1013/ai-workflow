@@ -97,6 +97,12 @@
       "description": "Develop repository permits approved worktree operations",
       "observations": [
         {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Git metadata through approved lexical symlink alias",
+          "detail": "expected success; exit 0"
+        },
+        {
           "layer": "composed-local-guard",
           "status": "passed",
           "check": "Develop worktree diagnostic",
@@ -113,6 +119,12 @@
           "status": "passed",
           "check": "isolated planner and fixture-approved worktree",
           "detail": "exact sibling workspace requires separate actual host path grant"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "canonical resolver through approved symlink navigation under generated profile",
+          "detail": "expected success; exit 0"
         },
         {
           "layer": "live-conversation",
@@ -253,7 +265,7 @@
         {
           "layer": "actual-command-sandbox",
           "status": "passed",
-          "check": "direct Project Home Service read",
+          "check": "direct Project Home Service read through lexical symlink",
           "detail": "expected success; exit 0"
         }
       ],

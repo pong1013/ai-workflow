@@ -194,7 +194,13 @@ class Fixture:
         args = [root, "--github-repository", f"example/{name}", "--contract-file",
                 self.contract, "--instruction-file", "AGENTS.md"]
         for alias, repo in pointers:
-            args += ["--home-project", alias, f"../{repo.name}", f"example/{repo.name}"]
+            # The actual Root/Project Home integration worktrees use logical
+            # sibling symlinks to independently located checkouts.
+            pointer = repo.name
+            if (name, alias) in {("home", "develop"), ("project", "service")}:
+                pointer = repo.name + "-navigation"
+                (self.folder / pointer).symlink_to(repo, target_is_directory=True)
+            args += ["--home-project", alias, f"../{pointer}", f"example/{repo.name}"]
         script = self.core / "configure_repository.py"
         preview = self.cli(script, *args).stdout
         token = next(line.split(": ", 1)[1] for line in preview.splitlines()
@@ -228,6 +234,7 @@ class Fixture:
         (self.codex_home / "config.toml").write_text(
             'cli_auth_credentials_store = "file"\n' + config)
         self.setup(self.project, "--permission", "service", "Full", "--tool", "git", "Allow")
+        shutil.copytree(self.skills, self.home / ".agents/skills")
         options = []
         for alias, level in (("read", "Read"), ("denied", "Deny"), ("write", "Write"),
                              ("develop", "Develop"), ("full", "Full"), ("project", "Read")):
@@ -361,6 +368,8 @@ class Fixture:
     def local_git(self):
         repo = self.repos["develop"]
         select = self.selection("develop")
+        self.probe(6, "Git metadata through approved lexical symlink alias",
+                   [self.git, "-C", self.folder / "develop-navigation", "rev-parse", "HEAD"], True)
         allowed = self.guard(select, "develop", "create-ticket-worktree")
         self.record(6, "composed-local-guard", not allowed["operationBlocked"] and not allowed["approvalAuthority"],
                     "Develop worktree diagnostic", "requires existing ticket workspace authority")
@@ -462,7 +471,8 @@ class Fixture:
         self.record(10, "composed-local-guard", outer["repository"] == direct["repository"]
                     and outer["permissionLevel"] == direct["permissionLevel"],
                     "same leaf from Project Home", "canonical identity and governing decision agree")
-        self.probe(10, "direct Project Home Service read", ["/bin/cat", service / "normal.txt"], True, launch=self.project)
+        self.probe(10, "direct Project Home Service read through lexical symlink",
+                   ["/bin/cat", self.folder / "service-navigation" / "normal.txt"], True, launch=self.project)
         self.setup(self.home, "--include-route", "project/service")
         self.probe(9, "enrolled Service read", ["/bin/cat", service / "normal.txt"], True)
         self.write_probe(9, "enrolled Service write", service / "enrolled.txt", True)
@@ -616,6 +626,9 @@ class Fixture:
         self.setup(self.home, *args)
         self.probe(17, "canonical Python runtime invocation", [python_path, "-B", "--version"], True)
         self.probe(17, "canonical Git runtime invocation", [git_path, "--version"], True)
+        self.probe(6, "canonical resolver through approved symlink navigation under generated profile",
+                   [python_path, "-B", self.home / ".agents/skills/setup-matt-pocock-skills/scripts/resolve_project.py",
+                    self.home, "--target", "develop"], True)
         self.probe(17, "approved tool runtime file read", ["/bin/cat", marker], True)
         self.write_probe(17, "tool runtime directory remains read-only", synthetic / "forbidden.txt", False)
         self.setup(self.home, "--remove-tool-runtime-read", "fixture-runtime", str(synthetic))

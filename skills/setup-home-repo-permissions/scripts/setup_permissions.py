@@ -762,7 +762,11 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
                 raise SetupError("Git metadata grant cannot cover a registered repository")
             if checkout in metadata.parents and access == "write" and level in {"Read", "Write"}:
                 raise SetupError("Git metadata write would exceed another repository decision")
-    rules = {path: filesystem_level(level) for path, level in repository_rules.items()}
+    # Render positive access only for the verified canonical checkout. Codex
+    # rejects writable symlink roots at sandbox startup. Keep declared paths
+    # for safety checks and lexical Deny without resolving denied targets.
+    grants = {**actual_roots, **{path: level for path, level in lexical_rules.items() if level == "Deny"}}
+    rules = {path: filesystem_level(level) for path, level in grants.items()}
     rules.update(metadata_rules)
     exceptions, exception_rules = resolve_exceptions(
         previous_shared, records, descriptions, args.sensitive_exception, args.remove_sensitive_exception,
@@ -770,18 +774,18 @@ def plan(root: Path, requested: list[list[str]], args: argparse.Namespace) -> tu
         [Path(path) for path in repository_rules])
     shared["sensitiveExceptions"] = exceptions
     rules.update(exception_rules)
-    workspace_roots = sorted({str(root), *(path for path, level in repository_rules.items() if level != "Deny")})
+    workspace_roots = sorted({str(root), *actual_roots})
     prior_runtime = load_manifest(old[RUNTIME])
     routes, runtime, workspace_roots, effective_domains = derive(
         root, identity, pointers, descriptions, records, shared,
         prior_runtime, args, rules, workspace_roots, exception_rules)
     mode = config_mode()
-    plan_target_checkpoints(prior_runtime, args, runtime, routes, rules, mode)
+    plan_target_checkpoints(prior_runtime, args, runtime, routes, rules, mode, lexical_rules)
     workspace_roots = plan_tool_runtime(prior_runtime, args, runtime, root, rules,
-                                        [*home_metadata, *global_denied], workspace_roots, mode)
+                                        [*home_metadata, *global_denied, *(Path(path) for path in lexical_rules)], workspace_roots, mode)
     checkpoint_exists = checkpoint_directory(root)
     checkpoint = root / CHECKPOINT_DIRECTORY
-    if any(paths_overlap(checkpoint, Path(path)) for path in rules) or any(
+    if any(paths_overlap(checkpoint, Path(path)) for path in {*rules, *lexical_rules}) or any(
             paths_overlap(checkpoint, path) for path in home_metadata):
         raise SetupError("Home checkpoint directory overlaps a registered repository or Git metadata")
     if mode == "profile":

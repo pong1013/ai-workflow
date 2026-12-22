@@ -75,10 +75,13 @@ Observed repaired local candidate result: **11 passed, 7 partial, 2 limited,
 0 failed, 0 blocked**, source content/metadata unchanged throughout the
 evaluation. Exact canonical Git/Python tool runtime invocation and ignored
 target checkpoint creation/write passed under the generated profile; Setup
-itself did not write in the target. The full machine-readable results and
+itself did not write in the target. Canonical-only generated grants also passed
+real Git and Python commands through approved symlink navigation. The full
+machine-readable results and
 limitations are in [the repaired local evidence report](evidence/home-permissions-local.json)
-and [record](evidence/home-permissions-local.md). The [earlier E2E report](evidence/home-permissions-local-before-runtime-repair.json)
-remains available for comparison. Additional authenticated native model
+and [record](evidence/home-permissions-local.md). The earlier [initial E2E report](evidence/home-permissions-local-before-runtime-repair.json)
+and [runtime/checkpoint repaired report](evidence/home-permissions-local-before-symlink-repair.json)
+remain available for comparison. Additional authenticated native model
 observations are recorded in [native local evidence](evidence/home-permissions-native-local.md);
 live remote effects and any unreached controller stages remain required.
 

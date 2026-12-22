@@ -281,6 +281,55 @@ class ProjectResolution(unittest.TestCase):
         self.assertEqual(selected["route"][0]["target"]["role"], "service")
         self.assertEqual(self.snapshot(), before)
 
+    def test_symlink_home_navigation_enrolls_only_canonical_roots_in_runtime_profile(self):
+        self.runtime_profile()
+        api_alias = self.folder / "api-link"
+        api_alias.symlink_to(self.api, target_is_directory=True)
+        project = self.configure("project", "--home-project", "api", "../api-link", "example/api")
+        self.grant_permissions(project, "--permission", "api", "Develop")
+        project_alias = self.folder / "project-link"
+        project_alias.symlink_to(project, target_is_directory=True)
+        home = self.configure("root-home", "--home-project", "project", "../project-link", "example/project")
+        self.grant_permissions(home, "--permission", "project", "Read")
+        before = self.snapshot()
+        selected = json.loads(self.cli("resolve_project.py", home, "--target", "project/api"))
+        direct = json.loads(self.cli("resolve_project.py", project, "--target", "api"))
+        self.assertEqual(selected["root"], str(self.api))
+        self.assertEqual(selected["permissionLevel"], "Develop")
+        self.assertEqual(direct["root"], selected["root"])
+        self.assertEqual(direct["permissionLevel"], selected["permissionLevel"])
+        self.assertEqual(self.snapshot(), before)
+        self.assertTrue(self.runtime_check(home, "project/api", "commit")["operationBlocked"])
+        self.runtime_setup(home, "--include-route", "project/api")
+        root_config = (home / ".codex/config.toml").read_text()
+        project_config = (project / ".codex/config.toml").read_text()
+        for config in (root_config, project_config):
+            self.assertIn(f'{json.dumps(str(self.api))} = "write"', config)
+            self.assertIn(f'{json.dumps(str(self.api))} = true', config)
+            self.assertNotIn(json.dumps(str(api_alias)), config)
+            self.assertNotIn(json.dumps(str(project_alias)), config)
+        self.assertIn(f'{json.dumps(str(project))} = "read"', root_config)
+        self.assertIn(f'{json.dumps(str(project))} = true', root_config)
+        allowed = self.runtime_check(home, "project/api", "commit")
+        self.assertFalse(allowed["operationBlocked"])
+        self.assertEqual(allowed["effectiveStatus"], "unverified")
+        self.assertFalse(self.runtime_setup(home, apply=False)["requiresConfirmation"])
+        # Older duplicated positive lexical entries can fail sandbox startup;
+        # drift toward that invalid configuration must block preflight.
+        config_path = project / ".codex/config.toml"
+        for section, rule in (("[permissions.ai-workflow-home.filesystem]", f'{json.dumps(str(api_alias))} = "write"'),
+                              ("[permissions.ai-workflow-home.workspace_roots]", f'{json.dumps(str(api_alias))} = true')):
+            config_path.write_text(project_config.replace(section, section + "\n" + rule))
+            result = self.runtime_check(project, "api", "commit")
+            self.assertTrue(result["operationBlocked"])
+            self.assertEqual(result["configurationStatus"], "drift")
+        config_path.write_text(project_config)
+        # Retargeting the registered route to a different identity cannot
+        # silently change the pinned runtime configuration.
+        api_alias.unlink()
+        api_alias.symlink_to(project, target_is_directory=True)
+        self.assertTrue(self.runtime_check(home, "project/api", "commit")["operationBlocked"])
+
     def test_nested_selector_has_same_leaf_permission_as_direct_project_home(self):
         home, project = self.nested_home()
         before = self.snapshot()
