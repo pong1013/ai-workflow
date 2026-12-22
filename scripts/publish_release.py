@@ -112,8 +112,11 @@ def verify_merge_files(root: Path, pr: dict) -> None:
     commit = pr["merge_commit_sha"]
     head = pr["head"]["sha"]
     require(SHA.fullmatch(head) is not None, "unexpected PR head commit")
-    actual = set(git(root, "diff", "--name-only", "--no-renames", f"{commit}^1", commit).decode().splitlines())
-    require(actual == pr["verified_files"], "merged changes differ from the generated Release PR")
+    expected = {filename: "M" if filename in VERSION_FILES else "D" for filename in pr["verified_files"]}
+    changes = git(root, "diff", "--name-status", "--no-renames", f"{commit}^1", commit).decode().splitlines()
+    actual = {filename: status for status, filename in (line.split("\t", 1) for line in changes)}
+    require(actual == expected and len(changes) == len(expected),
+            "merged changes differ from the generated Release PR")
     for filename in VERSION_FILES:
         file = api(f"/contents/{filename}?ref={head}")
         require(file.get("type") == "file" and file.get("sha") ==
@@ -249,10 +252,23 @@ def publish(root: Path) -> dict:
                                   "draft": False, "prerelease": False, "generate_release_notes": False, "make_latest": "true"})
     release = checked_release(tag, notes)
     require(release is not None and tag_commit(tag) == commit, "published GitHub Release readback failed")
-    if existing_release is None:
-        latest = api("/releases/latest")
-        require(latest.get("id") == release["id"] and latest.get("tag_name") == tag,
-                "stable release discovery did not return the newly published release")
+    latest = api("/releases/latest")
+    latest_tag = latest.get("tag_name")
+    require(latest.get("draft") is False and latest.get("prerelease") is False and
+            latest.get("name") == latest_tag and bool(latest.get("published_at")),
+            "stable release discovery returned conflicting release metadata")
+    if latest.get("id") != release["id"] or latest_tag != tag:
+        # An already published historical candidate is still an idempotent
+        # success when the official endpoint points to a genuine newer release.
+        require(existing_release is not None and latest.get("id") != release["id"] and
+                isinstance(latest_tag, str) and latest_tag.startswith("v") and
+                version_parts(latest_tag[1:]) > version_parts(tag[1:]),
+                "stable release discovery did not return the verified release or a newer stable release")
+        newer = checked_release(latest_tag, latest["body"])
+        require(newer is not None and newer["id"] == latest.get("id") and tag_commit(latest_tag) is not None,
+                "stable release discovery returned a conflicting newer release")
+    else:
+        require(latest.get("body") == notes, "stable release discovery returned conflicting release metadata")
     return {"tag": tag, "commit": commit, "releaseId": release["id"], "url": release["html_url"]}
 
 

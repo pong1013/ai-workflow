@@ -1,14 +1,20 @@
 """Acceptance of product-only Release PR automation and preparation."""
 import json
+import os
+import sys
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from changeset_release import DraftError
+import publish_release
 
 
 class ReleasePrAcceptance(unittest.TestCase):
@@ -207,6 +213,98 @@ for p in pending:
         self.assertEqual(plugin, (self.product / ".codex-plugin/plugin.json").read_bytes())
         self.assertEqual(lock, (self.product / "package-lock.json").read_bytes())
         self.assertEqual(refs, self.git("show-ref"))
+
+
+class PublicationAcceptance(unittest.TestCase):
+    candidate = "a" * 40
+    tag = "v0.3.0"
+    notes = "Release notes."
+    evidence_hash = "evidence-hash"
+
+    def release(self, tag, release_id, body):
+        return {
+            "id": release_id, "tag_name": tag, "name": tag, "body": body,
+            "draft": False, "prerelease": False, "published_at": "2026-01-01T00:00:00Z",
+            "html_url": f"https://github.com/{publish_release.REPOSITORY}/releases/tag/{tag}",
+        }
+
+    def retry(self, latest, *, newer=None, newer_has_tag=True):
+        candidate_release = self.release(self.tag, 100, self.notes)
+        releases = [candidate_release] + ([newer] if newer else [])
+        tags = {self.tag: self.candidate}
+        if newer and newer_has_tag:
+            tags[newer["tag_name"]] = "b" * 40
+
+        def api(path, *, payload=None, missing=False):
+            self.assertIsNone(payload, "an exact existing release must never be rewritten")
+            if path == "/releases/latest":
+                if latest is None:
+                    raise DraftError("latest release is unavailable")
+                return latest
+            if path.startswith("/releases?"):
+                return releases
+            if path.startswith("/releases/tags/"):
+                return next((r for r in releases if r["tag_name"] == path.rsplit("/", 1)[-1]), None)
+            if path.startswith("/git/ref/tags/"):
+                tag = path.rsplit("/", 1)[-1]
+                if tag in tags:
+                    return {"ref": f"refs/tags/{tag}", "object": {"type": "commit", "sha": tags[tag]}}
+                return None
+            self.fail(f"Unexpected API request: {path}")
+
+        with patch.object(publish_release, "authorize", return_value=(self.candidate, self.evidence_hash)), \
+                patch.object(publish_release, "release_metadata", return_value=(self.tag, self.notes)), \
+                patch.object(publish_release, "api", side_effect=api), \
+                patch.dict(os.environ, {"VERIFIED_RELEASE_COMMIT": self.candidate,
+                                        "VERIFIED_EVIDENCE_HASH": self.evidence_hash}):
+            return publish_release.publish(ROOT)
+
+    def test_retry_requires_stable_discovery_to_match_candidate(self):
+        matching = self.release(self.tag, 100, self.notes)
+        self.assertEqual(self.retry(matching)["releaseId"], 100)
+        for latest in (None, self.release("v0.2.0", 99, "Older notes."),
+                       self.release(self.tag, 99, self.notes),
+                       self.release(self.tag, 100, "Conflicting notes."),
+                       {**matching, "draft": True}, {**matching, "prerelease": True}):
+            with self.subTest(latest=latest):
+                with self.assertRaises(DraftError):
+                    self.retry(latest)
+
+    def test_retry_accepts_only_verifiable_newer_stable_discovery(self):
+        newer = self.release("v0.4.0", 101, "Newer release notes.")
+        self.assertEqual(self.retry(newer, newer=newer)["releaseId"], 100)
+        for latest, listed, tagged in (
+            (newer, None, True), (newer, newer, False),
+            ({**newer, "id": 102}, newer, True),
+            ({**newer, "prerelease": True}, newer, True),
+        ):
+            with self.subTest(latest=latest, listed=listed, tagged=tagged):
+                with self.assertRaises(DraftError):
+                    self.retry(latest, newer=listed, newer_has_tag=tagged)
+
+    def test_merge_must_delete_consumed_changesets(self):
+        consumed = ".changeset/example.md"
+        files = publish_release.VERSION_FILES | {consumed}
+        pr = {"merge_commit_sha": self.candidate, "head": {"sha": "b" * 40}, "verified_files": files}
+        statuses = "\n".join(f"M\t{filename}" for filename in sorted(publish_release.VERSION_FILES))
+        blob = "c" * 40
+
+        def git_result(*args):
+            if args[1] == "diff":
+                return f"{statuses}\n{status}\t{consumed}\n".encode() if "--name-status" in args else (
+                    "\n".join(sorted(files)) + "\n").encode()
+            return blob.encode()
+
+        with patch.object(publish_release, "git", side_effect=git_result), \
+                patch.object(publish_release, "api", return_value={"type": "file", "sha": blob}) as api:
+            status = "D"
+            publish_release.verify_merge_files(ROOT, pr)
+            self.assertEqual(api.call_count, len(publish_release.VERSION_FILES))
+            api.reset_mock()
+            status = "M"
+            with self.assertRaisesRegex(DraftError, "merged changes differ"):
+                publish_release.verify_merge_files(ROOT, pr)
+            api.assert_not_called()
 
 
 if __name__ == "__main__":

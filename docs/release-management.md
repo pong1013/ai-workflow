@@ -154,8 +154,10 @@ non-draft, non-prerelease GitHub Release with that tag and notes. The release is
 registered as latest stable so the updater's release-discovery endpoint can
 recognize it. The job reads back the tag (including the peeled commit for an
 existing annotated tag), release identity and exact body and reports its URL,
-ID and commit SHA. A matching existing release is accepted without modification.
-A matching tag without a release can resume publication. Any conflicting tag,
+ID and commit SHA. A matching existing release is accepted without modification
+only after the stable discovery endpoint returns that release or a separately
+verified, newer stable release. A matching tag without a release can resume
+publication. Any conflicting tag,
 draft, prerelease or release body stops the workflow; it never deletes or
 rewrites existing release artifacts. If an API operation fails after tag creation,
 retry with the same evidence only after inspecting the resulting tag/release.
