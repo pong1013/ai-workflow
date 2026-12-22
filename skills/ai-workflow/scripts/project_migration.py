@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -61,38 +62,50 @@ def validate_setup(root: Path, remote: str | None) -> None:
         raise SetupError(result.stdout.strip() or "repository Setup validation failed")
 
 
+class DeferredMigration(SetupError):
+    """Incomplete or live Run dependencies prevent an incompatible migration."""
+
+
 def run_snapshot(root: Path, homes: list[Path], dependency_review: str | None, repository: str | None) -> dict:
+    try:
+        return inspect_run_dependencies(root, homes, dependency_review, repository)
+    except (OSError, RuntimeError) as error:
+        raise DeferredMigration("Run dependency evidence is unavailable; migration deferred") from error
+
+
+def inspect_run_dependencies(root: Path, homes: list[Path], dependency_review: str | None, repository: str | None) -> dict:
     if not dependency_review or not dependency_review.strip():
-        raise SetupError("review active and paused Runs, including external Home checkpoints; unknown dependencies defer migration")
-    worktrees = {
-        Path(line.removeprefix("worktree ")).resolve()
-        for line in git(root, "worktree", "list", "--porcelain", "-z").split("\0")
-        if line.startswith("worktree ")
-    }
+        raise DeferredMigration("review active and paused Runs, including external Home checkpoints; unknown dependencies defer migration")
+    try:
+        listed = git(root, "worktree", "list", "--porcelain", "-z")
+    except SetupError as error:
+        raise DeferredMigration("cannot establish linked Git worktrees") from error
+    worktrees = {Path(line.removeprefix("worktree ")).resolve()
+                 for line in listed.split("\0") if line.startswith("worktree ")}
     if root not in worktrees:
-        raise SetupError("cannot establish linked Git worktrees")
+        raise DeferredMigration("cannot establish linked Git worktrees")
     sources = worktrees | {home.resolve(strict=True) for home in homes}
     snapshot = {"review": dependency_review, "roots": sorted(map(str, sources)), "files": {}}
     for location in sorted(sources):
         if not location.is_dir():
-            raise SetupError(f"unavailable Run checkpoint root: {location}")
+            raise DeferredMigration(f"unavailable Run checkpoint root: {location}")
         directory = location / ".agents/runs"
         if directory.is_symlink() or directory.parent.is_symlink():
-            raise SetupError("unsafe Run checkpoint directory; migration deferred")
+            raise DeferredMigration("unsafe Run checkpoint directory; migration deferred")
         if not directory.exists():
             continue
         if not directory.is_dir():
-            raise SetupError("invalid Run checkpoint directory")
-        for checkpoint in sorted(directory.glob("*.json")):
+            raise DeferredMigration("invalid Run checkpoint directory")
+        for checkpoint in sorted(path for path in directory.iterdir() if path.name.endswith(".json")):
             if checkpoint.is_symlink() or not checkpoint.is_file():
-                raise SetupError("unsafe Run checkpoint; migration deferred")
+                raise DeferredMigration("unsafe Run checkpoint; migration deferred")
             raw = checkpoint.read_bytes()
             try:
                 run = json.loads(raw)
             except ValueError:
-                raise SetupError("unknown Run dependency; migration deferred") from None
+                raise DeferredMigration("unknown Run dependency; migration deferred") from None
             if not isinstance(run, dict):
-                raise SetupError("unknown Run dependency; migration deferred")
+                raise DeferredMigration("unknown Run dependency; migration deferred")
             snapshot["files"][str(checkpoint)] = sha256_text(raw.hex())
             if run.get("state") in {"complete", "cancelled"}:
                 continue
@@ -102,12 +115,13 @@ def run_snapshot(root: Path, homes: list[Path], dependency_review: str | None, r
             if location not in worktrees and isinstance(policies, dict) and policies:
                 known = all(isinstance(key, str) and isinstance(policy, dict)
                             and isinstance(policy.get("root"), str) and Path(policy["root"]).is_absolute()
+                            and str(Path(os.path.abspath(policy["root"]))) == policy["root"]
                             and isinstance(policy.get("git"), dict) and policy["git"].get("repository") == key
                             for key, policy in policies.items())
-                if (known and repository and repository not in policies
-                        and not worktrees.intersection(Path(policy["root"]).resolve() for policy in policies.values())):
+                if (known and repository and repository.casefold() not in {key.casefold() for key in policies}
+                        and not worktrees.intersection(Path(policy["root"]) for policy in policies.values())):
                     continue
-            raise SetupError(f"live or unresolved Run dependency at {checkpoint}; migration deferred")
+            raise DeferredMigration(f"live or unresolved Run dependency at {checkpoint}; migration deferred")
     return snapshot
 
 
@@ -231,11 +245,13 @@ def build_plan(args) -> dict | None:
             "token": sha256_text(canonical_json(payload)), "remote": remote, "repository": repository}
 
 
-def apply(args, plan: dict) -> None:
+def apply(args, plan: dict, *, recheck_authority=None) -> None:
     root = plan["root"]
     original, proposed = plan["original"], plan["proposed"]
     if not args.confirmed or args.plan_token != plan["token"]:
         raise SetupError("apply requires the exact approved migration plan token and explicit confirmation")
+    if recheck_authority is not None:
+        recheck_authority()
     # Recompute even after the preview-time dependency and policy inspection.
     fresh = build_plan(args)
     if not fresh or fresh["token"] != plan["token"]:
@@ -272,12 +288,16 @@ def apply(args, plan: dict) -> None:
     print(f"Recovery backup: {backup}", flush=True)
     touched = []
     try:
+        if recheck_authority is not None:
+            recheck_authority()
         fresh = build_plan(args)
         if not fresh or fresh["token"] != plan["token"]:
             raise SetupError("migration evidence changed after backup; preview again")
         for path in names:
             if proposed[path] is None:
                 continue
+            if recheck_authority is not None:
+                recheck_authority()
             baseline(path)
             atomic_write(root / path, proposed[path].encode("utf-8"))
             touched.append(path)
@@ -286,6 +306,8 @@ def apply(args, plan: dict) -> None:
             raise SetupError("written AGENTS-only policy differs from the reviewed policy")
         if run_snapshot(root, args.run_root, args.dependency_review, plan["repository"]) != plan["payload"]["dependencies"]:
             raise SetupError("Run evidence changed during migration; preview again")
+        if recheck_authority is not None:
+            recheck_authority()
         baseline(CONTRACT_PATH)
         (root / CONTRACT_PATH).unlink()
         touched.append(CONTRACT_PATH)
@@ -315,6 +337,16 @@ def apply(args, plan: dict) -> None:
     shutil.rmtree(backup)
 
 
+def print_preview(plan: dict) -> None:
+    for path, proposed in plan["proposed"].items():
+        print_diff(plan["root"] / path, plan["original"][path], proposed or "", plan["root"])
+    print(json.dumps({"review": plan["payload"]["reviews"],
+                      "oldPolicy": plan["payload"]["oldPolicy"],
+                      "newPolicy": plan["payload"]["newPolicy"],
+                      "dependencies": plan["payload"]["dependencies"]}, indent=2, ensure_ascii=False))
+    print(f'Migration plan token: {plan["token"]}')
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
@@ -336,13 +368,7 @@ def main() -> None:
             apply(args, plan)
             print("Migration applied and shared Setup validated.")
         else:
-            for path, proposed in plan["proposed"].items():
-                print_diff(plan["root"] / path, plan["original"][path], proposed or "", plan["root"])
-            print(json.dumps({"review": plan["payload"]["reviews"],
-                              "oldPolicy": plan["payload"]["oldPolicy"],
-                              "newPolicy": plan["payload"]["newPolicy"],
-                              "dependencies": plan["payload"]["dependencies"]}, indent=2, ensure_ascii=False))
-            print(f'Migration plan token: {plan["token"]}')
+            print_preview(plan)
     except (SetupError, OSError, ValueError) as error:
         raise SystemExit(f"Project migration blocked: {error}") from None
 

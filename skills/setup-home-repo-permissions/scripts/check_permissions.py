@@ -94,11 +94,11 @@ def validate_policy_profile(config: dict, actual: dict, ancestry: list[dict]) ->
 
 
 def check(root: Path, selector: str, action: str, domain: str | None = None,
-          tool: str | None = None, connector: bool = False) -> dict:
+          tool: str | None = None, connector: bool = False, *, require_setup: bool = True) -> dict:
     outcome = result(selector, action)
     try:
         source = home_identity(root)["trackerRepository"]
-        selected = resolve_from_home(root, source, navigation_for(root), selector)
+        selected = resolve_from_home(root, source, navigation_for(root), selector, require_setup=require_setup)
         outcome.update({"route": selected["route"], "level": selected["permissionLevel"]})
         outcome["decisionAllows"] = action in CAPABILITIES[selected["permissionLevel"]]
         if not outcome["decisionAllows"]:

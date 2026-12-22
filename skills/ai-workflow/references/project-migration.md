@@ -2,6 +2,8 @@
 
 Use this explicit repair operation from the current installed Workflow package for an existing Setup that still has `.agents/project-contract.md`. A compatible AGENTS-only repository has no migration work. This procedure changes one selected, authorized repository; it creates no Run and grants no new execution, Commit, Push or PR authority.
 
+For a Root Home or Project Home with multiple selected repositories, use [Home migration coordination](home-migration.md) to discover scope, collect previews and apply independently approved migrations.
+
 ## Review the legacy policy
 
 Confirm the exact checkout, tracker identity, the user's authorized workspace and actual write permissions. Read AGENTS.md, CLAUDE.md, the complete legacy Contract, tracker and domain instructions, project documentation, build tools and CI. Use shared policy discovery to cross-check the complete and focused verification commands and restrictions. Resolve genuine contradictions with the user. Inspect known active and paused Runs in linked worktrees and any managing Home checkpoints before proceeding. Include every relevant authorized Home checkpoint root. Verify with the user that there are no other affected active or paused Runs (including uncheckpointed Runs); unknown or inaccessible dependency evidence defers retirement. A live Run's pinned policy may be incompatible even when its version understands the new format. Wait for a verified completion or cancellation before retiring the policy that the Run depends on. Never change its checkpoint or version binding.

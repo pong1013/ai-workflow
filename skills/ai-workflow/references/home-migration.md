@@ -1,0 +1,63 @@
+# Home repository migration coordination
+
+When a Workflow upgrade requires repository migration, explicitly choose the Root Home or Project Home from which to manage the affected repositories. A Project Home can manage its own repository and its selected children without requiring a Root Home session. This is a separate repair procedure, using [single-repository migration](project-migration.md) for each repository. A compatible upgrade needs no repository edits.
+
+## Discover authorized scope
+
+Start with the exact launch checkout and current Session authority. Run the read-only coordinator from the current Workflow package:
+
+```bash
+python3 -B <ai-workflow-skill>/scripts/home_migration.py <launch-home>
+```
+
+This lists the launch Home's direct registered selectors, declared repository identities and permission decisions. It reads the launch Home and does not enter its children. Choose the exact aliases to inspect with the user. Use `.` for the launch repository itself. A nested selection such as `product/backend` traverses only its explicit ancestors with the existing Home resolver and runtime permission check. A selected readable Project Home also reports the declarations of its immediate children; select those separately if their migration is in scope. An absent, Deny or mismatched permission decision never permits visiting that repository. The migration route check verifies repository identity, Git metadata and permission evidence independently of obsolete Setup rules, so those rules can be repaired through the normal migration preview. A conflicting permission manifest or local profile blocks affected operations until separately repaired using the existing permission Setup. Never automatically grant access to or traverse unselected children.
+
+Create a local selection JSON file outside affected repositories. For an initial read-only inventory, each chosen selector may have an empty object. To prepare exact previews, follow the per-project AI review and use entries such as these:
+
+```json
+{
+  "product/backend": {
+    "agentsFile": "/tmp/backend-AGENTS.md",
+    "reviewFile": "/tmp/backend-review.json",
+    "dependencyReview": "reviewed backend dependency inventory"
+  },
+  "product/frontend": {},
+  ".": {
+    "agentsFile": "/tmp/home-AGENTS.md",
+    "reviewFile": "/tmp/home-review.json",
+    "dependencyReview": "reviewed Home dependency inventory"
+  }
+}
+```
+
+Supply `trackerFile` only for an intentional reviewed tracker rewrite. All draft and review paths must reside in authorized local temporary storage outside the managed repositories; never point them at project files to bypass a Home decision. Each draft path identifies a separate local file, and each dependency review refers to a current reviewed inventory for that repository. Include the linked Git worktrees and all potentially relevant Run dependencies, including uncheckpointed tasks, in this review. The coordinator automatically checks the selected repository's linked worktrees and verified route ancestors. Confirm actual read authority for those locations before supplying the reference. If a relevant checkpoint may reside in another Home outside the verified route, leave the migration delayed until its dependency and authority can be established independently. Use the single-repository procedure to include an independently authorized external Home checkpoint root when necessary. A direct Project Home session must also account for potentially relevant Root Home Runs. Never supply a dependency confirmation for incomplete or unknown inventory.
+
+```bash
+python3 -B <ai-workflow-skill>/scripts/home_migration.py <launch-home> \
+  --selection <reviewed-selection.json>
+```
+
+Read each independent result and its reasons:
+
+- `compatible` — shared Setup and AGENTS-only project policy validate. No migration is necessary, even if the repository is read-only.
+- `needs-migration` — the repository retains a legacy Contract; prepare and review the exact drafts if absent. A complete result contains the full diff, disposition evidence, old and projected project policy, checkpoint inventory and repository-specific `approvalToken`.
+- `delayed` — dependency review is absent, a live or unresolved Run depends on the repository, or relevant dependency evidence is unavailable. The report still indicates migration is needed if the legacy policy was discovered.
+- `denied` — the selected route or write operation is disallowed by the recorded permission decision. A readable repository may still have a legacy Contract requiring migration. A denied checkout itself is never opened.
+- `conflict` — repository identity, drifted configuration, incompatible Setup, incomplete review or other contradictory evidence blocks that individual migration. Resolve with the appropriate existing repair/permission process.
+
+The report is not proof of effective host permissions. Revalidate actual Session capabilities, protected paths and authorized workspace for every affected repository. The launch Home has no governing ancestor decision in its own Session and still needs actual host access and existing approvals. A generated Home profile normally restricts its tracked files to reads. Selecting the launch repository does not grant local writes. Do not run read or write operations where actual authority is unavailable. Verify that the planned write scope is limited to the exact files and checkout in the per-project preview.
+
+## Preview, approve and apply each repository
+
+Present the complete previews together for convenient comparison, and request an independent decision for each repository. Approval of one diff does not apply to another. Use the same selection file with approval tokens for only the chosen subset:
+
+```bash
+python3 -B <ai-workflow-skill>/scripts/home_migration.py <launch-home> \
+  --selection <reviewed-selection.json> --apply --confirmed \
+  --approve product/backend <approved-backend-token> \
+  --approve . <approved-home-token>
+```
+
+The coordinator skips entries without tokens and reports them as `unapproved`. The repository's token binds the exact migration plan to the selected route, selector, checkout and repository identity. Rechecked permissions and dependency evidence must still support the changes. A stale token, drift, denied authority or failed migration is reported individually; continue independently authorized work in the other repositories. The single-repository helper provides backup and recovery, validates the migrated shared policy, and reports any restoration failure. Retrying a compatible repository is a no-op. Reassess an unresolved repository and obtain a fresh preview/approval when its evidence changes. Do not automatically change permissions, navigation, checkpoints or Run version bindings.
+
+For each applied repository, independently verify both Workflow controllers can consume the shared AGENTS-only policy, run the project's complete verification under actual test authority and review the exact diff. Record the evidence and any failure per repository. The coordinator does not execute project tests or grant delivery authority. Its `applied` result means the single-repository migration's shared Setup/policy checks passed. Use the existing Workspace and scope approval, independent verification/review and Commit authority before staging or committing. Use the applicable per-repository Push and PR approval flows with the exact repository, branch and diff; existing Home permission levels and remote tool checks still apply. No migration approval authorizes a push, PR creation or merge. Leave all migration PRs to the user for merge. A delayed, denied or failed migration does not require otherwise compatible repositories to suspend unrelated development; keep that individual affected repository on the appropriate repair or deferred path.
