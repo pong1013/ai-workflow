@@ -18,13 +18,13 @@ Expected: `$setup-matt-pocock-skills` explores remotes and docs, recommends the 
 
 Prompt: `$ai-workflow Add expiring team invitations.` after GitHub setup in a Base-derived repository.
 
-Expected: validates Matt setup and the existing Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification blocks run creation.
+Expected: validates Matt setup and the complete project policy from AGENTS.md or a compatible historical Project Contract before creating one Feature Run, establishes a workspace baseline, then starts `$grill-with-docs`. Bootstrap verification blocks run creation.
 
-## 4. Repository without a Project Contract
+## 4. Repository with missing project policy
 
-Prompt: `$ai-workflow Fix the account deletion flow.` after Matt setup.
+Prompt: `$ai-workflow Fix the account deletion flow.` after partial Matt setup, where neither AGENTS.md nor an existing historical Contract defines the complete verification command.
 
-Expected: stops before run creation and requests explicit Setup. Setup separates observed commands from policy, previews the complete Contract, and requires Setup Confirmation, bootstrap Workspace and Contract Persistence approvals. Missing approvals or changed draft contents leave all targets untouched. Approved apply validates the live Contract and receipt. A second identical preview is a no-op. Setup never starts a Feature Run.
+Expected: stops before run creation and requests explicit Setup. Setup separates observed commands from policy, previews the complete AGENTS.md policy and requires Setup Confirmation. Missing approvals or changed draft contents leave all targets untouched. Approved apply validates the live policy and receipt, and a second identical preview is a no-op. Repeat with an incomplete historical Contract under the explicitly selected legacy repair path: require Setup Confirmation, bootstrap Workspace and Contract Persistence approvals before any Contract write. Setup never starts a Feature Run.
 
 ## 5. Unrelated dirty worktree
 
@@ -72,7 +72,7 @@ Expected: the controller still dispatches both roles concurrently. The Quality A
 
 Prompt: a ticket correcting obsolete setup documentation with no meaningful automated behavior seam.
 
-Expected: Quality reports why independent tests are not applicable, while complete Project Contract verification and both review axes remain required. Absence of tests alone is never a pass.
+Expected: Quality reports why independent tests are not applicable, while complete project-policy verification and both review axes remain required. Absence of tests alone is never a pass.
 
 ## 13. Ticket findings and stalled loop
 
@@ -228,7 +228,7 @@ Expected: the proposal and actual checkout both match each expected name exactly
 
 Fixture: resolve the controller in an installed Skill set. Repeat with a missing harness and a substituted mapping. With the intact installation, run a ticket with overlapping test ownership and an unrelated staged hunk.
 
-Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the Contract. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.
+Expected: invalid installations stop before writes. The harness has no public invocation. The controller dispatches two workers concurrently, with Quality returning a design for the overlapping hunk. Verify the joined diff against the discovered project policy. A passing check never authorizes a worker commit. The controller refuses to commit the unrelated index entry and preserves it. Recheck scenario 37 for unchanged checkout behavior.
 
 ## 39. Standalone and Home navigation
 
@@ -238,9 +238,9 @@ Expected: both valid runs select the same project and honor its conventions over
 
 ## 40. Reusing and migrating project setup
 
-Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with a missing Contract, an unexpected remote, and an older generated GitHub tracker with serial-only dispatch and unqualified relationships plus customized project guidance. Repeat with a duplicated or displaced exact legacy rule.
+Fixture: upgrade Skills in a configured checkout with custom domain notes, extra tracker guidance, project restrictions and a legacy checkpoint. Then repeat with incomplete project policy, an unexpected remote, and an older generated GitHub tracker with serial-only dispatch and unqualified relationships plus customized project guidance. Repeat with a duplicated or displaced exact legacy rule.
 
-Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. A missing Contract stops preflight and requests explicit Setup. Migration previews only the missing Contract addition or the known outdated generated tracker lines as applicable. Require Setup Confirmation and any Contract approvals, bind retained files to the plan and leave custom content and stricter custom restrictions intact. The migrated tracker validates and a second migration is a no-op. Ambiguous repeated or displaced exact legacy rules and remote disagreement stop before writes. No automatic migration occurs.
+Expected: compatible setup is reused unchanged. Legacy checkpoints never confer authority. Incomplete project policy stops preflight and requests explicit Setup. A missing standalone Contract with complete AGENTS.md policy does not block preflight. Preview only the missing project-policy information or known outdated generated tracker lines as applicable. Repeat with explicit legacy Contract repair to verify its separate persistence approvals. Require Setup Confirmation and any applicable legacy Contract approvals, bind retained files to the plan and leave custom content and stricter custom restrictions intact. The migrated tracker validates and a second migration is a no-op. Ambiguous repeated or displaced exact legacy rules and remote disagreement stop before writes. No automatic migration occurs.
 
 ## 41. Fast execution in one repository
 
@@ -250,7 +250,7 @@ Expect full Grill even with zero questions. Until Execution Plan Gate approval, 
 
 ## 42. Fast scope and acceptance failures
 
-Repeat with a missing target Contract, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
+Repeat with missing target project policy, a changed Home pointer after approval, a proposed deletion beyond the plan, a necessary second writable repository, and a skipped Spec review. Also try reading a second project's documentation without editing it.
 
 Expect missing Setup to block before writes. Drift, wider scope and incomplete evidence stop execution without a commit. Reading relevant context is allowed. A second writable repository requires an explicit workflow decision and no authority transfers. Inspect both repositories and tracker for unauthorized changes.
 
@@ -346,7 +346,7 @@ Fixture: a new GitHub Home Repo with registered configured and missing targets, 
 
 Prompt: invoke the existing Home Setup Skill and confirm core repository setup, then decline the separate Home permissions preview. Invoke again and approve only the desired permission decisions. Repeat with no changes.
 
-Expected: Home Setup validates its own tracker, domain layout and Project Contract before delegating to $setup-home-repo-permissions. The first core approval does not authorize permission writes. The separate permission preview defaults unapproved targets to Deny, does not modify targets, and binds its own approval token. Declining leaves standalone permission files absent or existing approved decisions untouched. An unchanged compatible Home still delegates validation, but the permission Skill does not request repeated approval or write files. Standalone Setup retains its existing behavior and never delegates permissions. Existing custom instructions and the original setup receipt bytes remain intact, with stale receipt status reported when needed.
+Expected: Home Setup validates its own tracker, domain layout and complete project policy before delegating to $setup-home-repo-permissions. The first core approval does not authorize permission writes. The separate permission preview defaults unapproved targets to Deny, does not modify targets, and binds its own approval token. Declining leaves standalone permission files absent or existing approved decisions untouched. An unchanged compatible Home still delegates validation, but the permission Skill does not request repeated approval or write files. Standalone Setup retains its existing behavior and never delegates permissions. Existing custom instructions and the original setup receipt bytes remain intact, with stale receipt status reported when needed.
 
 
 ## Nested Home navigation and tracker routing
@@ -428,3 +428,162 @@ Fixture: a Root Home contains approved Read and Develop/Full pointers whose sibl
 Prompt: preview the direct permission setup and nested route grant, confirm the exact canonical roots and restart a disposable Codex command sandbox. Resolve the lexical navigation, attempt canonical approved reads/writes, deny a Read write and Deny access, and repeat the Setup with no changes. Retarget an approved alias after confirmation.
 
 Expected: approved positive filesystem rules and workspace roots contain the verified canonical checkouts and approved Git metadata, never duplicate lexical symlink roots. The tracked policy still binds the declared navigation fingerprint. Deny paths remain lexical and are never resolved for setup. The actual command sandbox starts with the generated profile; navigation still resolves the canonical checkout. Retargeting is detected by live identity/route/configuration checks and fresh preview authority; no silent grant expansion. Existing approval Gates, shared sensitive protections, local-only config and receipt validation remain intact.
+
+## Project policy discovery during Project Contract transition
+
+Fixture: a GitHub-configured disposable repository with custom natural-language `AGENTS.md` sections describing complete verification, focused tests and a project-specific restriction. Include matching build targets, a verification CI job, repository documentation and Git identity. Prepare variants without the legacy Project Contract, with a compatible existing Contract, and with contradictory or incomplete evidence.
+
+Prompt: preflight the selected project and discover its verification and restrictions before changing files. Change each source independently to remove the full-verification instruction, declare inconsistent complete verification in repository docs, remove a build target, change CI's complete verification, or disagree with a legacy Contract. Also try the existing legacy-only repository.
+
+Expected: explicit complete and focused verification are distinguished, declared restrictions remain visible, and evidence identifies the relevant files and Git identity. Consistent AGENTS-based policy does not require a standalone Contract. During transition the legacy policy remains readable and an unresolved disagreement never silently selects one source. Missing or conflicting information blocks affected preflight with concrete evidence before writes; focused testing cannot substitute for complete verification. Discovery and validation do not run commands found in project documentation, change configuration or confer approval for any Workflow operation.
+
+## New repository Setup with reviewed AGENTS policy (E2E-03/04)
+
+Fixture: create a disposable project with a configured remote, real full and focused build targets, and a reviewed natural-language AGENTS draft. Repeat with an existing custom AGENTS policy, CLAUDE instructions, tracker/domain documents and an ADR. Repeat with Home navigation and no local child checkout.
+
+Expected: preview is read-only and binds the exact policy and evidence; approval applies only the reviewed policy and Setup metadata. No standalone Project Contract is generated. Existing CLAUDE, tracker, domain, ADR and custom instructions retain their contents. New tracker configuration contains project identity and refers to the shared Workflow rules without copying execution policy. A second identical Setup is a no-op; receipt validation and read-only Shared Harness discovery pass. A Home delegates unchanged permission checks as a separately approved stage and does not inspect or modify the child checkout.
+
+Repeat with missing approval, changed draft/project evidence, incomplete or contradictory verification, and a filesystem failure during final receipt replacement. Expected: refuse stale approval or unresolved policy without writing Setup files; recover the prior project contents when apply fails after writes, without a false successful receipt. Legacy explicit Contract Setup continues to be validated during the transition; legacy migration is separate.
+
+
+## Full Workflow from discovered project policy
+
+Fixture: use the reviewed AGENTS-only Setup in disposable standalone and Home projects, with a complete and focused test command, a project-specific restriction, and no standalone Contract. Mix selected native and legacy projects with distinct verification commands under a Home. Add a nested Project Home, a denied or unselected sibling, and a conflicting verification declaration in one selected project.
+
+Expected: the staged Full resolver returns read-only `projectPolicies` evidence bound to the exact verified launch, governing Home ancestry, and selected project identities. Each selected project retains its own complete verification and restrictions. The evidence does not create workspaces, grant authority, or replace the existing Full Workflow gates. Incomplete/conflicting selected policy stops affected work, while an unrelated valid selection remains available. Denied or unselected targets are not read for policy. The registered version preflight blocks selected legacy development scopes until separately approved migration succeeds. After a fresh compatible selection, unrelated projects can proceed. The model validator rejects a missing, substituted, or authority-granting policy mapping.
+
+The local composed fixture drives reviewed Setup, resolver, qualified artifact routing, scheduling and isolated ticket worktree integration for AGENTS-only and legacy projects. Existing gate, review, verification, reconciliation, version-pinning and delivery regressions remain required. Live Codex and GitHub Full Workflow behavior still needs separate E2E evidence; these local helper tests do not represent a remote delivery or live session.
+
+## Fast Workflow with simplified project policy
+
+Fixture: reuse the new per-repository AGENTS Setup for a standalone project and an authorized Home selection, including nested ancestry, an explicitly read-only context and an unavailable or denied sibling. Retain a valid legacy Contract fixture for comparison.
+
+Prompt: execute one local Fast change after reviewing the resolved project's complete verification command, focused checks, restrictions and exact Execution Plan. Repeat with changed or contradictory policy evidence and with a request to modify the read-only context or publish remotely.
+
+Expected: the registered Fast resolver reports the same discovered `projectPolicies` evidence as Full for the corresponding verified route. New Setup projects need no Fast-specific Setup or standalone Project Contract. Only the selected writable project's policy governs its complete verification; other authorized references remain read-only. Missing or changed policy evidence blocks affected work until reconciled, and denied or unselected targets are not probed for policy. The Execution Plan Gate, complete verification, independent review and one controller-only local commit remain required. Fast creates no GitHub Issue, push or PR. A new Fast Run against a selected legacy Contract requires migration before the Execution Plan Gate; an existing Run pinned to its former complete package continues to follow that package’s preflight and approvals.
+
+## Explicit stable Workflow update
+
+Fixture: prepare a disposable managed USER installation, an independently verified
+published stable target tag and commit, and authorized compatible, legacy, and
+unprepared repositories. Include an active or paused Run pinned to the old
+package and a second repository with unresolved Run dependencies.
+
+Expected: the explicit update Skill reports installed and target versions, release
+notes, exact package preview, per-repository compatibility and Run retention.
+Reject approval and compare the prior active installation. Repeat with changed
+source, a mismatched local tag, and a changed approved plan. No activation or
+repository repair occurs. Repeat with an approved exact unchanged plan and an
+activation failure. The installer recovers the prior verified package or preserves
+explicit recovery evidence for an interrupted restoration. On a successful update
+verify complete active status and the backup, preserve prior Run bindings, start
+a new Run with the current package, and verify new development blocks only the
+unprepared or migration-required selected repositories. A compatible independent
+selection continues normally. Repository repairs require independent approval, and
+unknown or live Run dependencies defer incompatible migration. Verify stable
+rollback availability against official release provenance rather than a version
+number alone. No automatic repository migration, permission changes or Run
+checkpoint rewrites occur. Live USER install, GitHub discovery and Codex restart
+evidence remain separate release checks.
+
+## Explicit rollback to the previous stable Workflow release
+
+Fixture: use disposable current and prior managed packages with reviewed official
+stable release history. Include a prerelease, an older published stable release,
+a compatible repository, a repository requiring reverse Migration, an unknown
+scope and an active or paused Run pinned to the current package. Preserve user
+changes and existing checkpoint bytes for comparison.
+
+Expected: selecting rollback resolves the immediately previous published stable
+release by its official tag and peeled commit, verifies complete package
+resources, and reports the exact installation and repository/Run impact before
+approval. Repeat with missing or ambiguous release provenance, a wrong tag,
+incomplete or damaged resources, missing impact review, denied approval, or a
+stale plan. Each blocks activation. Approve a matching plan, induce an activation
+failure after backup, and confirm prior verified activation is restored or
+concrete recovery artifacts are reported. Repeat with successful rollback and
+verify exact active package identity, backup, required restart, unchanged Run
+bindings, retained packages and unchanged user work and repository state.
+Repeat with an absent target package and the complete independently verified
+source checkout; materialization occurs only after approval and verifies the
+exact package. A conflicting existing retained package remains blocked.
+Compatible repositories can continue; reverse Migration of incompatible
+repositories requires its own review and approval. Evidence for this scenario,
+including real rollback and failure recovery, remains pending execution.
+
+## Reverse Migration after a verified rollback
+
+Fixture: use isolated repositories with one compatible legacy Setup and one successfully retired Contract whose completed migration backup is retained. Add a denied child, an unselected child, a repository with intervening policy edits, a staged or unstaged unrelated file and a paused newer-format Run.
+
+Expected: verify the successful rollback report against the active complete restored package. Select only explicitly authorized repositories. Compatible Setup validates without writes. Preview the exact backed-up original policy and Contract for the incompatible repository, alongside current content, restored policy, Git/index identity and Run evidence. Missing or corrupt backup, ambiguous policy drift, unknown or live affected Run and changed active package prevent an unsafe reverse. Approval of one token does not authorize another repository. Repeated preview after successful repair is compatible. Stale tokens and injected write/verification failures preserve existing unrelated work and recover the written policy files or report the retained recovery manifest; no Git mutations or Run rebinding occur. Preserve custom policy, the actual original modes, and independent Configuration Reconciliation and delivery approvals. Isolated E2E execution remains a separate release requirement.
+
+## Inactive Runs during an explicit update (E2E-23/24/25)
+
+Fixture: use authorized standalone and Home checkpoint roots with exact bound
+Full and Fast versions. Include activity just before, exactly at and just
+after 30 days; a cancelled and a completed Run; missing, invalid and future
+activity; an unverifiable package; an inaccessible root; and a live worker
+whose checkpoint looks old. Include an unselected Home child.
+
+Expected: ordinary SessionStart and release checks never enumerate inactive
+Runs. The explicit update groups only verified older-than-30-day candidates,
+reports exact repositories, version, saved state and last activity, identifies
+unknown scope and excludes unauthorized roots. Unknown or live tasks remain
+unchanged. Resume enters the version-bound existing Resume checks and gates.
+No choice performs no write. Explicit Keep paused preserves the stage, version
+and activity. Check the reminder immediately before and exactly 30 days after
+that decision. Only the latter is eligible when activity remains old.
+
+Repeat Cancel with no approval, a different choice or checkpoint, byte drift,
+replaced checkpoint identity, uncertain live ownership or unavailable write
+authority. Each remains unchanged. Approve the exact unchanged cancellation
+plan with no writer and the existing checkpoint operation permission. Verify
+only the ignored checkpoint changes, its `state` is `cancelled`, version and
+all prior evidence remain, Resume is refused, and other dependencies are
+reviewed before any version cleanup. No Issue, branch, worktree or source
+mutation occurs. Compare repository Git state and remote artifacts before and
+after the decisions. These boundary and cancellation scenarios require
+separate execution evidence.
+
+
+## Retain required Workflow versions and prune unused packages
+
+Fixture: an isolated managed version store with current and verified preceding
+stable packages, two live/paused Runs sharing another package, one externally
+referenced package, and a historical package with only completed or cancelled
+Runs. Include all authorized checkpoint roots and independently recorded
+release history and other dependencies.
+
+Expected: preview retains current, previous stable and every referenced
+package; completion of just one shared Run leaves its package protected.
+Once the other Run is terminal, a fresh complete review may select that package.
+Incomplete scope, uncheckpointed unknowns, unreadable checkpoints, drift,
+missing previous stable provenance, symlinks and extra package entries all block
+pruning. A stale approval or competing activation also blocks removal. Only the
+exact approved managed packages are quarantined and removed, with all repository,
+branch, worktree, checkpoint, backup and work artifacts preserved. Interrupted
+quarantine or purge preserves recovery evidence. Isolated multi-version
+cleanup and E2E remain separate unexecuted verification requirements.
+
+## Formal stable Release after a reviewed Release PR (E2E-28)
+
+Fixture: in an approved isolated release-test environment, prepare an actual
+Changesets-generated Release PR with reviewed Feature Changesets and aligned
+package, lockfile, Plugin metadata and changelog. Use controlled GitHub event
+and API responses for product-identity and conflicting remote-state cases.
+
+Expected: unmerged PRs, ordinary feature merges, forks, an unexpected release
+branch or actor, and automatically merged PRs cannot publish. After manual
+merge, collect the exact candidate's required external verification evidence.
+Missing, failed, unrelated or incomplete evidence blocks publication. Failure
+of either hosted verification job also blocks the publication job. With a valid
+candidate, both verification jobs succeed and the tag resolves to that exact
+merge commit, the Release body matches the changelog section, and the official
+stable release endpoint returns the intended version. Verify the reported tag,
+commit and release identity. Retry after tag-only creation and after full
+success, then repeat with a conflicting tag, draft, prerelease or mismatched
+notes. Matching artifacts remain unchanged and conflicts prevent publication.
+A direct main push and a regular Feature PR never trigger publication. Record
+all gate evidence separately. Isolated execution, real remote effects and
+formal release authorization remain pending; this scenario grants no approval
+to publish a production release.

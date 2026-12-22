@@ -14,7 +14,7 @@
   "interface": {
     "displayName": "AI Workflow",
     "shortDescription": "Run local and full engineering workflows.",
-    "longDescription": "Use Fast Workflow for one reviewed local commit in a single repository. Use AI Workflow to drive one feature through repository setup, Project Contract discovery, Grill, GitHub specification and tickets, implement-spec planning, direct TDD with independent quality, ticket commits, verification, review, and explicitly approved pull-request delivery.",
+    "longDescription": "Use Fast Workflow for one reviewed local commit in a single repository. Use AI Workflow to drive one feature through repository setup, project policy discovery, Grill, GitHub specification and tickets, implement-spec planning, direct TDD with independent quality, ticket commits, verification, review, and explicitly approved pull-request delivery. Use Update AI Workflow to review and activate stable version updates.",
     "developerName": "pong1013",
     "category": "Productivity",
     "capabilities": ["Interactive", "Write", "Multi-agent"],

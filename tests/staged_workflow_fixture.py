@@ -43,7 +43,7 @@ class StagedWorkflowFixture(unittest.TestCase):
             text=True, stderr=subprocess.PIPE,
         ).strip()
 
-    def project(self, name, *options):
+    def project(self, name, *options, native_policy=False):
         root = self.folder / name
         root.mkdir()
         self.git(root, "init", "-q", "-b", "main")
@@ -51,15 +51,23 @@ class StagedWorkflowFixture(unittest.TestCase):
         self.git(root, "config", "user.email", "fixture@example.invalid")
         self.git(root, "remote", "add", "origin", f"git@github.com:example/{name}.git")
         setup = self.setup_scripts / "configure_repository.py"
-        args = (root, "--github-repository", f"example/{name}", "--contract-file",
-                ROOT / ".agents/project-contract.md", "--instruction-file", "AGENTS.md",
-                *options)
+        if native_policy:
+            draft = self.folder / f"{name}-reviewed.md"
+            draft.write_text("# Engineering agreement\n\nBefore handing off, execute make verify.\n")
+            (root / "Makefile").write_text("verify:\n\t@true\n")
+            policy_args = ("--agents-file", draft)
+            approval = ()
+        else:
+            policy_args = ("--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md")
+            approval = ("--workspace-confirmed", "--contract-confirmed")
+        args = (root, "--github-repository", f"example/{name}", *policy_args,
+                "--instruction-file", "AGENTS.md", *options)
+        before = self.git(root, "status", "--porcelain")
         output = self.cli(setup, *args)
         token = next(line.removeprefix("Setup plan token: ")
                      for line in output.splitlines() if line.startswith("Setup plan token: "))
-        self.assertEqual(self.git(root, "status", "--porcelain"), "")
-        self.cli(setup, *args, "--apply", "--confirmed", "--workspace-confirmed",
-                 "--contract-confirmed", "--plan-token", token)
+        self.assertEqual(self.git(root, "status", "--porcelain"), before)
+        self.cli(setup, *args, "--apply", "--confirmed", *approval, "--plan-token", token)
         self.git(root, "add", ".")
         self.git(root, "commit", "-qm", "initial fixture")
         return root
@@ -124,33 +132,55 @@ class StagedWorkflowFixture(unittest.TestCase):
         for p, evidence in before.items():
             self.assertEqual((self.git(p, "show-ref"), self.git(p, "status", "--porcelain")), evidence)
 
+    def test_full_staged_new_policy_resolution_schedule_and_verified_local_integration(self):
+        self.backend = self.project("native-backend", native_policy=True)
+        self.frontend = self.project("native-frontend", native_policy=True)
+        self.home = self.project(
+            "native-home",
+            "--home-project", "api", "../native-backend", "example/native-backend",
+            "--home-project", "web", "../native-frontend", "example/native-frontend",
+            native_policy=True,
+        )
+        self.assertFalse(any((root / ".agents/project-contract.md").exists()
+                             for root in (self.home, self.backend, self.frontend)))
+        self.verify_local_integration("native-")
+
     def test_full_staged_resolution_schedule_and_verified_local_integration(self):
+        self.verify_local_integration("")
+
+    def verify_local_integration(self, prefix):
         model = self.skills / "ai-workflow/references/state-machine.json"
         self.cli(ROOT / "scripts/validate_state_machine.py", model)
         self.grant_home_permissions("--permission", "api", "Full", "--permission", "web", "Full")
         home_status = self.git(self.home, "status", "--porcelain")
         plan = self.folder / "plan.json"
         plan.write_text(json.dumps({
-            "specRepositories": ["example/backend", "example/frontend"],
-            "specificationIssue": "example/home#10",
+            "specRepositories": [f"example/{prefix}backend", f"example/{prefix}frontend"],
+            "specificationIssue": f"example/{prefix}home#10",
             "tickets": [
-                {"id": "A", "repositories": ["example/backend"], "blockers": [],
-                 "issue": "example/backend#1"},
-                {"id": "B", "repositories": ["example/frontend"], "blockers": [],
-                 "issue": "example/frontend#1"},
-                {"id": "C", "repositories": ["example/backend", "example/frontend"],
-                 "blockers": ["A", "B"], "issue": "example/home#11"},
+                {"id": "A", "repositories": [f"example/{prefix}backend"], "blockers": [],
+                 "issue": f"example/{prefix}backend#1"},
+                {"id": "B", "repositories": [f"example/{prefix}frontend"], "blockers": [],
+                 "issue": f"example/{prefix}frontend#1"},
+                {"id": "C", "repositories": [f"example/{prefix}backend", f"example/{prefix}frontend"],
+                 "blockers": ["A", "B"], "issue": f"example/{prefix}home#11"},
             ],
         }))
         result = json.loads(self.cli(self.full_scripts / "resolve_feature.py", self.home,
                                      "--target", "api", "--target", "web", "--plan", plan))
-        self.assertEqual(result["specification"]["issue"], "example/home#10")
+        self.assertEqual(result["specification"]["issue"], f"example/{prefix}home#10")
+        self.assertEqual(set(result["projectPolicies"]), {
+            f"example/{prefix}home", f"example/{prefix}backend", f"example/{prefix}frontend",
+        })
+        for policy in result["projectPolicies"].values():
+            self.assertEqual(policy["completeVerification"], "make verify")
+            self.assertEqual(policy["legacyContract"], not bool(prefix))
         ticket_ids = [t["issue"] for t in result["tickets"]]
         self.assertEqual(result["tickets"][2]["issueBlockers"], ticket_ids[:2])
 
         snapshots = []
         ready_tickets = []
-        for project, name in zip(result["projects"], ("backend", "frontend")):
+        for project, name in zip(result["projects"], (prefix + "backend", prefix + "frontend")):
             root = Path(project["root"])
             self.assertEqual(project["repository"], f"example/{name}")
             base = self.git(root, "rev-parse", "HEAD")
@@ -179,7 +209,7 @@ class StagedWorkflowFixture(unittest.TestCase):
         schedule = {"tickets": ready_tickets + [{
             "id": ticket_ids[2], "blockers": ticket_ids[:2],
             "ownershipByRepository": {name: {"implementation": ["feature.txt"], "quality": []}
-                                      for name in ("example/backend", "example/frontend")},
+                                      for name in (f"example/{prefix}backend", f"example/{prefix}frontend")},
             "workspaceReady": False,
         }], "active": [], "completed": [], "availableSlots": 4}
         initial = self.json_cli(self.full_scripts / "schedule_tickets.py", schedule)

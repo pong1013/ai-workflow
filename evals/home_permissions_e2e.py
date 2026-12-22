@@ -166,7 +166,7 @@ class Fixture:
         self.full = self.skills / "ai-workflow/scripts"
         self.fast = self.skills / "fast-workflow/scripts"
         self.contract = folder / "contract.md"
-        self.contract.write_text((ROOT / ".agents/project-contract.md").read_text().replace(
+        self.contract.write_text((ROOT / "tests/fixtures/legacy-project-contract.md").read_text().replace(
             "make verify", "/bin/sh check.sh").replace("tests/run.sh", "check.sh"))
         self.repos = {}
         self.profile_supported = False

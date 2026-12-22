@@ -1,6 +1,6 @@
 # AI Workflow
 
-A Codex-only Plugin with two explicitly invoked engineering controllers, shared Project Contract safety and pinned Matt Pocock-derived methods. Full Workflow supports one or more repositories with GitHub tracking and approved PR delivery. Fast Workflow completes one reviewed local commit.
+A Codex-only Plugin with two explicitly invoked engineering controllers, shared project policy safety and pinned Matt Pocock-derived methods. Full Workflow supports one or more repositories with GitHub tracking and approved PR delivery. Fast Workflow completes one reviewed local commit.
 
 ## Choose a controller
 
@@ -10,7 +10,7 @@ Use `$fast-workflow` for a change that ends at one local commit in one repositor
 
 ```mermaid
 flowchart LR
-    P["Repository setup preflight"] --> C["Project Contract"]
+    P["Repository setup preflight"] --> C["Project policy"]
     C --> W["Workspace Gate"]
     W --> G["$grill-with-docs"]
     G --> S["$to-spec"]
@@ -42,6 +42,8 @@ Invoke either controller explicitly. The methods remain independently invokable:
 
 ```text
 $setup-matt-pocock-skills
+$setup-home-repo-permissions
+$update-ai-workflow
 $grill-with-docs
 $grilling
 $domain-modeling
@@ -59,7 +61,7 @@ $code-review
 
 ## Fast workflow
 
-After [installation](#install-at-user-scope) and the same per-repository Setup, invoke the [fast controller](skills/fast-workflow/SKILL.md) in the project or name the target from Home.
+After [installation](#install-at-user-scope) and the same per-repository Setup, invoke the [fast controller](skills/fast-workflow/SKILL.md) in the project or name the target from Home. Fast and Full use the same natural-language project policy in `AGENTS.md`, with historical Project Contracts readable for migration and previously pinned Runs. New development in a repository requiring migration waits until that repair passes. No separate Fast Setup is required.
 
 ```text
 $fast-workflow Preserve existing settings when the installer runs twice.
@@ -67,11 +69,49 @@ $fast-workflow Preserve existing settings when the installer runs twice.
 
 Preflight and the full Grill stay read-only. Review the target, branch, worktree operations, scope, acceptance criteria, verification and local commit at the **Execution Plan Gate**. Even a Grill with zero questions requires explicit plan approval.
 
-That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. From a Home launch select one explicit alias or nested alias path. Fast rechecks the same route and exact workspace before each affected operation and resume. Develop or Full is required to complete the single local commit; Read and Write remain available to their underlying permitted capabilities without starting an incomplete Fast run. Other explicitly selected repositories may supply read-only context even if their own permission level allows writes. A second writable target requires a separate Full Workflow decision and approvals. See [Fast permission checks](skills/fast-workflow/SKILL.md#selected-target-and-permission-checks). Resume with `$fast-workflow Continue the paused run` and the exact prior plan, workspace and checkpoint.
+That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. From a Home launch select one explicit alias or nested alias path. Fast rechecks the same route, exact workspace and discovered policy evidence before each affected operation and resume. The selected project's complete verification command and restrictions are recorded in the Execution Plan. Develop or Full is required to complete the single local commit; Read and Write remain available to their underlying permitted capabilities without starting an incomplete Fast run. Other explicitly selected repositories may supply read-only context even if their own permission level allows writes. A second writable target requires a separate Full Workflow decision and approvals. See [Fast permission checks](skills/fast-workflow/SKILL.md#selected-target-and-permission-checks). Resume with `$fast-workflow Continue the paused run` and the exact prior plan, workspace and checkpoint.
 
 ## Install at USER scope
 
-Ask the built-in installer to review and install the complete set from one commit:
+Use the versioned bootstrap from a reviewed local checkout pinned to one
+commit. The bootstrap uses Python's standard library and Git. It previews and
+installs a complete set into the explicit Codex USER home; it does not run
+project Setup.
+
+```bash
+python3 scripts/install_workflow.py --source . --codex-home ~/.codex
+```
+
+Review the version, source commit, occupied Skills, conflicts and the returned
+`planHash`. After approval, repeat the same operation with the exact displayed
+hash.
+
+```bash
+python3 scripts/install_workflow.py --source . --codex-home ~/.codex \
+  --apply --plan-hash <approved-plan-hash>
+python3 scripts/install_workflow.py --codex-home ~/.codex --status
+```
+
+For a previous commit-based USER installation without managed metadata,
+supply `--legacy-source /path/to/reviewed/previous-checkout` to both preview
+and apply. The previous checkout must exactly explain the occupied Workflow
+Skill bytes. Unknown conflicting names and edited Workflow Skills require
+manual resolution before applying; unrelated Skills are preserved.
+
+See [version installation and activation](skills/ai-workflow/references/version-lifecycle.md)
+for package provenance, backups, recovery and retained version resources.
+Restart Codex to load a newly activated version. Both controllers require
+this managed installation and bind each Run to its exact retained package.
+See [Run version binding](skills/ai-workflow/references/version-lifecycle.md#bind-one-complete-version-to-a-run)
+for new Runs, updates and Resume.
+
+The following built-in installer procedure describes historical unmanaged
+installation and staging. It does not establish a managed version identity.
+If these Skills are already installed, use the reviewed pinned source and
+the managed bootstrap's `--legacy-source` adoption procedure above before
+running either current controller.
+
+The historical installer instruction reviews and installs the complete set from one commit:
 
 ```text
 $skill-installer Install exactly these Skill paths from
@@ -90,13 +130,14 @@ skills/setup-matt-pocock-skills
 skills/tdd
 skills/to-spec
 skills/to-tickets
+skills/update-ai-workflow
 
 Review and pin one source commit for the complete set first.
 Review the Matt Pocock provenance and adaptations in UPSTREAM.md.
 Do not modify the current repository.
 Use one multi-path installer invocation with that pinned ref and a temporary
-staging destination. Validate all 13 staged Skills before changing USER scope.
-Preflight all 13 final destinations and stop before promotion if any exists.
+staging destination. Validate all 14 staged Skills before changing USER scope.
+Preflight all 14 final destinations and stop before promotion if any exists.
 If a legacy ship-feature Skill exists, move only that directory to a clearly
 named recoverable backup outside the live USER skills directory (for example,
 $CODEX_HOME/skill-backups/ship-feature-<timestamp>) after staging succeeds and
@@ -106,11 +147,48 @@ paths from this attempt and restore the legacy directory from that backup.
 Verify every installed file matches the reviewed source.
 ```
 
-Installation makes the Skills available globally. It does not configure or modify the repository that happens to be open.
+Manual installation makes the Skill files discoverable globally but leaves the installation unmanaged. Managed activation is still required for version-bound Runs. Neither installation procedure configures or modifies the repository that happens to be open.
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
 
-For an existing USER installation, first review and pin the new complete source set, stage all thirteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
+For historical manual migration of an existing unmanaged USER installation, first review and pin the new complete source set, stage all fourteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Before running either current controller, adopt the installed set using the managed bootstrap as described above. Provider-specific live installation/restart evidence remains a separate release check.
+
+## Update an installed Workflow
+
+Invoke [`$update-ai-workflow`](skills/update-ai-workflow/SKILL.md) to check for
+stable releases and review a complete package update. It reports the current
+and target versions, release notes, repository compatibility and required repairs,
+existing Run dependencies, and recovery availability before requesting approval.
+After approval it activates the exact reviewed release with a verified backup
+and preserves all retained packages. Restart Codex for new Runs to use the
+activated version. Existing Runs retain their original package bindings, and
+any required Repository Migration needs its own review and approval.
+
+During an explicit update, authorized Run checkpoints with verified activity
+older than 30 days appear together for Resume, Keep paused, or Cancel. Resume
+follows the existing safety gates. Keep paused suppresses reminders for 30
+days after its approved decision. Cancel requires explicit approval of the
+exact checkpoint-only action and preserves its version, workspaces, GitHub
+artifacts, code and approval history. No choice leaves the Run unchanged.
+Routine SessionStart does not report inactive Runs. See the
+[inactive Run review](skills/update-ai-workflow/SKILL.md#review-inactive-runs-during-an-update).
+
+Use the [retained version review](skills/update-ai-workflow/SKILL.md#review-retained-versions)
+to preview unused historical packages and explicitly approve their exact
+removal. The current version, previous verified stable release and every known
+dependency remain installed. Incomplete inventory prevents pruning, and only
+verified managed package directories are eligible for removal. Completed or
+cancelled Runs retain their checkpoints and user work.
+
+To roll back, explicitly invoke `$update-ai-workflow` and request restoration of
+the previous stable Workflow release. The [rollback procedure](skills/update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release)
+verifies official release history and the exact complete release package, previews
+compatibility and repair needs, and requires approval of the exact rollback plan
+before activation. It preserves existing Run bindings and repository work, including
+worktrees and committed changes. Any [reverse Migration](skills/ai-workflow/references/reverse-migration.md) needs its own repository
+review and approval. The retained repair helper checks the actual restored package against explicitly authorized repositories and uses completed forward Migration backups for exact, independently approved reversals. Restart Codex after verified activation. If the restored
+release predates version-aware tooling, use the original retained paths for bound
+Runs and the trusted retained update helper for lifecycle status and recovery. Use the retained cancellation-aware entry helper for Resume checks before loading older controllers.
 
 ## Choose your starting point
 
@@ -178,9 +256,9 @@ In each repository, explicitly run:
 $setup-matt-pocock-skills
 ```
 
-Setup discovers project capabilities, workspace safety constraints and the complete verification command. It includes `.agents/project-contract.md` in the same preview, bound to the approved plan via `--contract-file <draft-path>`. Changing this shared Contract requires Setup Confirmation, bootstrap Workspace approval and Contract Persistence approval. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for exact commands and the Home-only permission handoff. Core Setup approval never authorizes the delegated permission stage.
+Setup discovers project capabilities, workspace safety constraints and the complete verification command. For a new repository, AI prepares a natural-language `AGENTS.md` draft containing the project’s verification commands and specific restrictions. Review the complete draft; `--agents-file <draft-path>` binds it to the approved Setup plan. A new Setup does not create `.agents/project-contract.md`. Historical installs with a compatible Project Contract can continue to use it during migration; the explicit legacy `--contract-file` path retains the Setup Confirmation, bootstrap Workspace and Contract Persistence approvals for legacy Contract writes. Explicitly request [Project Contract retirement](skills/ai-workflow/references/project-migration.md) to migrate an existing repository. The migration previews an AI-reviewed AGENTS.md policy, preserves project-specific instructions and tracker identity, defers affected active or paused Runs, and removes the old Contract only after approval and projected policy validation. From a Root or Project Home, use [Home migration coordination](skills/ai-workflow/references/home-migration.md) to inspect explicit authorized repository selectors together, preview each required migration and apply only the independently approved subset. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for exact commands and the Home-only permission handoff. Core Setup approval never authorizes the delegated permission stage.
 
-The setup Skill inspects remotes, repository instructions, domain docs, and ADRs; previews the preserved-content `.gitignore` rule for `.agents/setup/`, `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and bounded `AGENTS.md`/`CLAUDE.md` changes; then waits for confirmation before writing. The preview emits a plan token, and apply refuses any changed file set, content, option, or fetch/push remote until the new diff is approved. The ignore rule is part of that exact approved file set and is never written silently to `.git/info/exclude`. Setup asks Git in an isolated temporary repository, with relevant nested `.agents` ignore files mirrored, to verify the proposed `.gitignore` effectively ignores the receipt. A later root negation is repaired in the preview; an incompatible lower-level negation stops before any repository write. Apply repeats the check before writing. Setup validates and shows the diff but never commits or pushes.
+The setup Skill inspects remotes, repository instructions, domain docs, and ADRs; previews the preserved-content `.gitignore` rule for `.agents/setup/`, `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and reviewed `AGENTS.md` changes; then waits for confirmation before writing. Existing `CLAUDE.md`, domain documentation, ADRs and custom content are preserved. The preview emits a plan token, and apply refuses any changed file set, content, project-policy evidence, option, or fetch/push remote until the new diff is approved. The AGENTS policy path backs up original files and restores safe state if validation or receipt creation fails. The ignore rule is part of that exact approved file set and is never written silently to `.git/info/exclude`. Setup asks Git in an isolated temporary repository, with relevant nested `.agents` ignore files mirrored, to verify the proposed `.gitignore` effectively ignores the receipt. A later root negation is repaired in the preview; an incompatible lower-level negation stops before any repository write. Apply repeats the check before writing. Setup validates and shows the diff but never commits or pushes.
 
 A successful mutating apply writes an ignored `.agents/setup/receipt.json` for handoff to a later Codex task. Existing effective broader ignore rules such as `.agents/` are preserved; setup validation uses the same isolated Git check as preview and apply rather than requiring a literal `.agents/setup/` rule. The receipt records only the outputs changed by that apply, with `setup/configuration` provenance and path/hunk before-and-after hashes; unchanged managed outputs remain part of the approved plan and are re-rendered during validation. A no-op apply does not create or replace a receipt. Before handoff, validate the live repository and, when retaining the preview token, its exact approved plan:
 
@@ -221,10 +299,10 @@ The workflow reads:
 
 - `docs/agents/issue-tracker.md` for tracker identity and operations;
 - `docs/agents/domain.md` for domain-document layout;
-- `.agents/project-contract.md` for verification, workspace, artifacts, and delivery;
-- applicable `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, and ADRs.
+- `AGENTS.md` for project-specific verification commands and restrictions, with `.agents/project-contract.md` supported for historical setups;
+- applicable `CLAUDE.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, and ADRs.
 
-If Matt setup is missing, either controller stops before creating a run. A missing or incomplete Project Contract also blocks run creation. Explicitly run `$setup-matt-pocock-skills` to review it.
+If Matt setup or complete project policy is missing, either controller stops before creating a run. Explicitly run `$setup-matt-pocock-skills` to review it. Full Workflow discovers project-specific policy from each verified checkout and checks its commands, restrictions and repository evidence before proceeding. Both workflows validate the same AGENTS.md project policy through `validate_setup.py --require-project-policy`. The historical `--require-contract` flag remains an alias for compatibility. Standalone Contracts remain readable for existing compatible setups and explicit migration or repair. New Setup does not authorize a run or waive any execution gate.
 
 The full workflow uses GitHub for its canonical parent specification and ticket sub-issues. Fast Workflow retains the exact locally approved Execution Plan and uses the same ignored checkpoint location. To resume a paused Fast run, explicitly invoke `$fast-workflow Continue the paused run` in its task/workspace with the recoverable plan and evidence. See the [shared checkpoint procedure](skills/ai-workflow/references/checkpoints.md). Ignored `.agents/runs/<feature-id>.json` files store disposable local controller checkpoints, while ignored `.agents/setup/receipt.json` carries non-authoritative setup provenance across tasks. Losing either local artifact never restores or implies approval; an explicit GitHub parent issue can reconstruct work facts, but old approvals are not silently restored.
 
@@ -234,7 +312,7 @@ Configuration reconciliation validates action-level provenance against the live 
 
 - **Setup Confirmation Gate:** authorizes only the displayed per-repository setup files.
 - **Workspace Gate:** authorizes the displayed branch/worktree or ownership change. The workflow preserves a name you supply or follows the repository convention (for example, `bugfix/SEARCH-2005-cloud-disconnect` or `feature/user-login`). It skips the automatic `codex/` prefix and verifies the checked-out name against your approval.
-- **Contract Persistence Gate:** authorizes only the displayed Project Contract.
+- **Contract Persistence Gate:** applies to explicit legacy Contract writes and authorizes only the displayed Project Contract.
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.

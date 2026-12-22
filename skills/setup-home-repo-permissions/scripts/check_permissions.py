@@ -94,11 +94,11 @@ def validate_policy_profile(config: dict, actual: dict, ancestry: list[dict]) ->
 
 
 def check(root: Path, selector: str, action: str, domain: str | None = None,
-          tool: str | None = None, connector: bool = False) -> dict:
+          tool: str | None = None, connector: bool = False, *, require_setup: bool = True) -> dict:
     outcome = result(selector, action)
     try:
         source = home_identity(root)["trackerRepository"]
-        selected = resolve_from_home(root, source, navigation_for(root), selector)
+        selected = resolve_from_home(root, source, navigation_for(root), selector, require_setup=require_setup)
         outcome.update({"route": selected["route"], "level": selected["permissionLevel"]})
         outcome["decisionAllows"] = action in CAPABILITIES[selected["permissionLevel"]]
         if not outcome["decisionAllows"]:
@@ -170,6 +170,40 @@ def check(root: Path, selector: str, action: str, domain: str | None = None,
     return outcome
 
 
+def home_network_allowed(root: Path) -> bool:
+    """Permission decisions are necessary for Home release discovery, never a grant."""
+    if (os.environ.get("CODEX_SANDBOX_NETWORK_DISABLED") == "1"
+            or os.environ.get("CODEX_PERMISSION_PROFILE") not in {None, "ai-workflow-home"}):
+        return False
+    try:
+        manifest, config, hooks_match = load_local(root)
+        _, shared = read_policy(read_target(root, DECISIONS))
+        network = config.get("permissions", {}).get("ai-workflow-home", {}).get("network", {})
+        domains = network.get("domains", {})
+        return (hooks_match and shared == manifest.get("shared")
+                and receipt_hash(read_target(root, CONFIG)) == manifest.get("configHash")
+                and config.get("default_permissions") == "ai-workflow-home"
+                and "sandbox_mode" not in config and "sandbox_workspace_write" not in config
+                and config.get("features", {}).get("network_proxy") is True
+                and network.get("enabled") is True
+                and all(value == "allow" for value in domains.values())
+                and domain_allowed(shared["networkDomains"], "api.github.com")
+                and domain_allowed(list(domains), "api.github.com"))
+    except (SetupError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def release_notice(root: Path) -> str | None:
+    try:
+        scripts = Path(__file__).resolve().parents[2] / "ai-workflow/scripts"
+        sys.path.insert(0, str(scripts))
+        from release_discovery import check_release, default_codex_home
+        result = check_release(default_codex_home(), network_allowed=home_network_allowed(root))
+        return result["message"]
+    except (ImportError, OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return None
+
+
 def session_start(root: Path) -> dict:
     # SessionStart runs under Codex's hook engine. Never use its payload as an
     # authority or follow transcript paths/cwd. This inspects only launch Home files.
@@ -193,6 +227,9 @@ def session_start(root: Path) -> dict:
         status.append("Local Home runtime evidence unavailable; inspect selected route before operating.")
     status.append("Actual Session permission enforcement and hook trust remain unverified. "
                   "Run the selected-route permission check before work; retain existing approval Gates.")
+    notice = release_notice(root)
+    if notice:
+        status.append(notice)
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": " ".join(status)},
             "systemMessage": "Home permissions: " + " ".join(status)}
 

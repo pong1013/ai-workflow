@@ -67,6 +67,29 @@ class FastWorkflowAcceptance(unittest.TestCase):
         mapping.write_text(json.dumps(model))
         self.validate(self.root, accepted=False)
 
+    def test_policy_mapping_cannot_substitute_shared_discovery_or_version_binding(self):
+        mapping = self.skills / "fast-workflow/references/state-machine.json"
+        original = json.loads(mapping.read_text())
+        self.assertEqual(original["projectResolver"], "scripts/resolve_fast.py")
+        self.assertEqual(original["projectPolicy"]["helper"],
+                         "../setup-matt-pocock-skills/scripts/discover_project_policy.py")
+        self.assertEqual(original["projectPolicy"]["selectionField"], "projectPolicies")
+        self.assertEqual(original["projectPolicy"]["authorization"], "evidence-only")
+        self.assertEqual(original["runVersionPolicy"]["selection"], "complete-retained-package")
+        self.assertEqual(original["runVersionPolicy"]["authorization"], "evidence-only")
+        self.validate(self.root, accepted=True)
+        for section, field, substitution in (
+            ("projectPolicy", "helper", "different.py"),
+            ("projectPolicy", "selectionField", "invented"),
+            ("projectPolicy", "authorization", "automatic"),
+            ("runVersionPolicy", "selection", "current-version"),
+        ):
+            with self.subTest(field=field):
+                model = copy.deepcopy(original)
+                model[section][field] = substitution
+                mapping.write_text(json.dumps(model))
+                self.validate(self.root, accepted=False)
+
     def test_permission_guard_model_rejects_scope_action_and_authority_substitution(self):
         mapping = self.skills / "fast-workflow/references/state-machine.json"
         original = json.loads(mapping.read_text())
@@ -136,6 +159,162 @@ class FastPermissionAcceptance(unittest.TestCase):
     def resolve(self, root, selector=None):
         options = ("--target", selector) if selector is not None else ()
         return json.loads(self.fixture.cli("resolve_project.py", root, *options))
+
+    def resolve_fast(self, root, selector=None, *, accepted=True):
+        options = ("--target", selector) if selector is not None else ()
+        result = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "skills/fast-workflow/scripts/resolve_fast.py"),
+             str(root), *options], capture_output=True, text=True, env=self.environment,
+        )
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(result.returncode == 0, accepted, result.stdout + result.stderr)
+        return json.loads(result.stdout) if accepted else result.stderr + result.stdout
+
+    def native_project(self, name, *options):
+        root = self.folder / name
+        subprocess.run(["git", "init", "-q", root], check=True)
+        subprocess.run(["git", "-C", root, "remote", "add", "origin",
+                        f"git@github.com:example/{name}.git"], check=True)
+        (root / "Makefile").write_text("verify:\n\t@true\nunit:\n\t@true\n")
+        draft = self.folder / f"{name}-reviewed.md"
+        draft.write_text(
+            "# Engineering agreement\n\n"
+            "Before handing off, execute make verify.\n"
+            "For focused tests run `make unit`.\n"
+            "Never modify generated schema files.\n"
+        )
+        args = ("configure_repository.py", root, "--github-repository", f"example/{name}",
+                "--agents-file", draft, *options)
+        preview = self.fixture.cli(*args)
+        token = next(line.split(": ", 1)[1] for line in preview.splitlines()
+                     if line.startswith("Setup plan token: "))
+        self.fixture.cli(*args, "--apply", "--confirmed", "--plan-token", token)
+        self.assertFalse((root / ".agents/project-contract.md").exists())
+        return root
+
+    def assert_native_policy(self, root, selection, repo):
+        policy = selection["projectPolicies"][repo]
+        discovered = json.loads(self.fixture.cli("discover_project_policy.py", root))
+        self.assertEqual(policy, {"root": str(root), **discovered})
+        self.assertEqual(policy["completeVerification"], "make verify")
+        self.assertIn("make unit", policy["focusedVerification"])
+        self.assertIn("Never modify generated schema files.", policy["restrictions"])
+        self.assertFalse(policy["legacyContract"])
+
+    def test_fast_native_standalone_uses_same_discovered_policy(self):
+        root = self.native_project("native")
+        before = self.fixture.snapshot()
+        selection = self.resolve_fast(root)
+        self.assertEqual(before, self.fixture.snapshot())
+        self.assertEqual(selection["mode"], "standalone")
+        self.assertEqual(selection["root"], str(root))
+        self.assertEqual(set(selection["projectPolicies"]), {"example/native"})
+        self.assert_native_policy(root, selection, "example/native")
+        result = self.guard(root, selection, "check-execution-plan")
+        self.assertFalse(result["operationBlocked"])
+        self.assertEqual(result["requiresGate"], "execution-plan")
+        self.assertEqual(result["projectPolicies"], selection["projectPolicies"])
+        self.assertFalse((root / ".agents/project-contract.md").exists())
+
+    def test_fast_native_policy_evidence_cannot_be_removed_or_reused_after_changes(self):
+        root = self.native_project("native")
+        selection = self.resolve_fast(root)
+        stripped = copy.deepcopy(selection)
+        stripped.pop("projectPolicies")
+        self.assertTrue(self.blocked(root, stripped, "check-execution-plan"))
+        forged = copy.deepcopy(selection)
+        forged["projectPolicies"]["example/native"]["completeVerification"] = "make unit"
+        self.assertTrue(self.blocked(root, forged, "check-execution-plan"))
+        instructions = root / "AGENTS.md"
+        instructions.write_text(instructions.read_text() + "Never edit generated docs.\n")
+        self.assertTrue(self.blocked(root, selection, "commit-local"))
+        current = self.resolve_fast(root)
+        self.assertIn("Never edit generated docs.",
+                      current["projectPolicies"]["example/native"]["restrictions"])
+        self.assertFalse(self.guard(root, current, "check-execution-plan")["operationBlocked"])
+        instructions.write_text(instructions.read_text() + "Run `make unit` for complete verification.\n")
+        self.assertTrue(self.blocked(root, current, "check-execution-plan"))
+        self.assertIn("conflicting", self.resolve_fast(root, accepted=False))
+
+    def test_fast_native_home_keeps_unselected_routes_and_context_read_only(self):
+        leaf = self.native_project("native")
+        home = self.native_project("home", "--home-project", "native", "../native", "example/native",
+                                   "--home-project", "api", "../api", "example/api",
+                                   "--home-project", "denied", "../missing", "example/missing")
+        self.fixture.grant_permissions(home, "--permission", "native", "Develop",
+                                      "--permission", "api", "Full")
+        before = self.fixture.snapshot()
+        selected = self.resolve_fast(home, "native")
+        self.assertEqual(self.fixture.snapshot(), before)
+        self.assertEqual(set(selected["projectPolicies"]), {"example/home", "example/native"})
+        self.assert_native_policy(home, selected, "example/home")
+        self.assert_native_policy(leaf, selected, "example/native")
+        self.assertFalse(self.guard(home, selected, "check-execution-plan",
+                                    "--target", "native")["operationBlocked"])
+        context = self.guard(home, selected, "read-context", "--target", "native",
+                             "--context-selector", "api")
+        self.assertFalse(context["operationBlocked"])
+        self.assertTrue(context["contextOnly"])
+        self.assertIsNone(context["requiresGate"])
+        self.assertEqual(context["primaryRepository"], "example/native")
+        self.assertEqual(context["projectPolicies"], selected["projectPolicies"])
+        self.assertTrue(context["contextProjectPolicies"]["example/api"]["legacyContract"])
+        for op in ("test-repository", "commit-local", "write-repository"):
+            self.assertTrue(self.blocked(home, selected, op, "--target", "native",
+                                         "--context-selector", "api"))
+        for op in ("create-parent-specification-issue", "push-feature-branch", "create-pull-request"):
+            self.assertTrue(self.blocked(home, selected, op, "--target", "native"))
+        self.assertFalse((self.folder / "missing").exists())
+        self.assertFalse((leaf / ".agents/project-contract.md").exists())
+
+    def test_fast_native_nested_home_policy_is_bound_to_verified_route(self):
+        leaf = self.native_project("native")
+        project = self.native_project("project", "--home-project", "native",
+                                      "../native", "example/native")
+        self.fixture.grant_permissions(project, "--permission", "native", "Full")
+        home = self.native_project("root-home", "--home-project", "project",
+                                   "../project", "example/project")
+        self.fixture.grant_permissions(home, "--permission", "project", "Read")
+        selected = self.resolve_fast(home, "project/native")
+        direct = self.resolve_fast(project, "native")
+        self.assertEqual(set(selected["projectPolicies"]),
+                         {"example/root-home", "example/project", "example/native"})
+        for root, repo in ((home, "example/root-home"), (project, "example/project"),
+                           (leaf, "example/native")):
+            self.assert_native_policy(root, selected, repo)
+        self.assertEqual(direct["projectPolicies"]["example/native"],
+                         selected["projectPolicies"]["example/native"])
+        self.assertTrue(self.blocked(home, selected, "commit-local", "--target", "project/native"))
+        self.fixture.runtime_setup(home, "--include-route", "project/native")
+        current = self.resolve_fast(home, "project/native")
+        for launch, selection, selector in ((home, current, "project/native"),
+                                             (project, direct, "native")):
+            checked = self.guard(launch, selection, "check-execution-plan", "--target", selector)
+            self.assertFalse(checked["operationBlocked"])
+            self.assertEqual(checked["requiresGate"], "execution-plan")
+        agents = project / "AGENTS.md"
+        agents.write_text(agents.read_text() + "Never edit system policies.\n")
+        self.assertTrue(self.blocked(home, current, "commit-local", "--target", "project/native"))
+        self.assertTrue(self.blocked(project, direct, "commit-local", "--target", "native"))
+
+    def test_fast_native_linked_workspace_checks_policy_before_local_commit(self):
+        root = self.native_project("native")
+        selected = self.resolve_fast(root)
+        subprocess.run(["git", "-C", root, "add", "AGENTS.md", "Makefile", "docs", ".gitignore"],
+                       check=True)
+        subprocess.run(["git", "-C", root, "-c", "user.name=Fixture",
+                        "-c", "user.email=fixture@example.test", "commit", "-qm", "fixture"],
+                       check=True)
+        linked = self.folder / "fast-native-worktree"
+        subprocess.run(["git", "-C", root, "worktree", "add", "-qb", "fast-native", linked],
+                       check=True)
+        selected = self.resolve_fast(root)
+        checked = self.guard(root, selected, "commit-local", "--workspace-root", str(linked))
+        self.assertFalse(checked["operationBlocked"])
+        self.assertEqual(checked["requiresGate"], "execution-plan")
+        agents = linked / "AGENTS.md"
+        agents.write_text(agents.read_text() + "Never edit documentation.\n")
+        self.assertTrue(self.blocked(root, selected, "commit-local", "--workspace-root", str(linked)))
 
     def guard(self, launch, selection, operation, *options, result_required=True):
         path = self.folder / "fast-target-selection.json"

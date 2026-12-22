@@ -39,20 +39,30 @@ class MultiRepositoryAcceptance(unittest.TestCase):
         self.assertEqual(result.returncode == 0, accepted, result.stdout + result.stderr)
         return result.stdout
 
-    def configure(self, name, *options, repository=None):
+    def configure(self, name, *options, repository=None, native_policy=False):
         root = self.folder / name
         repository = repository or f"example/{name}"
         subprocess.run(["git", "init", "-q", root], check=True)
         subprocess.run(["git", "-C", root, "remote", "add", "origin",
                         f"git@github.com:{repository}.git"], check=True)
+        approval = ()
+        if native_policy:
+            draft = self.folder / f"{name}-policy.md"
+            draft.write_text("# Engineering agreement\n\n"
+                             "Before handing off, execute make verify.\n"
+                             "For focused tests run `make unit`.\n"
+                             "Never modify generated schema files.\n")
+            (root / "Makefile").write_text("verify:\n\t@true\nunit:\n\t@true\n")
+            policy_arguments = ("--agents-file", draft)
+        else:
+            policy_arguments = ("--contract-file", ROOT / "tests/fixtures/legacy-project-contract.md")
+            approval = ("--workspace-confirmed", "--contract-confirmed")
         arguments = (root, "--github-repository", repository,
-                     "--contract-file", ROOT / ".agents/project-contract.md",
-                     "--instruction-file", "AGENTS.md", *options)
+                     *policy_arguments, "--instruction-file", "AGENTS.md", *options)
         preview = self.cli(SETUP, *arguments)
         token = next(line.split(": ", 1)[1] for line in preview.splitlines()
                      if line.startswith("Setup plan token: "))
-        self.cli(SETUP, *arguments, "--apply", "--confirmed",
-                 "--workspace-confirmed", "--contract-confirmed", "--plan-token", token)
+        self.cli(SETUP, *arguments, "--apply", "--confirmed", *approval, "--plan-token", token)
         return root
 
     def grant(self, home, *options):
@@ -361,6 +371,84 @@ class MultiRepositoryAcceptance(unittest.TestCase):
             self.assertEqual(result["requiresGate"], gate)
         self.assertTrue(self.guard(standalone, "example/frontend", "write-repository")["operationBlocked"])
 
+    def test_full_standalone_uses_new_setup_policy_without_a_separate_contract(self):
+        checkout = self.configure("native", native_policy=True)
+        self.assertFalse((checkout / ".agents/project-contract.md").exists())
+        result = self.resolve(checkout)
+        self.assertEqual(result["mode"], "standalone")
+        self.assertEqual(result["projects"], [
+            {"repository": "example/native", "root": str(checkout)},
+        ])
+        self.assertEqual(set(result["projectPolicies"]), {"example/native"})
+        policy = result["projectPolicies"]["example/native"]
+        self.assertEqual(policy["root"], str(checkout))
+        self.assertEqual(policy["completeVerification"], "make verify")
+        self.assertIn("make unit", policy["focusedVerification"])
+        self.assertIn("Never modify generated schema files.", policy["restrictions"])
+        self.assertFalse(policy["legacyContract"])
+        self.assertIn("AGENTS.md", policy["sourceHashes"])
+        self.assertIn("Makefile", policy["sourceHashes"])
+        self.assertNotIn(".agents/project-contract.md", policy["sourceHashes"])
+        self.assertFalse((checkout / ".agents/project-contract.md").exists())
+
+    def test_full_routed_feature_keeps_distinct_native_and_legacy_policies(self):
+        native = self.configure("native", native_policy=True)
+        home = self.configure(
+            "native-home",
+            "--home-project", "new", "../native", "example/native",
+            "--home-project", "old", "../backend", "example/backend",
+            "--home-project", "unselected", "../frontend", "example/frontend",
+            native_policy=True,
+        )
+        self.grant(home, "--permission", "new", "Full", "--permission", "old", "Read")
+        (native / "AGENTS.md").write_text((native / "AGENTS.md").read_text().replace(
+            "execute make verify.", "execute make inspect."))
+        (native / "Makefile").write_text("inspect:\n\t@true\nunit:\n\t@true\n")
+        (self.frontend / "AGENTS.md").write_text("Incomplete unrelated denied policy.\n")
+        plan = {
+            "specRepositories": ["example/native", "example/backend"],
+            "specificationIssue": "example/native-home#17",
+            "tickets": [{"id": "T", "repositories": ["example/native", "example/backend"],
+                         "blockers": [], "issue": "example/native-home#18"}],
+        }
+        result = self.resolve(home, "--target", "new", "--target", "old", plan=plan)
+        policies = result["projectPolicies"]
+        self.assertEqual(set(policies), {"example/native-home", "example/native", "example/backend"})
+        self.assertEqual(policies["example/native-home"]["root"], str(home))
+        self.assertEqual(policies["example/native"]["root"], str(native))
+        self.assertEqual(policies["example/backend"]["root"], str(self.backend))
+        self.assertEqual(policies["example/native"]["completeVerification"], "make inspect")
+        self.assertEqual(policies["example/backend"]["completeVerification"], "make verify")
+        self.assertFalse(policies["example/native-home"]["legacyContract"])
+        self.assertFalse(policies["example/native"]["legacyContract"])
+        self.assertTrue(policies["example/backend"]["legacyContract"])
+        self.assertEqual(result["specification"]["issue"], "example/native-home#17")
+        self.assertEqual(result["tickets"][0]["issue"], "example/native-home#18")
+        self.assertEqual({route["repository"]: route["permissionLevel"] for route in result["routes"]},
+                         {"example/native": "Full", "example/backend": "Read"})
+        self.assertEqual({project["repository"] for project in result["projects"]},
+                         {"example/native", "example/backend"})
+
+        # Re-resolving a later, modified policy must not reuse earlier evidence.
+        self.resolve(home, "--target", "unselected", accepted=False)
+        (native / "README.md").write_text("Run `make unit` for complete verification.\n")
+        self.resolve(home, "--target", "new", accepted=False)
+        unaffected = self.resolve(home, "--target", "old")
+        self.assertEqual(set(unaffected["projectPolicies"]), {"example/native-home", "example/backend"})
+        self.assertFalse((native / ".agents/project-contract.md").exists())
+
+    def test_full_nested_resolution_collects_only_the_verified_ancestry(self):
+        home, project, other = self.nested_fixture()
+        # An invalid unselected sibling is not a governing source for this route.
+        (other / "AGENTS.md").write_text("Incomplete unrelated policy.\n")
+        result = self.resolve(home, "--target", "project/api")
+        policies = result["projectPolicies"]
+        self.assertEqual(set(policies), {"example/nested-home", "example/project", "example/backend"})
+        self.assertEqual(policies["example/project"]["root"], str(project))
+        self.assertEqual(policies["example/backend"]["root"], str(self.backend))
+        self.assertEqual({row["repository"] for row in result["projects"]}, {"example/backend"})
+        self.assertEqual(result["routes"][0]["permissionLevel"], "Full")
+
     def test_standalone_and_single_home_selection(self):
         standalone = self.resolve(self.backend)
         self.assertEqual(standalone["mode"], "standalone")
@@ -630,6 +718,37 @@ class MultiRepoStateAcceptance(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(result.returncode == 0, draft == model, result.stdout + result.stderr)
+
+    def test_project_policy_mapping_is_evidence_only_and_keeps_the_preflight_gate(self):
+        model = json.loads((ROOT / "skills/ai-workflow/references/state-machine.json").read_text())
+        self.assertEqual(model["projectPolicy"], {
+            "helper": "../setup-matt-pocock-skills/scripts/discover_project_policy.py",
+            "selectionField": "projectPolicies",
+            "source": "agents-with-legacy-contract-compatibility",
+            "authorization": "evidence-only",
+        })
+        self.assertIn({"from": "contract", "event": "contract-established", "to": "workspace",
+                       "gate": None, "automatic": True}, model["transitions"])
+        validator = ROOT / "scripts/validate_state_machine.py"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state-machine.json"
+            for key, value in (
+                (None, None),
+                ("authorization", "approval-authority"),
+                ("helper", "../setup-matt-pocock-skills/scripts/resolve_project.py"),
+                ("selectionField", "unverifiedPolicy"),
+                ("source", "legacy-contract-required"),
+            ):
+                with self.subTest(key=key):
+                    draft = copy.deepcopy(model)
+                    if key is not None:
+                        draft["projectPolicy"][key] = value
+                    path.write_text(json.dumps(draft))
+                    result = subprocess.run([sys.executable, str(validator), str(path)],
+                                            capture_output=True, text=True)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(result.returncode == 0, key is None,
+                                     result.stdout + result.stderr)
 
     def test_exact_multi_repo_policy_rejects_scope_and_authority_drift(self):
         model = json.loads((ROOT / "skills/ai-workflow/references/state-machine.json").read_text())

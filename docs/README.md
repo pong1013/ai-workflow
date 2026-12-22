@@ -1,6 +1,6 @@
 # AI Workflow 架構複習指南
 
-想知道「這個專案要跑哪些測試」，看 **Project Contract**。想知道「測試通過後要停在哪裡」，看 **Workflow Controller**。兩個流程都需要的驗證、審查與 Git 操作，由 **Shared Harness** 提供。
+想知道「這個專案要跑哪些測試」，看 **AGENTS.md**。想知道「測試通過後要停在哪裡」，看 **Workflow Controller**。兩個流程都需要的驗證、審查與 Git 操作，由 **Shared Harness** 提供。
 
 > 這份文件記錄 Q1～Q26 的決策與目前交付的實作。安裝、設定與執行方式請看[README](../README.md)。本地驗證與尚待取得的真實執行證據請看[整合矩陣](../evals/integration-matrix.md)。
 
@@ -9,7 +9,7 @@
 假設你從 Home Repo 請 Agent 修正 `local-k3s` 的安裝腳本。以下是實作對應的操作流程。
 
 1. **找到專案。** 從 Home Repo 的 `AGENTS.md` 找到路徑，核對目標 Git remote，再讀取該專案自己的指令。從專案直接啟動時，使用目前的 Repo。
-2. **確認怎麼驗收。** 讀取目標的 Project Contract，確認哪些檢查涵蓋這次修改。若文件列出的測試已被移除，先釐清替代驗證方式。
+2. **確認怎麼驗收。** 讀取目標的 `AGENTS.md`（舊格式則一併讀取 Project Contract），確認哪些檢查涵蓋這次修改。若文件列出的測試已被移除，先釐清替代驗證方式。
 3. **決定流程。** `$fast-workflow` 的執行計畫列出修復範圍、驗收條件與本地提交。完整流程則會在目標專案的 GitHub 建立經核准的規格與票單。
 4. **並行實作與測試。** Implementation Agent 修改腳本，Quality Agent 獨立設計驗收測試。兩者分開寫入，完成後再一起驗證實際變更。
 5. **依核准範圍交付。** 驗證與審查通過後，由 Controller 處理提交。`$fast-workflow` 停在本地 commit。完整流程在第一張票整合後經核准開 Draft PR，最終通過 Delivery Gate 才轉為可審查。
@@ -29,7 +29,7 @@
 | 要回答的問題 | 先看哪裡 |
 |---|---|
 | Agent 在這個專案要遵守什麼規則？ | [AGENTS.md](../AGENTS.md) |
-| 怎麼確認工作已完成？有哪些安全限制？ | [Project Contract](../.agents/project-contract.md) |
+| 怎麼確認工作已完成？有哪些安全限制？ | [AGENTS.md](../AGENTS.md) |
 | 規格和票單應該放在哪個 GitHub Repo？ | [Issue Tracker 設定](agents/issue-tracker.md) |
 | 領域文件放在哪裡？ | [Domain Docs 設定](agents/domain.md) |
 | 某個術語在這個專案代表什麼？ | `CONTEXT.md`，多領域專案從 `CONTEXT-MAP.md` 尋找 |
@@ -41,13 +41,13 @@
 
 ## Setup 和日常執行的差別
 
-安裝讓 Codex 找得到 Skills。Setup 將專案資訊保存下來，讓多個 Workflow 重用。同一個專案只需維護一份 Contract，各專案仍可使用不同的測試指令。
+安裝讓 Codex 找得到 Skills。Setup 將專案資訊保存下來，讓多個 Workflow 重用。同一個專案只需在 `AGENTS.md` 維護自己的專案規範，各專案仍可使用不同的測試指令。
 
 | 階段 | 既有版本 | 本次實作 |
 |---|---|---|
-| Setup | 設定目前 Repo 的 Tracker、領域文件位置與 Agent 指令 | 同一個 Setup Skill 支援 Home 與 Target Repo，並預覽完整 Contract，取得明確核准後才寫入 |
+| Setup | 設定目前 Repo 的 Tracker、領域文件位置與 Agent 指令 | 同一個 Setup Skill 支援 Home 與 Target Repo，並預覽完整的 `AGENTS.md` 規範，取得明確核准後才寫入 |
 | 首次執行 | 缺少 Contract 時，由完整流程探索並另行取得寫入核准 | 所有 Workflow 都先檢查共用 Setup，確認設定與現況一致 |
-| 驗證與交付 | 完整流程使用 Contract 的驗證與交付設定 | Contract 保留專案能力與限制，各 Controller 決定流程和交付終點 |
+| 驗證與交付 | 完整流程使用 Contract 的驗證與交付設定 | `AGENTS.md` 保留專案能力與限制，各 Controller 決定流程和交付終點 |
 
 例如本 Repo 的完整驗證指令是 `make verify`。它能回答「要跑什麼」，不能授權 Agent 推送分支。測試是否真的通過，要看本次執行結果。
 
@@ -69,8 +69,8 @@
 | Q2 | 所有 Workflow 都要求 Setup，新增流程時重用既有設定。 |
 | Q3 | Home Repo 與每個 Target Repo 各自執行同一個 `$setup-matt-pocock-skills`。這是本專案的選擇。 |
 | Q4 | 保留 Standalone 模式，單一 Repo 完成 Setup 後即可獨立使用。 |
-| Q5 | 每個 Repo 保留獨立的 Project Contract，描述能力、驗證與安全限制。 |
-| Q6 | Setup 時一併建立 Contract，寫入前明確核准。 |
+| Q5 | 原決策為每個 Repo 保留獨立的 Project Contract；v0.3.0 將其專案規範整合至 `AGENTS.md`。 |
+| Q6 | 原決策為 Setup 時建立 Contract；新版 Setup 預覽 `AGENTS.md` 的變更並取得明確核准。 |
 | Q7 | 一般規範依 Target Repo、Home Repo、Workflow 預設值的順序套用。安全限制須全部滿足，衝突時停止並詢問。 |
 | Q8 | 抽出內部 Shared Harness，各 Controller 保有流程和授權決定權。 |
 | Q9 | `$fast-workflow` 和完整流程共用 `$grill-with-docs`，依未決事項決定提問次數。 |
@@ -212,13 +212,13 @@ Matt 的 [implement-spec](https://www.aihero.dev/skills-implement-spec) 會提�
 
 ## 更新 Skills 之後要重新 Setup 嗎？
 
-兩個流程都要求專案完成 Setup。更新 Skills 後，先檢查目前 Repo 的指令、Tracker 與 Git remote 是否一致、領域文件指引是否存在，以及 Project Contract 是否仍能提供必要的驗證方式與安全限制。從 Home Repo 啟動時，也要核對選定的目標專案。
+兩個流程都要求專案完成 Setup。更新 Skills 後，先檢查目前 Repo 的指令、Tracker 與 Git remote 是否一致、領域文件指引是否存在，以及 `AGENTS.md` 是否仍能提供必要的驗證方式與安全限制。相容的舊 Project Contract 仍可讀取。從 Home Repo 啟動時，也要核對選定的目標專案。
 
 - **既有設定相容**。直接沿用，不改寫檔案、不重問已確認的選項。僅新增流程且既有設定足夠時，也不必重新執行 Setup。
-- **缺少必要資訊**。例如舊專案已有 Tracker 和領域文件指引，但缺少 Project Contract。先指出缺口，再由使用者明確執行 `$setup-matt-pocock-skills`，只預覽必要差異。取得相應核准後才寫入，保留自訂內容。
+- **缺少必要資訊**。例如舊專案已有 Tracker 和領域文件指引，但 `AGENTS.md` 與舊格式都缺少完整驗證指令。先指出缺口，再由使用者明確執行 `$setup-matt-pocock-skills`，只預覽必要差異。取得相應核准後才寫入，保留自訂內容。
 - **設定彼此矛盾**。例如 Git remote 已指向另一個 Repo，先釐清目標，避免誤發 Issue。既有執行紀錄仍需獨立驗證，不因設定相容而自動取得授權。
 
-[Matt 的 Setup 教學](https://www.aihero.dev/skills-setup-matt-pocock-skills) 說明一次設定與按需重跑的使用方式。Project Contract 的相容性檢查是本專案的延伸設計。
+[Matt 的 Setup 教學](https://www.aihero.dev/skills-setup-matt-pocock-skills) 說明一次設定與按需重跑的使用方式。專案規範的相容性檢查與舊 Project Contract 的遷移是本專案的延伸設計。
 
 ## 本次驗證的證據與界線
 

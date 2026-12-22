@@ -113,3 +113,50 @@ actual human approvals and independent review, and approved disposable remote
 effects. The local harness never fills those rows with synthetic fixture
 approval or an offline model response. Known effective-platform limitations
 remain explicitly recorded.
+
+## Spec 2: Workflow lifecycle acceptance
+
+The [composed lifecycle harness](workflow_lifecycle_e2e.py) exercises the complete
+local lifecycle in one disposable environment, including nested Home migration.
+See [local evidence](evidence/workflow-lifecycle-local.md). Its package sources
+and official release metadata are controlled fixtures, and its approvals are
+synthetic. Local evidence and hosted/live acceptance remain separate.
+
+Run the whole candidate with `make verify`, `bash evals/run-local.sh`, and
+`python3 -B evals/workflow_lifecycle_e2e.py --candidate-ref HEAD` from a complete
+checkout containing the historical validator. The release-readiness gate still
+requires independently observed live and hosted evidence.
+
+| Spec 2 ID | Local coverage | Remaining evidence |
+| --- | --- | --- |
+| E2E-01 | Complete fresh managed install | Public stable package installation |
+| E2E-02 | Reviewed legacy adoption, recoverable backup and first update | Actual historical user installation |
+| E2E-03 | AGENTS-only native Setup, no standalone Contract | Live AI Setup approval |
+| E2E-04 | Setup preserves custom files and restrictions in fixtures | Live AI Setup review |
+| E2E-05 | Full resolver/preflight and composed staged workflow | Live Full delivery gates and worker execution |
+| E2E-06 | Fast resolver/preflight and local execution-plan fixtures | Live Fast approval, worker review and commit |
+| E2E-07 | Install/update leaves both fixture repositories and Git surfaces unchanged | Public release update on supported hosts |
+| E2E-08 | Shared daily cache and concurrent one-fetch/one-notice tests | Actual multi-session hook behavior |
+| E2E-09 | Offline and truncated-response failures remain advisory | Actual host offline session |
+| E2E-10 | Read-only preview, unauthorized/stale plan rejection | Live user rejection |
+| E2E-11 | Injected filesystem promotion failure restores prior package | Real host interruption recovery |
+| E2E-12 | Forward migration retains recovery backup and policy | Live approval and delivery |
+| E2E-13 | Root-to-Project-to-Service coordinator with generated permission policy | Live multi-level sandbox enforcement |
+| E2E-14 | Approved subset leaves denied, unselected and compatible scope unchanged | Live approval |
+| E2E-15 | Stale token fails one Service, another succeeds, fresh subset repairs | Hosted migration delivery |
+| E2E-16 | New controller preflight blocks unmigrated legacy project | Live controller behavior |
+| E2E-17 | Existing Run binding selects retained original package after update | Live long-running model execution |
+| E2E-18 | Paused historical pin resolves after update | Live Resume gate and worker execution |
+| E2E-19 | New Run selects active updated package | Live new-session execution |
+| E2E-20 | Active historical dependency defers incompatible migration | Live concurrent Run |
+| E2E-21 | Verified previous fixture release activates without repository/Run changes | Official stable release and actual restart |
+| E2E-22 | Reverse migration restores exact previous policy while preserving unrelated staged work | Actual rollback compatibility repair |
+| E2E-23 | Inactive inventory with synthetic timestamps | Live update-time reminder |
+| E2E-24 | Keep-paused suppression and preserved active/pinned resources | Live update-time choice |
+| E2E-25 | Approved cancellation, stale-token refusal and cancelled Resume blocking | Live approval and user session |
+| E2E-26 | Historical shared dependency protected, unused package removed in fixture | Actual managed inventory and cleanup |
+| E2E-27 | Existing permission E2E and controlled version-notice hook integration | Live combined trusted hook/session, documented platform limits |
+| E2E-28 | Actual pinned Changesets CLI, controlled GitHub API publication and replay regressions | Hosted Release PR, live GitHub API and official external gate evidence |
+
+The local scenario does not establish production release readiness or authorize
+external effects. No required live evidence is marked passed by this table.

@@ -17,21 +17,28 @@ This is a single-context repository with lazy root domain documentation. See `do
 - Keep full-workflow state, shared harness, transitions, authorities and delivery in `skills/ai-workflow/` and the fast controller state and local commit semantics in `skills/fast-workflow/`.
 - Keep Matt-derived method decisions in their own Skills; the controller must load the exact Skill names registered in `state-machine.json` rather than recreating them from memory.
 - Preserve `$ai-workflow` as the Feature Run controller and `$fast-workflow` as the single-repository local-only controller. Keep all bundled Skills independently invokable and explicit-only.
-- Treat `docs/agents/issue-tracker.md` as tracker configuration, `.agents/project-contract.md` as repository safety/delivery policy, and `.agents/runs/` as ignored disposable runtime state.
+- Treat `docs/agents/issue-tracker.md` as the source for specification and ticket configuration, `AGENTS.md` as repository safety and delivery policy, and `.agents/runs/` as ignored disposable runtime state.
 - Treat `.codex-plugin/plugin.json` and `skills/*/agents/openai.yaml` as product metadata, not runtime instructions.
 
 ## Safety and scope
 
 - This Plugin targets Codex only in version 0.2 and executes only the GitHub tracker path.
-- Preserve explicit approval before setup writes, Contract persistence, branch/worktree mutation, specification issue publication, ticket publication, push, or pull-request creation.
+- Preserve explicit approval before setup writes, legacy Contract persistence, branch/worktree mutation, specification issue publication, ticket publication, push, or pull-request creation.
 - Create ticket commits only after ticket-level verification and review pass; worker Skills never commit.
 - Never merge or directly close parent/ticket issues. Use non-closing qualified references in drafts, commits and shared multi-PR issues. A final PR may use a closing reference only when its verified tip covers the issue’s complete required single-repository scope.
 - Keep Implementation and Quality Agent write ownership disjoint and preserve unrelated user work.
 - Never store credentials in tracked configuration, checkpoints, evidence, or Skill files.
+
+## Workspace and delivery
+
+- The default branch must be discovered from the repository. The delivery remote and target branch must be discovered and confirmed before delivery.
+- Preserve unrelated working-tree changes.
+- Full Workflow delivery uses a pull request and requires the Delivery Gate.
+- Domain-language and architecture-decision documentation follows repository evidence and `docs/agents/domain.md`; no project-specific overrides are configured.
 
 ## Change workflow
 
 - Update deterministic mappings and behavioral scenarios whenever workflow transitions, authorities, public Skills, gates, or tracker effects change.
 - Keep README installation, per-repository setup, invocation, and resume examples aligned with the Skills.
 - Preserve the pinned upstream commit, MIT attribution, and documented adaptation boundaries in `UPSTREAM.md` and `THIRD_PARTY_NOTICES.md`.
-- Run `make verify` before handing off. Treat canonical validators and external behavioral/E2E evidence as separate release gates.
+- Run `make verify` for complete verification before handing off. Run `tests/run.sh` for focused checks of the deterministic test runner. Treat canonical validators and external behavioral/E2E evidence as separate release gates.

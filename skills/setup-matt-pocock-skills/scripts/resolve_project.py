@@ -15,6 +15,7 @@ sys.dont_write_bytecode = True
 
 from configure_repository import (
     REMOTE_NAME, SECRET_PATTERNS, SetupError, ensure_safe_target, navigation,
+    git_remote_urls, github_repository,
 )
 from setup_permissions_handoff import require_identity_environment
 from validate_setup import REMOTE_NAME as CONFIGURED_REMOTE, TRACKER_REPOSITORY, TRACKER
@@ -23,7 +24,7 @@ ALIAS = re.compile(r"[A-Za-z0-9_.-]+")
 POLICY_PATH = Path(".agents/permissions.toml")
 
 
-def identity(root: Path) -> str:
+def identity(root: Path, *, require_setup: bool = True) -> str:
     require_identity_environment()
     checkout = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
@@ -42,9 +43,15 @@ def identity(root: Path) -> str:
     remote = remotes[0]
     if not REMOTE_NAME.fullmatch(remote) or remote.startswith("-"):
         raise SetupError("invalid configured remote name")
+    if not require_setup:
+        # Migration can repair obsolete Setup rules, but never a mismatched
+        # tracker or conflicting fetch/push destination.
+        if {github_repository(url) for url in git_remote_urls(root, remote)} != {repos[0]}:
+            raise SetupError("tracker repository does not match the live Git remote")
+        return repos[0]
     check = subprocess.run(
         [sys.executable, "-B", str(Path(__file__).with_name("validate_setup.py")),
-         str(root), "--require-contract", "--require-github", "--remote-name", remote],
+         str(root), "--require-project-policy", "--require-github", "--remote-name", remote],
         capture_output=True, text=True,
     )
     if check.returncode:
@@ -123,7 +130,8 @@ def reject_protected_target(target: Path, protected: set[Path]) -> None:
         raise SetupError("selected target conflicts with a denied registered path or protected metadata")
 
 
-def resolve_from_home(root: Path, source: str, pointers: dict, selector: str) -> dict:
+def resolve_from_home(root: Path, source: str, pointers: dict, selector: str,
+                      *, require_setup: bool = True) -> dict:
     """Walk only the explicitly named chain, authorizing each edge in its owner Home."""
     route = []
     visited_roots = {root}
@@ -156,7 +164,7 @@ def resolve_from_home(root: Path, source: str, pointers: dict, selector: str) ->
         # validation and never follow Git metadata into a denied sibling or ancestor.
         git_metadata_paths(target, list(protected_paths))
         target_identity(target, expected)
-        repository = identity(target)
+        repository = identity(target, require_setup=require_setup)
         if repository.casefold() != expected.casefold():
             raise SetupError("target repository does not match the Home Repo pointer")
         next_pointers = navigation_for(target)

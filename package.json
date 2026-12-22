@@ -1,0 +1,14 @@
+{
+  "name": "ai-workflow",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Development and release tooling for the AI Workflow product",
+  "license": "MIT",
+  "scripts": {
+    "changeset:status": "changeset status",
+    "release:prepare": "python3 -B scripts/prepare_release_pr.py ."
+  },
+  "devDependencies": {
+    "@changesets/cli": "2.31.1"
+  }
+}

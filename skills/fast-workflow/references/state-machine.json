@@ -1,7 +1,9 @@
 {
+  "runVersionPolicy": {"helper": "../ai-workflow/scripts/run_version.py", "checkpointField": "workflowVersion", "selection": "complete-retained-package", "newRunPreflight": "preflight", "authorization": "evidence-only"},
   "preflight": "../ai-workflow/references/preflight.md",
   "sharedHarness": "../ai-workflow/references/harness.md",
-  "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
+  "projectResolver": "scripts/resolve_fast.py",
+  "projectPolicy": {"helper": "../setup-matt-pocock-skills/scripts/discover_project_policy.py", "selectionField": "projectPolicies", "source": "agents-with-legacy-contract-compatibility", "authorization": "evidence-only"},
   "checkpoints": "../ai-workflow/references/checkpoints.md",
   "homePermissionPolicy": {"helper": "scripts/permission_guard.py", "sharedGuard": "../ai-workflow/scripts/permission_guard.py", "configurationCheck": "../setup-home-repo-permissions/scripts/check_permissions.py", "primaryScope": "one-explicit-verified-target", "contextScope": "explicit-read-only-targets", "authorization": "existing-execution-plan", "operations": {"read-repository": "read-repository", "read-context": "read-repository", "check-execution-plan": "commit-ticket", "write-repository": "write-repository", "test-repository": "test-repository", "create-or-switch-branch": "create-or-switch-feature-branch", "create-or-switch-worktree": "create-or-switch-feature-worktree", "configure-checkpoint-ignore": "configure-checkpoint-ignore", "write-run-checkpoint": "write-run-checkpoint", "stage-local-commit": "stage-ticket", "commit-local": "commit-ticket", "write-project-knowledge": "write-project-knowledge"}},
   "stageSkills": {
@@ -9,7 +11,8 @@
     "implementation": ["implement", "tdd"],
     "review": ["code-review"]
   },
-  "states": ["preflight", "grill", "execution-plan-gate", "workspace", "parallel-work", "verification", "review", "local-commit", "complete", "resume-gate", "exception"],
+  "states": ["preflight", "grill", "execution-plan-gate", "workspace", "parallel-work", "verification", "review", "local-commit", "complete", "resume-gate", "exception", "cancelled"],
+  "terminalStates": ["complete", "cancelled"],
   "retryPolicy": {"maximumAutomaticRetries": 3, "scopes": ["ticket", "feature", "fast"], "counter": "derive-from-ordered-history", "noProgress": "exception", "resume": "verify-live-evidence-and-current-authority", "helper": "../ai-workflow/scripts/retry_state.py"},
   "constraints": {
     "writableRepositories": 1,

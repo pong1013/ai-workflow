@@ -23,6 +23,7 @@ EXPECTED_SKILLS=(
   tdd
   to-spec
   to-tickets
+  update-ai-workflow
 )
 MATT_SKILLS=(
   code-review
@@ -1084,6 +1085,13 @@ test_self_hosted_setup_outputs_are_render_equivalent() {
   output="$(python3 "${SETUP_CONFIGURATOR}" "${ROOT_DIR}" \
     --github-repository pong1013/ai-workflow \
     --remote-name origin)" || return
+  [[ "${output}" == "No changes." ]] || return
+  [[ ! -e "${ROOT_DIR}/.agents/project-contract.md" ]] || return
+  python3 "${SETUP_VALIDATOR}" "${ROOT_DIR}" --require-project-policy \
+    --require-github --remote-name origin >/dev/null || return
+  output="$(python3 "${SETUP_CONFIGURATOR}" "${ROOT_DIR}" \
+    --agents-file "${ROOT_DIR}/AGENTS.md" \
+    --github-repository pong1013/ai-workflow --remote-name origin)" || return
   [[ "${output}" == "No changes." ]]
 }
 
@@ -2132,6 +2140,8 @@ run_test "Reconciliation validates commit-relative history and approved knowledg
 run_test "runtime safety contract is wired" test_runtime_safety_contract
 run_test "standalone Home permission setup observes authorization and approved changes" python3 -B "${ROOT_DIR}/tests/home_permissions_acceptance.py"
 run_test "Home permission E2E evidence accounting and fixture isolation" python3 -B "${ROOT_DIR}/tests/home_permissions_e2e_acceptance.py"
+run_test "AI Workflow product Changesets drafts preserve reviewed release intent" python3 -B "${ROOT_DIR}/tests/changeset_acceptance.py"
+run_test "Release PR automation prepares synchronized product versions" python3 -B "${ROOT_DIR}/tests/release_pr_acceptance.py"
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
 
 echo "${tests_run} tests, ${failures} failures"
