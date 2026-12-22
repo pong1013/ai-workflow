@@ -157,7 +157,7 @@ def process(root: Path, source: dict, route: dict, entry: dict, approved: str | 
     report["verification"] = "shared Setup and migrated project policy validated; complete verification and delivery remain separate"
 
 
-def coordinate(root: Path, entries: dict, approvals: dict | None) -> dict:
+def coordinate(root: Path, entries: dict, approvals: dict | None, *, process_repository=process) -> dict:
     source = {"root": str(root), "repository": home_identity(root)["trackerRepository"]}
     report = {"launch": source, "declaredChildren": children(root), "repositories": []}
     routes = {}
@@ -197,7 +197,7 @@ def coordinate(root: Path, entries: dict, approvals: dict | None) -> dict:
         if row.get("status") == "conflict":
             continue
         try:
-            process(root, source, route, entries[selector], approvals.get(selector) if approvals is not None else None, row)
+            process_repository(root, source, route, entries[selector], approvals.get(selector) if approvals is not None else None, row)
         except (SetupError, OSError, ValueError, RuntimeError) as error:
             error_report(row, error)
     return report

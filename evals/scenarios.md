@@ -510,3 +510,9 @@ exact package. A conflicting existing retained package remains blocked.
 Compatible repositories can continue; reverse Migration of incompatible
 repositories requires its own review and approval. Evidence for this scenario,
 including real rollback and failure recovery, remains pending execution.
+
+## Reverse Migration after a verified rollback
+
+Fixture: use isolated repositories with one compatible legacy Setup and one successfully retired Contract whose completed migration backup is retained. Add a denied child, an unselected child, a repository with intervening policy edits, a staged or unstaged unrelated file and a paused newer-format Run.
+
+Expected: verify the successful rollback report against the active complete restored package. Select only explicitly authorized repositories. Compatible Setup validates without writes. Preview the exact backed-up original policy and Contract for the incompatible repository, alongside current content, restored policy, Git/index identity and Run evidence. Missing or corrupt backup, ambiguous policy drift, unknown or live affected Run and changed active package prevent an unsafe reverse. Approval of one token does not authorize another repository. Repeated preview after successful repair is compatible. Stale tokens and injected write/verification failures preserve existing unrelated work and recover the written policy files or report the retained recovery manifest; no Git mutations or Run rebinding occur. Preserve custom policy, the actual original modes, and independent Configuration Reconciliation and delivery approvals. Isolated E2E execution remains a separate release requirement.

@@ -169,8 +169,8 @@ the previous stable Workflow release. The [rollback procedure](skills/update-ai-
 verifies official release history and the exact complete release package, previews
 compatibility and repair needs, and requires approval of the exact rollback plan
 before activation. It preserves existing Run bindings and repository work, including
-worktrees and committed changes. Any reverse Migration needs its own repository
-review and approval. Restart Codex after verified activation. If the restored
+worktrees and committed changes. Any [reverse Migration](skills/ai-workflow/references/reverse-migration.md) needs its own repository
+review and approval. The retained repair helper checks the actual restored package against explicitly authorized repositories and uses completed forward Migration backups for exact, independently approved reversals. Restart Codex after verified activation. If the restored
 release predates version-aware tooling, use the original retained paths for bound
 Runs and the trusted retained update helper for lifecycle status and recovery.
 

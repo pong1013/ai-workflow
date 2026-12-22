@@ -245,6 +245,19 @@ def build_plan(args) -> dict | None:
             "token": sha256_text(canonical_json(payload)), "remote": remote, "repository": repository}
 
 
+def migration_backup_directory(root: Path, codex_home: Path | None = None) -> Path:
+    """Retain reviewed migrations outside the checkout and package retention store."""
+    home = (codex_home or Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))).resolve()
+    destination = home / "workflow-versions" / "migration-backups"
+    if root == destination or root in destination.parents:
+        raise SetupError("migration backups must be outside the repository")
+    for directory in (home, destination.parent, destination):
+        if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+            raise SetupError(f"unsafe migration backup directory: {directory}")
+    destination.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix="migration-", dir=destination))
+
+
 def apply(args, plan: dict, *, recheck_authority=None) -> None:
     root = plan["root"]
     original, proposed = plan["original"], plan["proposed"]
@@ -270,7 +283,7 @@ def apply(args, plan: dict, *, recheck_authority=None) -> None:
     originals, modes = {}, {}
     for path in names:
         originals[path], modes[path] = baseline(path)
-    backup = Path(tempfile.mkdtemp(prefix="ai-workflow-migration-backup-"))
+    backup = migration_backup_directory(root)
     records = []
     for index, path in enumerate(names):
         record = {"destination": str(path), "before": plan["payload"]["before"][str(path)],
@@ -284,6 +297,7 @@ def apply(args, plan: dict, *, recheck_authority=None) -> None:
         records.append(record)
     (backup / "manifest.json").write_text(json.dumps({
         "repositoryRoot": str(root), "planToken": plan["token"], "files": records,
+        "plan": plan["payload"],
     }, indent=2), encoding="utf-8")
     print(f"Recovery backup: {backup}", flush=True)
     touched = []
@@ -314,6 +328,10 @@ def apply(args, plan: dict, *, recheck_authority=None) -> None:
         validate_setup(root, plan["remote"])
         if discover(root) != plan["payload"]["newPolicy"]:
             raise SetupError("migrated policy drifted")
+        completed = {"planToken": plan["token"], "manifestHash": sha256_text((backup / "manifest.json").read_text(encoding="utf-8")),
+                     "afterModes": {str(path): stat.S_IMODE((root / path).stat().st_mode)
+                                    if (root / path).exists() else None for path in proposed}}
+        atomic_write(backup / "completed.json", canonical_json(completed).encode("utf-8"))
     except (Exception, KeyboardInterrupt) as error:
         failures = []
         for path in reversed(touched):
@@ -334,7 +352,7 @@ def apply(args, plan: dict, *, recheck_authority=None) -> None:
             raise SetupError(f"migration failed; restoration incomplete; recover from {backup}: {failures}") from error
         shutil.rmtree(backup)
         raise SetupError(f"migration failed; original files restored: {error}") from error
-    shutil.rmtree(backup)
+    print(f"Completed migration backup retained: {backup}", flush=True)
 
 
 def print_preview(plan: dict) -> None:
