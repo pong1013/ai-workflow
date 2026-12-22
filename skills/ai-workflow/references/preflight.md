@@ -1,6 +1,6 @@
 # Repository Setup Preflight
 
-Complete this preflight before creating a Feature Run.
+Complete this preflight before creating a Full Feature Run or presenting the Fast Execution Plan.
 
 ## Upgrade compatibility
 
@@ -8,13 +8,47 @@ Check capabilities on each applicable checkout even after a Skills upgrade. Reus
 
 ## Select a project
 
-Resolve `projectResolver` relative to the installed ai-workflow Skill. Require [the bundled Setup resolver](../../setup-matt-pocock-skills/scripts/resolve_project.py) and stop before mutation on a missing or substituted mapping. For single-target Fast Workflow run `python3 <resolver> <launch-root>` from a standalone repository. For Home Repo navigation read its instructions, ask for the intended project if unclear, then add `--target <exact-alias>`. The JSON identifies the mode, absolute target root and GitHub repository. An unknown or ambiguous pointer, duplicate alias, missing checkout or identity mismatch stops resolution. Never silently fall back to another target, clone, or run Setup. Request explicit Setup in the affected repository if required.
+Resolve `projectResolver` relative to the installed ai-workflow Skill. Require [the bundled Setup resolver](../../setup-matt-pocock-skills/scripts/resolve_project.py) and stop before mutation on a missing or substituted mapping. For single-target Fast Workflow run `python3 <resolver> <launch-root>` from a standalone repository. For Home Repo navigation read the launch Home's navigation, ask for the intended project if unclear, then add `--target <exact-alias>` or an explicit alias path such as `--target project/api` for a nested Home. An alias is a registered name in the current Home, never a filesystem path. On each hop the resolver checks that Home's approved permission decision before inspecting the next checkout. Missing, stale or Deny decisions block that hop; request explicit permission Setup. Known denied paths declared by any authorized ancestor also remain protected against alias or Git metadata overlaps. Denied declaration paths are compared lexically, never probed to resolve their symlinks. Effective host sandbox enforcement still requires verification. A Non-Deny parent decision permits entry into a Project Home, whose own policy decides the leaf Service's permissions. The JSON reports the verified route, absolute target root, GitHub repository, leaf policy level and unverified effective status. Starting directly at the Project Home uses the same Service decision. Current Session authorization still bounds every access; changing directory or resolving a route cannot expand effective permissions. A nested route may need a new explicitly approved Session configuration before it can be used. An unknown or ambiguous pointer, duplicate alias, cycle, missing checkout or identity mismatch stops the affected resolution. Never silently fall back to another target, clone, or run Setup. Request explicit Setup in the affected repository if required.
 
-For Full Workflow require the registered [Feature project resolver](../scripts/resolve_feature.py) and [multi-repository selection and scope procedure](multi-repository.md#select-projects-and-route-issues). Resolve all intended target aliases in one call, record the launch separately, and route scopes only after Grill. Fast Workflow continues using the single-target Setup resolver.
+For Full Workflow require the registered [Feature project resolver](../scripts/resolve_feature.py) and [multi-repository selection and scope procedure](multi-repository.md#select-projects-and-route-issues). Resolve all intended target selectors in one call, record the launch and verified ancestry separately, and route scopes only after Grill. Fast Workflow continues using the single-target Setup resolver.
 
-Run the checks below on the launch root and each selected target. Read each repository's own instructions before acting there. Record the launch and resolved identities separately. Use each applicable target root for commands, Contract and branch operations, and the approved checkpoint location defined in [checkpoints](checkpoints.md). Re-resolve and compare identities before writes and on resume. Require explicit approval for each affected workspace. A pointer does not grant write authority.
+Run the checks below on the launch root, each authorized intermediate Home and each selected target. Intermediate Homes provide navigation and governing policy; they are not selected writable projects unless explicitly included. Read each relevant repository's applicable instructions before acting there. Record the launch and resolved identities separately. Use each applicable target root for commands, Contract and branch operations, and the approved checkpoint location defined in [checkpoints](checkpoints.md). Re-resolve and compare identities before writes and on resume. Require explicit approval for each affected workspace. A pointer does not grant write authority.
 
-Load relevant knowledge only. Follow the target's domain pointers and consult Home's shared glossary, standards or system ADRs only when the task needs them. For ordinary conventions prefer Target Repo over Home Repo over workflow defaults. Enforce all safety restrictions together. On contradictory restrictions, pause at the Exception Gate before changes and explain the conflict.
+Load relevant knowledge only. Follow the target's domain pointers and consult Home's shared glossary, standards or system ADRs only when the task needs them. For ordinary conventions prefer the selected Service Repo, then its nearest Project Home, then outer Homes and workflow defaults. Enforce all safety restrictions together. On contradictory restrictions, pause at the Exception Gate before changes and explain the conflict.
+
+## Check selected Home permissions
+
+Before operating on a resolved Home target, run the bundled
+[Session permission check](../../setup-home-repo-permissions/scripts/check_permissions.py):
+
+```bash
+python3 -B <skills-root>/setup-home-repo-permissions/scripts/check_permissions.py <launch-home> \
+  --target <verified-selector> --action <operation>
+```
+
+Check each selected route independently. Use the relevant operation (read,
+write, test, branch, worktree, commit, push or pr), and when applicable the
+concrete network domain and tool with `--network-domain` and `--tool`.
+Compare route identity and policy on resume or before a later authority
+boundary. If `operationBlocked` is true, stop the affected operation and resolve
+the decision or configuration conflict via the existing Exception and Setup
+authority. Unrelated verified scopes may continue. Missing local nested grant
+evidence requires a separately approved permission Setup preview, followed by
+a new Session. Never regenerate a profile automatically.
+
+The generated SessionStart hook is a diagnostic requiring the user's review and
+Codex trust; a hook message cannot establish trust or effective Session access.
+A matching local configuration and informational process markers are still
+unverified runtime enforcement. Check required current-session capabilities
+non-destructively when evidence is available under the existing Workspace,
+Execution or Delivery authority. Never probe writes in a real Read or Deny
+checkout. If effective access is unavailable, report the limitation and stop
+the affected operation. Keep the existing Gates and host restrictions for
+every operation.
+
+Fast Workflow uses its own [single-target permission adapter](../../fast-workflow/scripts/permission_guard.py) with the exact retained project resolver output and explicit target selector. Follow [Fast selected target and permission checks](../../fast-workflow/SKILL.md#selected-target-and-permission-checks). An independent context selector is checked for reading only. The complete plan requires local commit capability before implementation; a Read or Write decision does not authorize an incomplete Fast execution. No Fast tracker read or write is performed.
+
+For Full Workflow the controller invokes the registered [per-operation guard](home-permissions.md) using the canonical selection JSON. Check `read-repository` for each selected target and recheck the required operation before each subsequent authority boundary. Tracker-only routing follows the same guard without granting product write scope. Standalone selection keeps its existing host capability and workflow authority checks.
 
 ## Check repository evidence
 
@@ -23,9 +57,9 @@ Load relevant knowledge only. Follow the target's domain pointers and consult Ho
 3. If either file is missing, stop and ask the user to run `$setup-matt-pocock-skills`. Do not invoke it automatically or create a Feature Run.
 4. Require the configured issue tracker to be GitHub for this release. An unsupported tracker enters the Exception Gate from `repository-setup`; it does not create a Feature Run or checkpoint.
 5. Compare the configured owner/repository with current Git remotes. A missing, ambiguous, fork/upstream, or conflicting target enters the same pre-run Exception Gate.
-6. Check that `gh` is available. Check authentication and repository access before the first GitHub-dependent read or write; never store credentials in repository files or checkpoints.
+6. For Full Workflow, check that `gh` is available and check authentication and repository access before the first GitHub-dependent read or write. Fast Workflow preserves local tracker/remote identity validation and performs no tracker call or routine remote authentication check. Never store credentials in repository files or checkpoints.
 7. Read `.agents/project-contract.md`. Run the bundled Setup helper `scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract` from the setup Skill. Check the actual verification command, safety policy and live evidence as described in [workspace-and-contract.md](workspace-and-contract.md). Missing or incomplete Contract blocks run creation. Request explicit `$setup-matt-pocock-skills` and stop without writes. Conflicting evidence enters Exception.
 
-If `.agents/setup/receipt.json` exists, treat it only as a candidate provenance handoff. Validate it with the setup receipt validator against the current repository, approved plan, and live outputs before importing it into a Feature Run. A valid receipt supplies `setup/configuration` evidence but no approval authority. Missing, invalid, stale, or mismatched evidence remains unverified and enters Exception when its changes cannot otherwise be explained.
+If `.agents/setup/receipt.json` or `.agents/setup/home-permissions-receipt.json` exists, treat each only as a candidate provenance handoff. Validate each applicable receipt independently with the setup receipt validator using its exact source-relative path (`--receipt .agents/setup/home-permissions-receipt.json` for Home permission setup) against the current repository, approved plan, and live outputs before importing it into a Feature Run. A valid receipt supplies `setup/configuration` evidence but no approval authority. Missing, invalid, stale, or mismatched evidence remains unverified and enters Exception when its changes cannot otherwise be explained.
 
 Do not repeat stable setup questions on every run. Revalidate live repository identity, remote, tools, and access, and ask only when evidence is missing, unsafe, unsupported, or contradictory.

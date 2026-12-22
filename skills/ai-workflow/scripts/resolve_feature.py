@@ -11,34 +11,83 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup-matt-pocock-skills/scripts"))
-from resolve_project import identity, resolve, navigation, SetupError
+from resolve_project import identity, resolve_from_home, navigation_for, selector_parts, SetupError
 
 
 ISSUE = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 
 
+def validate_route_identities(source: dict, routes: list[dict]) -> None:
+    """Reject selected chains that disagree on a Home's identity, path or ancestry."""
+    identities = {source["repository"].casefold(): (source["root"], ())}
+    roots = {source["root"]: source["repository"].casefold()}
+    for selected in routes:
+        ancestry = []
+        for hop in selected["route"]:
+            target = hop["target"]
+            repository, root = target["repository"].casefold(), target["root"]
+            ancestry.append((hop["home"]["repository"].casefold(), hop["alias"]))
+            signature = (root, tuple(ancestry))
+            if repository in identities and identities[repository] != signature:
+                raise SetupError("selected routes disagree on repository checkout or ancestry")
+            if root in roots and roots[root] != repository:
+                raise SetupError("selected routes disagree on checkout identity")
+            identities[repository] = signature
+            roots[root] = repository
+
+
 def select_projects(root: Path, targets: list[str], include_home: bool) -> dict:
     root = root.resolve(strict=True)
     source = {"root": str(root), "repository": identity(root)}
-    agents = root / "AGENTS.md"
-    pointers = navigation(agents.read_text(encoding="utf-8")) if agents.exists() else {}
+    pointers = navigation_for(root)
     if not pointers:
         if targets or include_home:
             raise SetupError("standalone repository has no Home Repo target pointers")
         return {"mode": "standalone", "launch": source, "projects": [source]}
     if not targets and not include_home:
         raise SetupError("Home Repo requires explicit selected targets")
-    if len(targets) != len(set(targets)):
-        raise SetupError("duplicate target alias")
+    for selector in targets:
+        selector_parts(selector)
+    if len(targets) != len({target.casefold() for target in targets}):
+        raise SetupError("duplicate target selector")
     projects = [source] if include_home else []
-    for alias in targets:
-        target = resolve(root, alias)
+    routes = [{**source, "selector": None, "permissionLevel": None,
+               "effectiveStatus": "unverified", "route": []}] if include_home else []
+    for selector in targets:
+        target = resolve_from_home(root, source["repository"], pointers, selector)
         projects.append({"root": target["root"], "repository": target["repository"]})
+        routes.append({key: value for key, value in target.items() if key != "mode"} | {"selector": selector})
     if len({project["root"] for project in projects}) != len(projects):
         raise SetupError("selected projects share a checkout")
     if len({project["repository"].casefold() for project in projects}) != len(projects):
         raise SetupError("selected projects share a GitHub repository")
-    return {"mode": "home", "launch": source, "projects": projects}
+    validate_route_identities(source, routes)
+    return {"mode": "home", "launch": source, "projects": projects, "routes": routes}
+
+
+def common_home(selection: dict, repositories: list[str]) -> str:
+    routes = {route["repository"].casefold(): route["route"] for route in selection.get("routes", [])}
+    launch = selection["launch"]
+    chains = []
+    for repository in repositories:
+        if repository.casefold() not in routes:
+            raise ValueError("multi-repository scope is missing verified Home ancestry")
+        chain = [launch]
+        for hop in routes[repository.casefold()]:
+            target = hop["target"]
+            if target["role"] == "project-home":
+                chain.append({"root": target["root"], "repository": target["repository"]})
+        chains.append(chain)
+    common = None
+    for nodes in zip(*chains):
+        first = nodes[0]
+        if any(node["root"] != first["root"] or node["repository"].casefold() != first["repository"].casefold()
+               for node in nodes[1:]):
+            break
+        common = first
+    if common is None:
+        raise ValueError("selected repositories do not share a verified Home")
+    return common["repository"]
 
 
 def distinct_strings(values, label):
@@ -66,7 +115,7 @@ def route_plan(selection, plan):
         return [selected[name] for name in keys]
 
     def destination(repositories):
-        return repositories[0] if len(repositories) == 1 else selection["launch"]["repository"]
+        return repositories[0] if len(repositories) == 1 else common_home(selection, repositories)
 
     def bind_issue(raw, repository):
         if not isinstance(raw, str) or not (match := ISSUE.fullmatch(raw)):

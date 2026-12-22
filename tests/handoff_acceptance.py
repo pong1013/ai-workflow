@@ -240,6 +240,60 @@ class HandoffAcceptance(unittest.TestCase):
         self.put(self.source, "CONTEXT.md", b"drifted source\n")
         self.validate(accepted=False)
 
+    def test_permissions_receipt_reconciles_durable_diff_and_existing_handoff(self):
+        instructions = self.source / "AGENTS.md"
+        instructions.write_text(instructions.read_text() +
+            "\n## Other Repos\n\n- denied — ../not-present — https://github.com/fixture/denied.git\n")
+        previous_ignore = (self.source / ".gitignore").read_bytes()
+        permissions = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        command = [sys.executable, "-B", str(permissions), str(self.source)]
+        preview = json.loads(subprocess.check_output(command, text=True))
+        token = preview["planToken"]
+        subprocess.run(command + ["--apply", "--plan-token", token],
+                       check=True, capture_output=True)
+        receipt_path = ".agents/setup/home-permissions-receipt.json"
+        receipt = json.loads((self.source / receipt_path).read_bytes())
+        self.assertEqual(receipt["planToken"], token)
+        self.assertFalse(receipt["approvalAuthority"])
+        mutations = {entry["path"]: entry for entry in receipt["mutations"]}
+        expected = {".agents/permissions.toml", ".gitignore"}
+        self.assertEqual(set(mutations), expected)
+        changed = set(self.git(self.source, "diff", "--name-only", self.base).splitlines())
+        changed |= set(self.git(self.source, "ls-files", "--others", "--exclude-standard").splitlines())
+        self.assertEqual(changed, expected | {"AGENTS.md"})
+        self.assertEqual(mutations[".gitignore"]["beforeHash"], sha(previous_ignore))
+        self.assertEqual(mutations[".agents/permissions.toml"]["beforeHash"], sha(b""))
+        for path, mutation in mutations.items():
+            self.assertEqual(mutation["afterHash"], sha((self.source / path).read_bytes()))
+            self.assertEqual(mutation["provenance"], "setup/configuration")
+        files = [{key: entry[key] for key in ("path", "beforeHash", "afterHash", "provenance")}
+                 for entry in receipt["mutations"]]
+        plan = self.plan(self.snapshot(files, receipt=receipt_path))
+        self.assertEqual(plan["receiptChecksum"], sha((self.source / receipt_path).read_bytes()))
+        self.assertEqual({entry["path"] for entry in plan["files"]}, expected)
+        self.assertNotIn("AGENTS.md", {entry["path"] for entry in plan["files"]})
+        self.assertFalse((self.ticket / ".codex/config.toml").exists())
+        self.assertFalse((self.ticket / receipt_path).exists())
+
+    def test_permission_setup_preserves_original_matt_receipt_and_reports_status(self):
+        instructions = self.source / "AGENTS.md"
+        instructions.write_text(instructions.read_text() +
+            "\n## Other Repos\n\n- denied — ../not-present — https://github.com/fixture/denied.git\n")
+        _, old_path = self.setup_files()
+        old_receipt = self.source / old_path
+        original = old_receipt.read_bytes()
+        permissions = ROOT / "skills/setup-home-repo-permissions/scripts/setup_permissions.py"
+        args = [sys.executable, "-B", str(permissions), str(self.source)]
+        preview = json.loads(subprocess.check_output(args, text=True))
+        self.assertEqual(preview["mattSetupReceipt"]["beforeStatus"], "valid")
+        self.assertEqual(preview["mattSetupReceipt"]["expectedAfterStatus"], "may-be-stale")
+        self.assertEqual(old_receipt.read_bytes(), original)
+        applied = json.loads(subprocess.check_output(args + ["--apply", "--plan-token",
+                                                              preview["planToken"]], text=True))
+        self.assertEqual(applied["mattSetupReceipt"]["afterStatus"], "stale")
+        self.assertEqual(old_receipt.read_bytes(), original)
+        self.assertTrue((self.source / ".agents/setup/home-permissions-receipt.json").is_file())
+
     def test_mechanical_setup_receipt_preserves_scope_and_final_commit_proof(self):
         files, receipt = self.setup_files()
         plan = self.plan(self.snapshot(files, receipt=receipt))

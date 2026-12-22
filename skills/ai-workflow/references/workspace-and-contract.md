@@ -10,6 +10,8 @@ An incomplete or bootstrap Contract blocks Feature Run creation. Complete verifi
 
 ## Workspace Gate
 
+Apply the [per-operation permission guard](home-permissions.md#repository-operations) to bootstrap writes, feature and ticket workspace operations, handoff, synchronization, staging and integration before the existing exact approvals and actual effects. Confirm the actual worktree belongs to the registered checkout and its path is permitted by the current host; a registered route alone cannot authorize access to a new worktree.
+
 Before the first repository write or branch mutation:
 
 1. Apply [shared workspace capture](harness.md#workspace) and retain its baseline.

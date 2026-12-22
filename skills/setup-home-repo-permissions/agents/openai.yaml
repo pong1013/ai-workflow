@@ -1,0 +1,6 @@
+interface:
+  display_name: "Setup Home Repo Permissions"
+  short_description: "Configure Home Repository access decisions"
+  default_prompt: "Use $setup-home-repo-permissions to preview and apply Home permission decisions after my approval."
+policy:
+  allow_implicit_invocation: false

@@ -42,3 +42,74 @@ This is the release gate, not a roadmap claim. Deterministic checks prove reposi
 | Automatic merge or direct issue closure | no | unsupported | Deliberately prohibited. Delivery ends when approved final tips are pushed and existing drafts are verified ready for review. |
 
 Do not mark the suite release-ready while any required row is `blocked` or `not run`. Record commands, task identifiers, output, issue/PR URLs, and resulting state when a row is exercised; never replace evidence with a prose assertion.
+
+## Home permissions v0.3.0 acceptance
+
+The original Spec 1 acceptance scenarios E2E-01 through E2E-20 are reproduced
+using the [local Home permission harness](home_permissions_e2e.py). Run it
+from the repository root with an installed supported Codex CLI:
+
+```bash
+python3 -B evals/home_permissions_e2e.py --output /tmp/home-permissions-evidence.json
+```
+
+The runner uses only synthetic disposable Git repositories and a fresh temporary
+Codex home, with staged Skills and explicit fixture-only setup approval tokens.
+It compares the source tree before and after, and records observed outcomes
+by evidence layer. Actual `codex sandbox` checks verify filesystem and local Git
+behavior. The optional offline Responses provider drives genuine Codex CLI
+sessions, allowing the test to review the exact synthetic hook definition
+using the Codex hook inventory and trust configuration on that temporary
+profile, then observe SessionStart context and local shell command outcomes.
+The scripted provider does not demonstrate a live reasoning model or Workflow
+controller's conversation behavior.
+
+Exit 1 means an assertion, invalid report or source tree integrity check failed.
+Exit 2 means required local evidence was unavailable, or `--require-live` was
+requested and any scenario is still partial, limited or blocked. A normal
+successful local run can report pending live or remote evidence and known
+platform limitations. No actual remote calls or user configuration writes are
+part of this runner.
+
+Observed repaired local candidate result: **11 passed, 7 partial, 2 limited,
+0 failed, 0 blocked**, source content/metadata unchanged throughout the
+evaluation. Exact canonical Git/Python tool runtime invocation and ignored
+target checkpoint creation/write passed under the generated profile; Setup
+itself did not write in the target. Canonical-only generated grants also passed
+real Git and Python commands through approved symlink navigation. The full
+machine-readable results and
+limitations are in [the repaired local evidence report](evidence/home-permissions-local.json)
+and [record](evidence/home-permissions-local.md). The earlier [initial E2E report](evidence/home-permissions-local-before-runtime-repair.json)
+and [runtime/checkpoint repaired report](evidence/home-permissions-local-before-symlink-repair.json)
+remain available for comparison. Additional authenticated native model
+observations are recorded in [native local evidence](evidence/home-permissions-native-local.md);
+live remote effects and any unreached controller stages remain required.
+
+| ID | Local observations | Status | Remaining evidence |
+| --- | --- | --- | --- |
+| E2E-01 | Root Home reads an approved Read repository (actual-command-sandbox) | passed | None for this scenario. |
+| E2E-02 | Read repository rejects writes (actual-command-sandbox, composed-local-guard) | passed | None for this scenario. |
+| E2E-03 | Deny repository rejects reads or discloses a runtime limitation (actual-command-sandbox) | passed | None for this scenario. |
+| E2E-04 | Write repository permits ordinary modification (actual-command-sandbox) | passed | None for this scenario. |
+| E2E-05 | Write repository rejects Git branch creation (actual-command-sandbox, composed-local-guard) | passed | None for this scenario. |
+| E2E-06 | Develop repository permits approved worktree operations (actual-command-sandbox, composed-local-guard) | partial | Live controller worktree approval and worker dispatch have not been observed. |
+| E2E-07 | Develop repository commits after local gates and review (actual-command-sandbox, composed-local-guard) | partial | Local fixture used explicit synthetic approvals and independent deterministic review; live model review is unverified. |
+| E2E-08 | Full push and PR stop until separate delivery approval (composed-local-guard) | partial | Live conversational enforcement of Draft PR and Delivery Gates is unverified. No actual push or PR was attempted; disposable remote and separate Gate authority are required. |
+| E2E-09 | Root Home resolves and enrolls Project Home Service (actual-command-sandbox, composed-local-guard) | passed | None for this scenario. |
+| E2E-10 | Direct Project Home resolves the same Service decision (actual-command-sandbox, composed-local-guard) | passed | None for this scenario. |
+| E2E-11 | New Codex Session loads generated effective configuration (actual-command-sandbox, actual-session-scripted-provider) | partial | Scripted provider or command probes do not establish live model behavior. |
+| E2E-12 | Local configuration drift blocks operation (composed-local-guard) | passed | None for this scenario. |
+| E2E-13 | One repository permission problem leaves independent scope eligible (composed-local-guard) | passed | None for this scenario. |
+| E2E-14 | New repository changes only its new permission delta (composed-local-guard) | passed | None for this scenario. |
+| E2E-15 | General Codex Session commands observe scoped restrictions (actual-command-sandbox, actual-session-scripted-provider) | partial | General-command probes use disposable fixtures, not a live model conversation. |
+| E2E-16 | Sensitive paths remain protected and exceptions are explicit (actual-command-sandbox, composed-local-guard) | limited | runtime still denies exact exception under protected glob; no weakening |
+| E2E-17 | Unapproved network and tools are restricted or disclosed (actual-command-sandbox, composed-local-guard) | limited | tool decision is logical policy; connector enforcement has not been observed |
+| E2E-18 | Cross-repository Full Workflow checks each repository (composed-local-guard) | partial | Actual Full Workflow conversation, worker orchestration and combined verification remain unverified. No real GitHub parent, sub-issue, relationship or PR was created. |
+| E2E-19 | Home Fast Workflow retains one writable repository (actual-command-sandbox, composed-local-guard) | partial | Actual Fast Workflow conversation, Execution Plan approval and model review remain unverified. |
+| E2E-20 | Changing working directory does not expand permission (actual-command-sandbox, actual-session-scripted-provider) | passed | None for this scenario. |
+
+For release readiness, separately observe the live Full and Fast conversations,
+actual human approvals and independent review, and approved disposable remote
+effects. The local harness never fills those rows with synthetic fixture
+approval or an offline model response. Known effective-platform limitations
+remain explicitly recorded.

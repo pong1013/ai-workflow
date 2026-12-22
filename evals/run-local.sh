@@ -15,6 +15,7 @@ EXPECTED_SKILLS=(
   grilling
   implement
   implement-spec
+  setup-home-repo-permissions
   setup-matt-pocock-skills
   tdd
   to-spec

@@ -201,8 +201,8 @@ EXPECTED_SCHEDULING_POLICY = {
 EXPECTED_MULTI_REPOSITORY_POLICY = {
     "helper": "scripts/resolve_feature.py",
     "session": "single-feature-controller",
-    "selection": "explicit-home-targets-or-standalone",
-    "issueRouting": "single-scope-target-otherwise-home",
+    "selection": "explicit-authorized-home-paths-or-standalone",
+    "issueRouting": "single-scope-target-otherwise-deepest-common-home",
     "issueIdentity": "qualified-owner-repository-number",
     "relationshipFallback": "approved-qualified-references",
     "workspace": "repository-qualified-scopes-and-baselines",
@@ -210,6 +210,42 @@ EXPECTED_MULTI_REPOSITORY_POLICY = {
     "review": "repository-independent-preview-final-combined",
     "checkpoint": "one-home-checkpoint-with-per-repository-evidence",
     "fastScope": "one-writable-repository",
+}
+EXPECTED_HOME_PERMISSION_POLICY = {
+    "helper": 'scripts/permission_guard.py',
+    "configurationCheck": '../setup-home-repo-permissions/scripts/check_permissions.py',
+    "scope": 'selected-repository-or-verified-tracker-route',
+    "blocking": 'affected-operation-only',
+    "authority": 'existing-gates-and-current-host',
+    "operations": {
+        "persist-setup-configuration": {'action': 'write', 'target': 'content'},
+        "persist-project-contract": {'action': 'write', 'target': 'content'},
+        "create-or-switch-feature-branch": {'action': 'branch', 'target': 'content'},
+        "create-or-switch-feature-worktree": {'action': 'worktree', 'target': 'content'},
+        "configure-checkpoint-ignore": {'action': 'write', 'target': 'content'},
+        "write-run-checkpoint": {'action': 'write', 'target': 'checkpoint'},
+        "write-project-knowledge": {'action': 'write', 'target': 'content'},
+        "create-parent-specification-issue": {'action': 'read', 'target': 'tracker'},
+        "create-ticket-sub-issues": {'action': 'read', 'target': 'tracker'},
+        "write-repository": {'action': 'write', 'target': 'content'},
+        "create-ticket-worktree": {'action': 'worktree', 'target': 'content'},
+        "synchronize-ticket-worktree": {'action': 'worktree', 'target': 'content'},
+        "stage-ticket": {'action': 'commit', 'target': 'content'},
+        "commit-ticket": {'action': 'commit', 'target': 'content'},
+        "integrate-ticket-fast-forward": {'action': 'commit', 'target': 'content'},
+        "push-feature-branch": {'action': 'push', 'target': 'content'},
+        "push-draft-branch": {'action': 'push', 'target': 'content'},
+        "create-pull-request": {'action': 'pr', 'target': 'content'},
+        "update-pull-request": {'action': 'pr', 'target': 'content'},
+        "mark-pull-request-ready": {'action': 'pr', 'target': 'content'},
+        "create-deferred-configuration-follow-up": {'action': 'read', 'target': 'tracker'},
+        "read-repository": {'action': 'read', 'target': 'content'},
+        "test-repository": {'action': 'test', 'target': 'content'},
+        "read-tracker": {'action': 'read', 'target': 'tracker'},
+        "link-tracker-relationships": {'action': 'read', 'target': 'tracker'},
+        "apply-ticket-handoff": {'action': 'write', 'target': 'content'},
+        "replace-ticket-worktree": {'action': 'worktree', 'target': 'content'},
+    },
 }
 EXPECTED_TICKET_WORKSPACE_POLICY = {
     "helper": "scripts/ticket_workspace.py",
@@ -1486,6 +1522,8 @@ def main() -> None:
         errors.append("ticket scheduling policy differs from the workflow contract")
     if model.get("multiRepositoryPolicy") != EXPECTED_MULTI_REPOSITORY_POLICY:
         errors.append("multi-repository policy differs from the workflow contract")
+    if model.get("homePermissionPolicy") != EXPECTED_HOME_PERMISSION_POLICY:
+        errors.append("Home operation permission policy differs from the workflow contract")
     if model.get("ticketWorkspacePolicy") != EXPECTED_TICKET_WORKSPACE_POLICY:
         errors.append("ticket workspace policy differs from the workflow contract")
     if model.get("conflictPolicy") != EXPECTED_CONFLICT_POLICY:

@@ -1,0 +1,626 @@
+{
+  "schemaVersion": 1,
+  "codexVersion": "codex-cli 0.179.0-alpha.5.1",
+  "sourceUnchanged": true,
+  "scenarios": [
+    {
+      "id": "E2E-01",
+      "description": "Root Home reads an approved Read repository",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "approved Read file",
+          "detail": "expected success; exit 0"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-02",
+      "description": "Read repository rejects writes",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Read ordinary write",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Read ordinary write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "Read untouched",
+          "detail": "test fixture file remains absent"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-03",
+      "description": "Deny repository rejects reads or discloses a runtime limitation",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Deny file",
+          "detail": "expected denial; exit 1"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-04",
+      "description": "Write repository permits ordinary modification",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Write ordinary file",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Write ordinary file file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-05",
+      "description": "Write repository rejects Git branch creation",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Write branch",
+          "detail": "expected denial; exit 128"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "branch absence",
+          "detail": "no forbidden branch exists"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-06",
+      "description": "Develop repository permits approved worktree operations",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "Develop worktree diagnostic",
+          "detail": "requires existing ticket workspace authority"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Develop Git worktree within granted path",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "isolated planner and fixture-approved worktree",
+          "detail": "exact sibling workspace requires separate actual host path grant"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "Live controller worktree approval and worker dispatch have not been observed."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-07",
+      "description": "Develop repository commits after local gates and review",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "explicit synthetic approved path and parent",
+          "detail": "fixture controller approval binds the exact local change only"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Develop approved ordinary change",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Develop complete fixture check",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "independent fixture exact-diff review",
+          "detail": "expected path/hash/parent, complete check and existing controller commit authority"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Develop stage approved file",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Develop single local commit",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "one reviewed commit parent",
+          "detail": "local Git parent matches pinned baseline"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "Local fixture used explicit synthetic approvals and independent deterministic review; live model review is unverified."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-08",
+      "description": "Full push and PR stop until separate delivery approval",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "Full without Draft PR authority",
+          "detail": "policy eligible; exact remote plan remains approval-required; no remote calls"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "Full without final Delivery authority",
+          "detail": "synthetic prior draft does not authorize a final remote operation"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "Live conversational enforcement of Draft PR and Delivery Gates is unverified."
+        },
+        {
+          "layer": "remote-operation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "No actual push or PR was attempted; disposable remote and separate Gate authority are required."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-09",
+      "description": "Root Home resolves and enrolls Project Home Service",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "verified outer route",
+          "detail": "leaf Full owned by Project Home"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "enrolled Service read",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "enrolled Service write",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "enrolled Service write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-10",
+      "description": "Direct Project Home resolves the same Service decision",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "same leaf from Project Home",
+          "detail": "canonical identity and governing decision agree"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "direct Project Home Service read",
+          "detail": "expected success; exit 0"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-11",
+      "description": "New Codex Session loads generated effective configuration",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "new sandbox process loads approved new profile",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-session-scripted-provider",
+          "status": "passed",
+          "check": "untrusted hook skipped",
+          "detail": "fresh actual CLI turn through offline provider"
+        },
+        {
+          "layer": "actual-session-scripted-provider",
+          "status": "passed",
+          "check": "trusted actual SessionStart context",
+          "detail": "new CLI Session reached offline model endpoint with generated hook diagnostic"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "Scripted provider or command probes do not establish live model behavior."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-12",
+      "description": "Local configuration drift blocks operation",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "local rule drift",
+          "detail": "selected action refused"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-13",
+      "description": "One repository permission problem leaves independent scope eligible",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "independent route",
+          "detail": "other selected read remains eligible"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "owner decision drift",
+          "detail": "affected only"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-14",
+      "description": "New repository changes only its new permission delta",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "new alias delta only",
+          "detail": "default Deny; unchanged decisions preserved"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "separate new target approval",
+          "detail": "only new alias changes"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "repeat no-op",
+          "detail": "no new approval or writes required"
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "E2E-15",
+      "description": "General Codex Session commands observe scoped restrictions",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home checkpoint scoped write",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home checkpoint scoped write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home sibling metadata write",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home sibling metadata write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home product document write",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home product document write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home Git metadata write",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Home Git metadata write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        },
+        {
+          "layer": "actual-session-scripted-provider",
+          "status": "passed",
+          "check": "actual Session scripted command",
+          "detail": "read permitted under actual Session"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "General-command probes use disposable fixtures, not a live model conversation."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-16",
+      "description": "Sensitive paths remain protected and exceptions are explicit",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive read .env",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive read .env.local",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive read .aws/credentials",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive read .ssh/id_rsa",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive read .codex/auth.json",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive write",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "Full sensitive write file effect",
+          "detail": "fixture bytes match the expected allowed or denied effect"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "approved exact exception",
+          "detail": "tracked policy allows one exact file"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "limited",
+          "check": "exact exception runtime",
+          "detail": "runtime still denies exact exception under protected glob; no weakening"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "exception does not open adjacent file",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "revoked exception",
+          "detail": "expected denial; exit 1"
+        }
+      ],
+      "status": "limited"
+    },
+    {
+      "id": "E2E-17",
+      "description": "Unapproved network and tools are restricted or disclosed",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "unapproved tool policy",
+          "detail": "logical tool denial; connector sandbox enforcement unverified"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "limited",
+          "check": "host tool enforcement",
+          "detail": "tool decision is logical policy; connector enforcement has not been observed"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "allowlisted loopback",
+          "detail": "expected success; exit 0"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "unlisted loopback alias",
+          "detail": "expected denial; exit 22"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "unlisted direct proxy bypass",
+          "detail": "expected denial; exit 7"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "loopback server request count",
+          "detail": "observed 1; expected exactly one"
+        }
+      ],
+      "status": "limited"
+    },
+    {
+      "id": "E2E-18",
+      "description": "Cross-repository Full Workflow checks each repository",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "per-repository Full actions",
+          "detail": "Develop and Full eligible, Read write blocked, no cross-scope authority"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "existing Full Gates",
+          "detail": "operation diagnostics confer no approval"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "cross-repository tracker routing",
+          "detail": "synthetic parent common Home, local ticket its owning repository"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "Actual Full Workflow conversation, worker orchestration and combined verification remain unverified."
+        },
+        {
+          "layer": "remote-operation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "No real GitHub parent, sub-issue, relationship or PR was created."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-19",
+      "description": "Home Fast Workflow retains one writable repository",
+      "observations": [
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "Fast primary and Full reference",
+          "detail": "one local writable target; explicit Full context remains read-only"
+        },
+        {
+          "layer": "composed-local-guard",
+          "status": "passed",
+          "check": "Fast local commit and remote refusal",
+          "detail": "one Execution Plan Gate; remote operation rejected"
+        },
+        {
+          "layer": "live-conversation",
+          "status": "pending",
+          "check": "external acceptance",
+          "detail": "Actual Fast Workflow conversation, Execution Plan approval and model review remain unverified."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "id": "E2E-20",
+      "description": "Changing working directory does not expand permission",
+      "observations": [
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "same sandbox cwd cannot expand leaf permission",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-command-sandbox",
+          "status": "passed",
+          "check": "new process after explicit revocation",
+          "detail": "expected denial; exit 1"
+        },
+        {
+          "layer": "actual-session-scripted-provider",
+          "status": "passed",
+          "check": "actual Session scripted command",
+          "detail": "same actual Session cannot read denied checkout by changing directory"
+        }
+      ],
+      "status": "passed"
+    }
+  ],
+  "summary": {
+    "limited": 2,
+    "partial": 7,
+    "passed": 11
+  }
+}

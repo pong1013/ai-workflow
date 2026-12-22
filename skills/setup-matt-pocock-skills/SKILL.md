@@ -1,11 +1,11 @@
 ---
 name: setup-matt-pocock-skills
-description: Configure one repository's issue tracker, domain-document layout and shared Project Contract for the Matt Pocock-derived engineering Skills. Use explicitly once per repository before $ai-workflow or the tracker-aware Skills.
+description: Configure one repository's issue tracker, domain-document layout and shared Project Contract for the Matt Pocock-derived engineering Skills; delegate Home Repo permissions after compatible core setup. Use explicitly once per repository before $ai-workflow or the tracker-aware Skills.
 ---
 
 # Setup Matt Pocock Skills
 
-Configure the repository-specific values consumed by `$to-spec`, `$to-tickets`, `$code-review`, `$grill-with-docs`, and `$ai-workflow`. This Skill is installed in USER scope but writes only to the current repository after explicit confirmation. It never creates a Feature Run.
+Configure the repository-specific values consumed by `$to-spec`, `$to-tickets`, `$code-review`, `$grill-with-docs`, and `$ai-workflow`. This Skill is installed in USER scope but writes only to the current repository after explicit confirmation. In Home Repo mode, delegate permissions to the registered standalone Skill after core setup succeeds. It never creates a Feature Run.
 
 ## Explore
 
@@ -21,7 +21,7 @@ Read existing evidence rather than guessing:
 
 When upgrading an existing GitHub project, first run
 `python3 <skill-root>/scripts/validate_setup.py <root> --require-github --remote-name <configured-name> --require-contract`.
-Confirm the current instructions, verification capabilities and policy still agree with that evidence. If compatible, stop without rewriting files, refreshing a receipt or repeating setup questions. A new Skill alone does not invalidate setup. Resolve conflicting identities, instructions or policies with the user before changing anything.
+Confirm the current instructions, verification capabilities and policy still agree with that evidence. If compatible, skip core writes without refreshing a receipt or repeating settled setup questions. A new Skill alone does not invalidate core setup. For a confirmed Home Repo, continue directly to the Home permission handoff below; for a standalone repository, stop. Resolve conflicting identities, instructions or policies with the user before changing anything.
 
 For a missing capability, use the preview and apply commands below with `--migrate` on **both** calls. Reuse the existing tracker, domain layout, instruction files and every Home pointer. Supply the existing complete Contract as the draft or prepare the missing or incomplete Contract from project evidence. Preserve restrictions and custom text. Show the minimal diff and require the same approvals as initial setup. Migration keeps compatible tracker/domain documents bound to the plan. The helper detects exact known-generated GitHub tracker rules from older releases, including serial ticket dispatch, unqualified issue relationships and single-repository routing. Preview only those line replacements under their original headings, leaving other content and stricter custom project restrictions intact. Legacy duplicates, displaced rules or a mixture with their replacements are ambiguous and require review before migration. Resolve conflicting custom policy with the user at the Exception Gate. Migration refuses conflicting identity, replacement of a complete Contract or changes to existing managed instruction blocks. If a document itself requires repair, explain the conflict and agree on a separate explicit setup change preserving custom text. Never fall back to overwriting files automatically.
 
@@ -41,7 +41,7 @@ Use `AGENTS.md` for navigation. If only CLAUDE.md exists, pause for a decision o
 - api (payments service) — ../api — https://github.com/example/api.git
 ```
 
-Use one unique alias, optional parenthesized purpose, local path relative to Home or absolute, and a credential-free GitHub clone URL ending in .git (HTTPS or git@github.com:). After setup, run `python3 <skill-root>/scripts/resolve_project.py <home-root> --target api` to check the selected configured checkout. The helper never clones or modifies targets.
+Use one unique alias, optional parenthesized purpose, local path relative to Home or absolute, and a credential-free GitHub clone URL ending in .git (HTTPS or git@github.com:). Keep each Home's registered aliases limited to its own direct projects. For nested navigation, explicitly select each registered hop with a slash-separated alias path such as project/api; the slash separates aliases and is not a filesystem path. Each intermediate Home has its own independent approved permission decisions. Do not duplicate its Service pointers or permission levels in an outer Home. After core Setup, delegate Home permissions before resolving any target checkout. Use the Home's registered aliases, paths and clone identities to discuss permission decisions; do not inspect denied or undecided targets. The dedicated permission Skill verifies identities only for targets the user allows it to inspect. Any later selected target Setup is a separate explicitly authorized operation.
 
 ### Issue tracker
 
@@ -151,9 +151,29 @@ python3 <skill-root>/scripts/validate_setup_receipt.py <repository-root> \
   --plan-token <approved-token>
 ```
 
-Receipt validation re-renders every output in the approved setup plan and rejects repository, plan, target-path, live-content, hash-chain, or self-consistency drift. The receipt binds the Contract by approved file hash when selected and never embeds the draft or command. Complete `docs/agents/*.md` outputs must be render-equivalent; only the setup-owned bounded blocks are compared in `AGENTS.md` and `CLAUDE.md`. The receipt's `checksum` is the SHA-256 hash of canonical JSON with sorted keys and compact separators after omitting the `checksum` field. This unkeyed checksum detects accidental corruption and non-self-consistent local edits; it is not a signature and cannot authenticate evidence against a local actor able to rewrite both receipt and checksum. Receipt validation never supplies approval authority. Show the diff and stop without staging, committing, pushing, or starting `$ai-workflow`.
+Receipt validation re-renders every output in the approved setup plan and rejects repository, plan, target-path, live-content, hash-chain, or self-consistency drift. The receipt binds the Contract by approved file hash when selected and never embeds the draft or command. Complete `docs/agents/*.md` outputs must be render-equivalent; only the setup-owned bounded blocks are compared in `AGENTS.md` and `CLAUDE.md`. The receipt's `checksum` is the SHA-256 hash of canonical JSON with sorted keys and compact separators after omitting the `checksum` field. This unkeyed checksum detects accidental corruption and non-self-consistent local edits; it is not a signature and cannot authenticate evidence against a local actor able to rewrite both receipt and checksum. Receipt validation never supplies approval authority. Show the core diff. For standalone repositories, stop without staging, committing, pushing, or starting `$ai-workflow`. For Home mode, continue to the separately approved permission handoff below.
 
 Users may edit `docs/agents/*.md` later. Re-run this Skill only to validate or intentionally change the repository setup.
+
+## Home permission handoff
+
+Use this stage only after the core Repository Setup has passed the existing tracker, domain and complete Project Contract validation, including when an existing compatible Home skipped core writes. Standalone Setup follows its existing validation and finish procedure without invoking the permission Skill. If the user requested Home mode but navigation has yet to be registered in AGENTS.md, resolve that missing core setup before continuing.
+
+For a confirmed Home checkout, run the bundled read-only handoff helper:
+
+```bash
+python3 -B <skill-root>/scripts/setup_permissions_handoff.py <repository-root> --expect-home
+```
+
+For an already configured checkout without a prior Home/standalone decision, omit --expect-home to inspect its AGENTS.md mode. The helper identifies the exact checkout and configured GitHub identity, verifies core Setup compatibility in Home mode, and returns the registered permission Skill and its preview command. It uses AGENTS.md as the canonical Home navigation source and does not inspect child checkouts, execute the permission preview or apply, write configuration, or create a run.
+
+When the returned mode is home, explicitly invoke the bundled [`$setup-home-repo-permissions`](../setup-home-repo-permissions/SKILL.md) in the same verified Home checkout. Follow its own discovery, incremental comparison, confirmation, plan-token preview, independently approved apply and verification instructions. Use the returned previewArgv as the read-only baseline command; pass explicit permission or shared setting changes only after the user has confirmed the intended decisions. Existing unchanged decisions are retained, and an unchanged permission preview stops without writing or refreshing a receipt.
+
+Core Setup approval, Contract Persistence approval and the core Setup plan token authorize only core Setup. They do not authorize the permission preview's writes or new access decisions. The permission plan token and explicit approval must match the independently displayed permission plan. If the user declines or a conflict remains, preserve the completed core Setup and existing permission settings, report the pending permission stage, and stop.
+
+The delegated Skill acts only on this Home's tracked policy and ignored local configuration. It cannot authorize changes in another registered repository, recurse into target Setup, alter global Codex configuration, trust the Home, or bypass Workflow Gates. A non-Deny identity probe is limited to the approved repository's Git identity and relevant configured tracker remote. No target project content is explored by the handoff helper.
+
+Validate the two Setup receipts independently when present. The core receipt remains in .agents/setup/receipt.json and permission Setup's durable receipt remains in .agents/setup/home-permissions-receipt.json. If a legitimate permission ignore-rule update invalidates the earlier core receipt, retain its bytes, report its stale status, and treat it as unverified under the existing reconciliation rules. Do not rerun core Setup just to refresh evidence. Present the resulting Home permission status, actual enforcement limitations and any new Session requirement, then stop without staging, committing, pushing, or starting either Workflow.
 
 ## Provenance
 

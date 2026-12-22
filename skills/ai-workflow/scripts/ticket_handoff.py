@@ -67,7 +67,8 @@ def source_identity(root: Path, head: str) -> Path:
 
 
 def receipt_evidence(source: Path, path: str, token: str) -> tuple[str, dict]:
-    require(path == ".agents/setup/receipt.json" and isinstance(token, str) and bool(token.strip()),
+    require(path in {".agents/setup/receipt.json", ".agents/setup/home-permissions-receipt.json"}
+            and isinstance(token, str) and bool(token.strip()),
             "setup handoff requires the exact receipt path and plan token")
     target = safe_path(source, path)
     require(target.is_file() and not git(source, "ls-files", "-z", "--", f":(literal){path}"),

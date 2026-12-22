@@ -67,7 +67,7 @@ $fast-workflow Preserve existing settings when the installer runs twice.
 
 Preflight and the full Grill stay read-only. Review the target, branch, worktree operations, scope, acceptance criteria, verification and local commit at the **Execution Plan Gate**. Even a Grill with zero questions requires explicit plan approval.
 
-That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. Other repositories may supply context. Scope expansion stops execution and a second writable target requires a separate workflow decision. Resume with `$fast-workflow Continue the paused run` and the exact prior plan, workspace and checkpoint.
+That single approval covers the displayed workspace changes, parallel Implementation and Quality Agents, scoped fixes and one controller commit after complete verification and independent review. The workflow stops there without creating issues, pushing or opening a PR. From a Home launch select one explicit alias or nested alias path. Fast rechecks the same route and exact workspace before each affected operation and resume. Develop or Full is required to complete the single local commit; Read and Write remain available to their underlying permitted capabilities without starting an incomplete Fast run. Other explicitly selected repositories may supply read-only context even if their own permission level allows writes. A second writable target requires a separate Full Workflow decision and approvals. See [Fast permission checks](skills/fast-workflow/SKILL.md#selected-target-and-permission-checks). Resume with `$fast-workflow Continue the paused run` and the exact prior plan, workspace and checkpoint.
 
 ## Install at USER scope
 
@@ -85,6 +85,7 @@ skills/grill-with-docs
 skills/grilling
 skills/implement
 skills/implement-spec
+skills/setup-home-repo-permissions
 skills/setup-matt-pocock-skills
 skills/tdd
 skills/to-spec
@@ -94,8 +95,8 @@ Review and pin one source commit for the complete set first.
 Review the Matt Pocock provenance and adaptations in UPSTREAM.md.
 Do not modify the current repository.
 Use one multi-path installer invocation with that pinned ref and a temporary
-staging destination. Validate all 12 staged Skills before changing USER scope.
-Preflight all 12 final destinations and stop before promotion if any exists.
+staging destination. Validate all 13 staged Skills before changing USER scope.
+Preflight all 13 final destinations and stop before promotion if any exists.
 If a legacy ship-feature Skill exists, move only that directory to a clearly
 named recoverable backup outside the live USER skills directory (for example,
 $CODEX_HOME/skill-backups/ship-feature-<timestamp>) after staging succeeds and
@@ -109,7 +110,7 @@ Installation makes the Skills available globally. It does not configure or modif
 
 The legacy migration instruction is intentionally explicit: without it, the removed `$ship-feature` controller could remain discoverable beside `$ai-workflow`. The local runner exercises this staged, recoverable migration; installation from a public commit is still a separate release gate.
 
-For an existing USER installation, first review and pin the new complete source set, stage all twelve Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
+For an existing USER installation, first review and pin the new complete source set, stage all thirteen Skills in a temporary directory and validate them together. Inventory the existing installed directories and their source provenance. Ask the user to approve the exact set of known Workflow Skill directories to move to a recoverable backup outside the active USER skills directory. Leave unrelated Skills and unknown conflicting directories untouched. With that backup in place, use the clean-install preflight and promote the complete staged set. If promotion or validation fails, restore the prior set and preserve the backup. Keep the old installation until staging succeeds. Provider-specific live installation/restart evidence remains a separate release check.
 
 ## Choose your starting point
 
@@ -121,11 +122,51 @@ This is my Home Repo. Register api at ../api (example/api) and web at ../web (ex
 Keep project-specific instructions, verification and trackers in those checkouts.
 ```
 
-Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for the format. Start a session in Home and name the project, for example `$ai-workflow Add a health endpoint to api`. The controller checks the local checkout against its GitHub identity, then loads relevant instructions. For a cross-project feature, explicitly name every affected project in one session, for example `$ai-workflow Add OAuth to api and web`. The controller resolves both setup identities, routes a multi-project specification to Home and each ticket to its affected tracker (Home for multi-project tickets), and records fully qualified Issue identities. One controller retains repository-specific workspaces, progress, verification and review. Review an available repository independently while other safe work continues where the harness supports it. See [cross-repository workflow](skills/ai-workflow/references/multi-repository.md). Project conventions override Home defaults. Safety restrictions always apply together. Missing or conflicting evidence stops the workflow before writes.
+Review the `## Other Repos` pointers in Home's `AGENTS.md` before applying. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for the format. Start a session in Home and name the project, for example `$ai-workflow Add a health endpoint to api`. The controller checks the current Home permission before entering the selected checkout, verifies its GitHub identity, and loads relevant instructions. A Root Home can select a nested Service using registered aliases such as `project/api`. Each Project Home independently owns its Service permissions, so the same leaf decision is resolved when starting there directly. Missing decisions default to Deny before target access. Route resolution does not extend the current Session's effective capabilities; a nested target may require a new explicitly approved Session configuration. For a cross-project feature, explicitly name every affected project in one session, for example `$ai-workflow Add OAuth to api and web`. The controller resolves both setup identities, routes each single-repository specification or ticket to its target, and any multi-project scope to the deepest verified common Home, and records fully qualified Issue identities. One controller retains repository-specific workspaces, progress, verification and review. Review an available repository independently while other safe work continues where the harness supports it. See [cross-repository workflow](skills/ai-workflow/references/multi-repository.md). Service conventions override the applicable nearest Project Home and outer Home defaults. Safety restrictions always apply together. Missing or conflicting evidence stops the workflow before writes.
+
+## Configure Home Repository permissions
+
+When you run `$setup-matt-pocock-skills` from a Home repository, it first completes or confirms the compatible core Setup, then delegates to [`$setup-home-repo-permissions`](skills/setup-home-repo-permissions/SKILL.md). Review and approve the permission plan separately. A compatible standalone Setup stops after its normal core validation. You can also invoke the permission Skill directly from a Home repository. Review the registered aliases and approve each needed access decision. The setup previews the tracked `.agents/permissions.toml`, ignored `.codex/config.toml`, and any ignore change before applying. A missing decision defaults to Deny. All non-Deny targets are identity-checked. Denied targets are never inspected during permission setup.
+
+The setup supports five cumulative levels: Deny, Read, Write, Develop and Full. Write permits ordinary file and approved test writes while protecting known Git metadata. Develop permits gated local Git operations, and Full permits separately approved remote delivery. A named permission profile requests exact read, deny and write paths on supported Codex CLI versions. Legacy read-only mode reports its Deny-read and elevated-write limitations. Use the Skill's --check helper for read-only policy decisions; it cannot establish actual runtime access or waive Gates. A new trusted session and runtime verification are required before claiming effective protection. Host policy and applicable workflow gates still govern all operations.
+
+The same permission setup manages common sensitive paths, explicit file exceptions, shared network domains and tool decisions. Network access is disabled with an empty allowlist. A nonempty allowlist generates a supported named-profile network proxy setting and specific domain rules. The policy queries --check-network, --check-tool and --check-sensitive report decisions for a concrete host, tool or repository-relative path. Actual proxy, sandbox and tool enforcement still require runtime verification. An allowed host does not grant a repository remote-delivery capability or replace the Delivery Gate; shell and connector enforcement cannot be inferred from the network allowlist. A matching deny glob may block a narrow approved exception, and older sandbox modes cannot enforce per-path deny or domain filtering.
+
+Permission Setup previews a machine-local, ignored runtime manifest and SessionStart hook. Review and trust that exact hook through Codex's Hooks settings, then start a new Session. The hook reports launch Home settings drift without scanning repositories. Use the selected-route `check_permissions.py <launch-home> --target project/api --action write` helper for read-only operation checks. Known conflicts block only the affected scope. Matched configuration remains unverified runtime enforcement, and all applicable Gates still govern operations. To request a local grant for an already approved nested Service, preview `setup_permissions.py <root-home> --include-route project/api`, then explicitly approve its exact plan and start a new Session. The Project Home owns the Service decision, and shared network/tool permissions are conservatively intersected with the other enrolled Homes.
+
+Full Workflow checks operation-specific permissions for each selected repository and tracker destination before existing Gates and side effects. A Home tracker destination can be used without selecting its product files for writing. Full is required for managed repository push/PR delivery. Permission Setup previews a narrow write rule for the ignored launch Home checkpoint directory `.agents/runs/`; actual checkpoint writes need the existing exact Workspace authority and host capability. See [Full Workflow operation permissions](skills/ai-workflow/references/home-permissions.md).
+
+Run the Home permission acceptance harness with disposable Git repositories and
+the installed Codex CLI when checking a release candidate:
+
+```bash
+python3 -B evals/home_permissions_e2e.py --output /tmp/home-permissions-evidence.json
+```
+
+The harness stages the bundled Skills into an isolated Codex scope, exercises
+the original twenty Home permission acceptance IDs, probes real command
+sandboxes, and uses a loopback scripted Responses provider to check actual
+SessionStart trust and command behavior when supported. It never contacts
+GitHub or copies account credentials. The JSON report distinguishes local
+guard, sandbox, scripted Session, live conversation and remote evidence.
+Use `--require-live` to fail when required live or platform evidence is still
+pending or limited. See [the Home permission integration matrix](evals/integration-matrix.md#home-permissions-v030-acceptance).
+
+Machine-local tool runtimes may need exact canonical read paths in addition to
+an Allow decision, especially on macOS when a system launcher is unavailable.
+Preview those paths with `--tool-runtime-read <tool> <absolute-canonical-path>`
+under the existing permission Setup approval. The generated grant stays local,
+requests reads only and never certifies actual executable access. For a managed
+Develop or Full target that needs its ignored local checkpoint, separately
+preview `--allow-target-checkpoint <verified-selector>`. Permission Setup does
+not create the target directory or change its ignore policy. See the
+[local runtime grant procedure](skills/setup-home-repo-permissions/SKILL.md#machine-local-tool-runtime-reads-and-target-checkpoints).
+
+Re-run Home permission setup when navigation or approved decisions change. The preview identifies only changed repository and shared permission decisions, and a no-op leaves files and receipts untouched. A successful durable apply produces a separate ignored `.agents/setup/home-permissions-receipt.json`; use the shared setup receipt validator with that exact path and approved plan token to check evidence before configuration handoff.
 
 ## Upgrade an existing project
 
-After updating Skills, start the workflow normally. Preflight validates the current checkout without writing files. Compatible projects keep their settings and require no setup action. A stale checkpoint never restores approval.
+After updating Skills, start the workflow normally. Preflight validates the current checkout without writing files. Compatible core settings stay unchanged. When you explicitly rerun Setup from a Home repository, the separate permission stage checks only its relevant delta; a no-op leaves both receipts untouched. A stale checkpoint never restores approval.
 
 If validation reports a missing capability or an obsolete generated GitHub tracker rule, explicitly invoke `$setup-matt-pocock-skills` in that checkout and request migration. Review only the missing or incomplete parts. Keep the existing tracker identity, domain notes and project restrictions. Known legacy serial-dispatch and unqualified-reference instructions are updated only through an approved migration preview; custom restrictions remain intact. A remote conflict requires a decision before migration. See [upgrade checks](skills/setup-matt-pocock-skills/SKILL.md#upgrade-checks).
 
@@ -137,7 +178,7 @@ In each repository, explicitly run:
 $setup-matt-pocock-skills
 ```
 
-Setup discovers project capabilities, workspace safety constraints and the complete verification command. It includes `.agents/project-contract.md` in the same preview, bound to the approved plan via `--contract-file <draft-path>`. Changing this shared Contract requires Setup Confirmation, bootstrap Workspace approval and Contract Persistence approval. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for exact commands.
+Setup discovers project capabilities, workspace safety constraints and the complete verification command. It includes `.agents/project-contract.md` in the same preview, bound to the approved plan via `--contract-file <draft-path>`. Changing this shared Contract requires Setup Confirmation, bootstrap Workspace approval and Contract Persistence approval. See the [Setup procedure](skills/setup-matt-pocock-skills/SKILL.md) for exact commands and the Home-only permission handoff. Core Setup approval never authorizes the delegated permission stage.
 
 The setup Skill inspects remotes, repository instructions, domain docs, and ADRs; previews the preserved-content `.gitignore` rule for `.agents/setup/`, `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and bounded `AGENTS.md`/`CLAUDE.md` changes; then waits for confirmation before writing. The preview emits a plan token, and apply refuses any changed file set, content, option, or fetch/push remote until the new diff is approved. The ignore rule is part of that exact approved file set and is never written silently to `.git/info/exclude`. Setup asks Git in an isolated temporary repository, with relevant nested `.agents` ignore files mirrored, to verify the proposed `.gitignore` effectively ignores the receipt. A later root negation is repaired in the preview; an incompatible lower-level negation stops before any repository write. Apply repeats the check before writing. Setup validates and shows the diff but never commits or pushes.
 

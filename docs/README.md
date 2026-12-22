@@ -131,7 +131,7 @@ Grill 釐清預期行為。Agent 先查程式碼和文件，遇到影響結果�
 
 ## 跨專案的 Spec 和 Ticket 放在哪裡？
 
-Matt Pocock 在[公開回覆](https://x.com/mattpocockuk/status/2120274646348030270)中說明，跨專案 Issue 放在 Home Repo。他的 [Home Repo 指南](https://www.aihero.dev/the-home-repo-pattern)也保留各專案自己的 Issue Tracker。本專案將這項原則分別套用到 Spec 和每一張 Ticket。
+Matt Pocock 在[公開回覆](https://x.com/mattpocockuk/status/2120274646348030270)中說明，跨專案 Issue 放在 Home Repo。他的 [Home Repo 指南](https://www.aihero.dev/the-home-repo-pattern)也保留各專案自己的 Issue Tracker。本專案將這項原則分別套用到 Spec 和每一張 Ticket。多層 Home 採用經驗證的最小共同 Home 歸屬，例如從 Root Home 修改同一 Project Home 的 API 與前端時，跨 Repo 的 Issue 放在該 Project Home。
 
 | 工作項目 | Issue 歸屬 | 判斷依據 |
 |---|---|---|

@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import json
 import re
+import sys
 from pathlib import Path
 
 from configure_repository import (
@@ -121,6 +122,14 @@ def validate_hunks(mutation: dict[str, object], path: str, current: str) -> None
 
 
 def validate_receipt(root: Path, receipt_path: Path, expected_plan_token: str | None) -> int:
+    if receipt_path == root / ".agents/setup/home-permissions-receipt.json":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
+                                "setup-home-repo-permissions" / "scripts"))
+        from permissions_receipt import validate_receipt as validate_permissions_receipt
+        try:
+            return validate_permissions_receipt(root, receipt_path, expected_plan_token)
+        except SetupError as error:
+            raise ReceiptError(str(error)) from error
     try:
         receipt = require_mapping(json.loads(receipt_path.read_text(encoding="utf-8")), "receipt")
     except (OSError, json.JSONDecodeError) as error:

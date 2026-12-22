@@ -13,6 +13,28 @@ RESOURCES = {
     "sharedHarness": "../ai-workflow/references/harness.md",
     "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
 }
+HOME_PERMISSION_POLICY = {
+    "helper": 'scripts/permission_guard.py',
+    "sharedGuard": '../ai-workflow/scripts/permission_guard.py',
+    "configurationCheck": '../setup-home-repo-permissions/scripts/check_permissions.py',
+    "primaryScope": 'one-explicit-verified-target',
+    "contextScope": 'explicit-read-only-targets',
+    "authorization": 'existing-execution-plan',
+    "operations": {
+        "read-repository": "read-repository",
+        "read-context": "read-repository",
+        "check-execution-plan": "commit-ticket",
+        "write-repository": "write-repository",
+        "test-repository": "test-repository",
+        "create-or-switch-branch": "create-or-switch-feature-branch",
+        "create-or-switch-worktree": "create-or-switch-feature-worktree",
+        "configure-checkpoint-ignore": "configure-checkpoint-ignore",
+        "write-run-checkpoint": "write-run-checkpoint",
+        "stage-local-commit": "stage-ticket",
+        "commit-local": "commit-ticket",
+        "write-project-knowledge": "write-project-knowledge",
+    },
+}
 METHODS = {
     "grill": ["grill-with-docs"],
     "implementation": ["implement", "tdd"],
@@ -20,6 +42,7 @@ METHODS = {
 }
 EXPECTED = {
     **RESOURCES,
+    "homePermissionPolicy": HOME_PERMISSION_POLICY,
     "stageSkills": METHODS,
     "states": [
         "preflight", "grill", "execution-plan-gate", "workspace", "parallel-work",
@@ -57,6 +80,10 @@ def validate(skills: Path) -> None:
     for resource in RESOURCES.values():
         if not (controller / resource).is_file():
             raise ValueError(f"missing fast-workflow dependency {resource}")
+    for field in ("helper", "sharedGuard", "configurationCheck"):
+        resource = HOME_PERMISSION_POLICY[field]
+        if not (controller / resource).is_file():
+            raise ValueError(f"missing Fast Home permission dependency {resource}")
     if not (controller / EXPECTED["retryPolicy"]["helper"]).is_file():
         raise ValueError("missing shared retry helper")
     required = {"fast-workflow", "grilling", "domain-modeling", "setup-matt-pocock-skills"}
