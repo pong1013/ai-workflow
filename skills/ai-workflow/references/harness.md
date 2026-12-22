@@ -4,7 +4,9 @@ Internal reference for controllers. Use only the requested operation on the cont
 
 ## Contract
 
-Read applicable repository instructions, executable tooling, CI, docs and Git configuration. Record observed commands separately from project policy. Identify the complete verification entry point, focused checks, workspace restrictions and delivery constraints. Return missing or contradictory evidence to the controller. Discovery is read-only.
+Read applicable repository instructions, executable tooling, CI, docs and Git configuration. Interpret natural-language project policy in AGENTS.md regardless of heading names, layout or wording. Cross-check the actual command definitions, repository documentation, CI jobs and Git identity and workspace evidence. Do not infer complete verification from a focused test, an unexplained CI step, or a familiar build tool. Record observed commands separately from project policy, including the complete verification entry point, focused checks, workspace restrictions and delivery constraints.
+
+Run the read-only [project policy discovery helper](../../setup-matt-pocock-skills/scripts/discover_project_policy.py) with the exact checkout root. It reports explicit command declarations, restrictions and the inspected sources, and detects concrete competing verification declarations or missing build targets. It supports a valid legacy Project Contract during migration; if both sources specify conflicting complete checks, stop. The helper does not interpret arbitrary Markdown semantics, execute commands, or establish effective permissions. Interpret context and source evidence yourself; do not force a fixed file template or disregard project-specific restrictions that the helper cannot classify. If necessary information or executable evidence is uncertain, missing or contradictory, report the affected sources and request clarification before continuing. Do not silently select a weaker verification command. Discovery is read-only.
 
 ## Workspace
 

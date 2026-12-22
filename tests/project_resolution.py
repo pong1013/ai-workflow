@@ -51,6 +51,184 @@ class ProjectResolution(unittest.TestCase):
         self.assertEqual(selected["root"], str(self.api))
         self.assertEqual(selected["repository"], "example/api")
 
+    def policy_fixture(self, complete="make verify", include_complete=True):
+        agents = self.api / "AGENTS.md"
+        instructions = "\n## Engineering practices\n"
+        if include_complete:
+            instructions += f"Run `{complete}` for complete verification.\n"
+        instructions += (
+            "For focused tests run `make unit`.\n"
+            "## Project-specific restrictions\n"
+            "- Never modify generated schema files.\n"
+        )
+        agents.write_text(agents.read_text() + instructions)
+        (self.api / "Makefile").write_text("verify:\n\t@true\nunit:\n\t@true\n")
+        (self.api / "README.md").write_text(
+            "# Development\n\nRun `make verify` for complete verification.\n"
+        )
+        workflows = self.api / ".github/workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "verify.yml").write_text(
+            "name: Verify\non: [push]\njobs:\n  verify:\n"
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: make verify\n"
+        )
+        return self.api / ".agents/project-contract.md"
+
+    def discover_policy(self, success=True):
+        result = self.cli("discover_project_policy.py", self.api, success=success)
+        return json.loads(result) if success else result
+
+    def test_agents_policy_is_discovered_without_standalone_contract(self):
+        self.policy_fixture().unlink()
+        before = self.snapshot()
+        policy = self.discover_policy()
+        self.assertEqual(policy["completeVerification"], "make verify")
+        self.assertIn("make unit", policy["focusedVerification"])
+        self.assertIn("Never modify generated schema files.", policy["restrictions"])
+        evidence = json.dumps(policy["sources"])
+        for path in ("AGENTS.md", "Makefile", "README.md", "verify.yml", "git"):
+            self.assertIn(path, evidence, path)
+        self.cli("validate_setup.py", self.api, "--require-contract", "--require-github",
+                 "--remote-name", "origin")
+        selected = json.loads(self.cli("resolve_project.py", self.api))
+        self.assertEqual(selected["mode"], "standalone")
+        self.assertEqual(selected["repository"], "example/api")
+        self.assertEqual(before, self.snapshot())
+
+    def test_project_policy_does_not_depend_on_named_markdown_sections(self):
+        self.policy_fixture().unlink()
+        agents = self.api / "AGENTS.md"
+        contents = agents.read_text().split("\n## Engineering practices\n", 1)[0]
+        agents.write_text(contents + (
+            "\nBefore handing off, execute make verify.\n"
+            "For targeted checks execute make unit.\n"
+            "Never modify generated schema files.\n"
+        ))
+        before = self.snapshot()
+        policy = self.discover_policy()
+        self.assertEqual(policy["completeVerification"], "make verify")
+        self.assertIn("make unit", policy["focusedVerification"])
+        self.assertIn("Never modify generated schema files.", policy["restrictions"])
+        self.assertEqual(before, self.snapshot())
+
+    def assert_policy_blocked(self, *details):
+        before = self.snapshot()
+        error = self.discover_policy(success=False)
+        for detail in details:
+            self.assertIn(detail, error)
+        self.cli("validate_setup.py", self.api, "--require-contract", "--require-github",
+                 "--remote-name", "origin", success=False)
+        self.cli("resolve_project.py", self.api, success=False)
+        self.assertEqual(before, self.snapshot())
+
+    def test_focused_test_cannot_replace_missing_complete_verification(self):
+        self.policy_fixture(include_complete=False).unlink()
+        self.assert_policy_blocked("AGENTS.md")
+
+    def test_genuine_conflict_between_agents_and_legacy_contract_blocks(self):
+        contract = self.policy_fixture()
+        contract.write_text(contract.read_text().replace("make verify", "make unit"))
+        self.assert_policy_blocked("AGENTS.md", "project-contract.md", "make verify", "make unit")
+
+    def test_complete_verification_disagrees_with_repository_documentation(self):
+        self.policy_fixture().unlink()
+        (self.api / "README.md").write_text(
+            "# Developing\n\nRun `make unit` for complete verification.\n"
+        )
+        self.assert_policy_blocked("AGENTS.md", "README.md", "make verify", "make unit")
+
+    def test_complete_verification_disagrees_with_ci(self):
+        self.policy_fixture().unlink()
+        workflow = self.api / ".github/workflows/verify.yml"
+        workflow.write_text(workflow.read_text().replace("make verify", "make unit"))
+        self.assert_policy_blocked("verify.yml", "make verify", "make unit")
+
+    def test_complete_verification_target_does_not_exist_in_build_tool(self):
+        self.policy_fixture().unlink()
+        (self.api / "Makefile").write_text("unit:\n\t@true\n")
+        self.assert_policy_blocked("Makefile", "make verify")
+
+    def test_legacy_policy_cannot_silently_ignore_explicit_conflicting_docs(self):
+        (self.api / "README.md").write_text(
+            "# Development\n\nRun `make unit` for complete verification.\n"
+        )
+        self.assert_policy_blocked("project-contract.md", "README.md", "make verify", "make unit")
+
+    def test_focused_ci_workflow_does_not_conflict_with_full_verification(self):
+        self.policy_fixture().unlink()
+        (self.api / ".github/workflows/unit-tests.yml").write_text(
+            "name: Unit tests\non: [push]\njobs:\n  unit:\n"
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: make unit\n"
+        )
+        (self.api / ".github/workflows/tests.yml").write_text(
+            "name: Tests\non: [push]\njobs:\n  tests:\n"
+            "    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"
+        )
+        before = self.snapshot()
+        self.assertEqual(self.discover_policy()["completeVerification"], "make verify")
+        self.cli("resolve_project.py", self.api)
+        self.assertEqual(before, self.snapshot())
+
+    def test_prohibited_focused_verification_cannot_be_selected(self):
+        self.policy_fixture().unlink()
+        agents = self.api / "AGENTS.md"
+        agents.write_text(agents.read_text() + "Never run `make unit`.\n")
+        self.assert_policy_blocked("AGENTS.md", "make unit")
+
+    def test_legacy_build_target_is_checked_when_build_information_exists(self):
+        (self.api / "Makefile").write_text("unit:\n\t@true\n")
+        self.assert_policy_blocked("Makefile", "make verify")
+
+    def test_legacy_complete_verification_is_scoped_to_verification_section(self):
+        contract = self.api / ".agents/project-contract.md"
+        text = contract.read_text()
+        contract.write_text(text.replace(
+            "## Verification\n", "## Notes\n- Complete verification: make unit\n\n## Verification\n", 1
+        ))
+        before = self.snapshot()
+        self.assertEqual(self.discover_policy()["completeVerification"], "make verify")
+        self.assertEqual(before, self.snapshot())
+
+    def test_package_script_arguments_do_not_change_declared_script_name(self):
+        initial = "npm test -- --runInBand"
+        self.policy_fixture(complete=initial).unlink()
+        agents = self.api / "AGENTS.md"
+        instructions = agents.read_text()
+        workflow = self.api / ".github/workflows/verify.yml"
+        original_workflow = workflow.read_text()
+        (self.api / "package.json").write_text('{"scripts": {"test": "jest", "verify": "jest"}}')
+        for command in (initial, "npm run verify -- --coverage"):
+            with self.subTest(command=command):
+                agents.write_text(instructions.replace(initial, command))
+                (self.api / "README.md").write_text(
+                    f"# Test\nRun `{command}` for complete verification.\n"
+                )
+                workflow.write_text(original_workflow.replace("make verify", command))
+                before = self.snapshot()
+                self.assertEqual(self.discover_policy()["completeVerification"], command)
+                self.cli("resolve_project.py", self.api)
+                self.assertEqual(before, self.snapshot())
+
+    def test_invalid_package_script_definition_reports_concrete_evidence(self):
+        self.policy_fixture(complete="npm test").unlink()
+        (self.api / "README.md").write_text("# Test\nRun `npm test` for complete verification.\n")
+        workflow = self.api / ".github/workflows/verify.yml"
+        workflow.write_text(workflow.read_text().replace("make verify", "npm test"))
+        for package in ("[]", '{"scripts": null}'):
+            with self.subTest(package=package):
+                (self.api / "package.json").write_text(package)
+                self.assert_policy_blocked("package.json")
+
+    def test_legacy_contract_remains_valid_without_new_agents_policy(self):
+        before = self.snapshot()
+        policy = self.discover_policy()
+        self.assertEqual(policy["completeVerification"], "make verify")
+        self.assertIn(".agents/project-contract.md", json.dumps(policy["sources"]))
+        self.cli("validate_setup.py", self.api, "--require-contract", "--require-github",
+                 "--remote-name", "origin")
+        self.cli("resolve_project.py", self.api)
+        self.assertEqual(before, self.snapshot())
+
     def permission_handoff(self, root, *args, success=True):
         result = self.cli("setup_permissions_handoff.py", root, *args, success=success)
         return json.loads(result) if success else result

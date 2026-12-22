@@ -5,14 +5,16 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+from discover_project_policy import discover
 
 from configure_repository import (
     SetupError,
-    CONTRACT_PATH,
     SECRET_PATTERNS,
-    ensure_safe_target,
-    read_contract,
     gitignore_ignores_receipt,
     git_remote_urls,
     github_repository,
@@ -67,15 +69,15 @@ def main() -> None:
     parser.add_argument("repository", type=Path)
     parser.add_argument("--require-github", action="store_true")
     parser.add_argument("--remote-name")
-    parser.add_argument("--require-contract", action="store_true")
+    parser.add_argument("--require-contract", action="store_true",
+                        help="require complete project policy (AGENTS.md or legacy Contract)")
     args = parser.parse_args()
 
     root = args.repository.resolve()
     errors: list[str] = []
     if args.require_contract:
         try:
-            ensure_safe_target(root, root / CONTRACT_PATH)
-            read_contract(root / CONTRACT_PATH)
+            discover(root)
         except (SetupError, OSError, ValueError) as error:
             errors.append(str(error))
     tracker_path = root / "docs" / "agents" / "issue-tracker.md"
