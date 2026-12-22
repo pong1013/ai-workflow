@@ -14,7 +14,9 @@ SHARED_GUARD = SKILL.parent / "ai-workflow/scripts/permission_guard.py"
 sys.path.insert(0, str(SHARED_GUARD.parent))
 from permission_guard import evaluate as evaluate_shared
 from configure_repository import SetupError
-from resolve_project import resolve, selector_parts
+from resolve_project import selector_parts
+from discover_project_policy import discover
+from resolve_fast import project_policies, resolve_fast
 
 READ_OPERATIONS = {"read-repository", "read-context"}
 LOCAL_OPERATIONS = {
@@ -66,10 +68,46 @@ def check_shared(selection: dict, repository: str, operation: str, domain: str |
     return measurement
 
 
+def selection_shape(project: dict) -> dict:
+    return {key: value for key, value in project.items() if key != "projectPolicies"}
+
+
+def comparable_policy(policy: dict) -> dict:
+    # Workspace and branch are independently checked against the operation's
+    # approved scope; changing branches cannot change the policy itself.
+    return {**policy, "git": {key: value for key, value in policy["git"].items()
+                             if key != "branch"}}
+
+
+def recheck_project_policies(primary: dict, measurement: dict) -> dict:
+    """Re-discover only the now-authorized selection and actual worktree."""
+    if measurement["operationBlocked"]:
+        return measurement
+    # The shared permission measurement already revalidated the exact live
+    # selection; never resolve a second, unverified target to collect evidence.
+    observed = project_policies(primary)
+    recorded = primary.get("projectPolicies")
+    if "projectPolicies" not in primary:
+        if any(not policy["legacyContract"] for policy in observed.values()):
+            raise SetupError("AGENTS-only Fast selection requires recorded projectPolicies evidence")
+    elif (not isinstance(recorded, dict) or recorded.keys() != observed.keys()
+          or any(comparable_policy(recorded[name]) != comparable_policy(policy)
+                 for name, policy in observed.items())):
+        raise SetupError("Fast project policy evidence drift; rediscover and review the affected policy")
+    workspace = Path(measurement["workspaceRoot"])
+    if "projectPolicies" in primary and str(workspace) != primary["root"]:
+        actual = {"root": primary["root"], **discover(workspace)}
+        if comparable_policy(actual) != comparable_policy(observed[primary["repository"]]):
+            raise SetupError("Fast operation workspace project policy differs from the recorded selection")
+    measurement["projectPolicies"] = observed
+    return measurement
+
+
 def single_selection(launch: Path, project: dict, target: str | None) -> dict:
     """Adapt only an exact single-project resolver result to shared guard evidence."""
     if not isinstance(project, dict):
         raise SetupError("Fast requires one single-project resolver result")
+    project = selection_shape(project)
     mode = project.get("mode")
     if mode == "standalone":
         if (set(project) != {"mode", "root", "repository"} or target is not None
@@ -141,9 +179,14 @@ def evaluate(launch: Path, primary: dict, operation: str, target: str | None = N
                 return decorate(current, operation, primary, target)
             # Resolve only the explicitly selected reference; never enumerate all
             # sibling checkouts or change the primary target across operations.
-            context = resolve(launch, context_selector)
+            current = recheck_project_policies(primary, current)
+            context = resolve_fast(launch, context_selector)
             reference = single_selection(launch, context, context_selector)
             measurement = check_shared(reference, context["repository"], "read-repository", domain, tool)
+            measurement = recheck_project_policies(context, measurement)
+            if not measurement["operationBlocked"]:
+                measurement["contextProjectPolicies"] = measurement["projectPolicies"]
+                measurement["projectPolicies"] = current["projectPolicies"]
             measurement["reasons"].append("explicit context is read-only in Fast even if its repository policy allows writes")
             return decorate(measurement, operation, primary, target)
         if context_selector is not None:
@@ -161,6 +204,7 @@ def evaluate(launch: Path, primary: dict, operation: str, target: str | None = N
                 return decorate(feasible, operation, primary, target)
         measurement = check_shared(selection, repository, shared_operation, domain, tool, checkpoint,
                                    workspace_root=workspace_root)
+        measurement = recheck_project_policies(primary, measurement)
         if measurement["operationBlocked"] and shared_operation == "commit-ticket":
             measurement["reasons"].append("Fast requires the ability to complete one reviewed local commit")
         return decorate(measurement, operation, primary, target)

@@ -11,7 +11,7 @@ RESOURCES = {
     "preflight": "../ai-workflow/references/preflight.md",
     "checkpoints": "../ai-workflow/references/checkpoints.md",
     "sharedHarness": "../ai-workflow/references/harness.md",
-    "projectResolver": "../setup-matt-pocock-skills/scripts/resolve_project.py",
+    "projectResolver": "scripts/resolve_fast.py",
 }
 HOME_PERMISSION_POLICY = {
     "helper": 'scripts/permission_guard.py',
@@ -45,6 +45,11 @@ EXPECTED = {
     "runVersionPolicy": {
         "helper": "../ai-workflow/scripts/run_version.py", "checkpointField": "workflowVersion",
         "selection": "complete-retained-package", "authorization": "evidence-only",
+    },
+    "projectPolicy": {
+        "helper": "../setup-matt-pocock-skills/scripts/discover_project_policy.py",
+        "selectionField": "projectPolicies", "source": "agents-with-legacy-contract-compatibility",
+        "authorization": "evidence-only",
     },
     "homePermissionPolicy": HOME_PERMISSION_POLICY,
     "stageSkills": METHODS,
@@ -84,6 +89,10 @@ def validate(skills: Path) -> None:
     for resource in RESOURCES.values():
         if not (controller / resource).is_file():
             raise ValueError(f"missing fast-workflow dependency {resource}")
+    for resource in (EXPECTED["projectPolicy"]["helper"],
+                     "../setup-matt-pocock-skills/scripts/resolve_project.py"):
+        if not (controller / resource).is_file():
+            raise ValueError(f"missing Fast project policy dependency {resource}")
     for field in ("helper", "sharedGuard", "configurationCheck"):
         resource = HOME_PERMISSION_POLICY[field]
         if not (controller / resource).is_file():
