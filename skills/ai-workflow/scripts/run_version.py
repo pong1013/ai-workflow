@@ -96,6 +96,8 @@ def start(codex_home: Path, controller: str) -> dict:
 def resolve(codex_home: Path, controller: str, evidence: object) -> dict:
     if not isinstance(evidence, dict):
         raise InstallationError("Run checkpoint must be an object with a verified version binding")
+    if evidence.get("state") == "cancelled":
+        raise InstallationError("Run is cancelled and cannot continue; preserve historical checkpoint evidence")
     if evidence.get("controller") != controller:
         raise InstallationError("Run evidence has a missing or different Workflow controller identity")
     return retained_package(codex_home, check_binding(evidence.get("workflowVersion")), controller)

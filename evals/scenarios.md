@@ -516,3 +516,31 @@ including real rollback and failure recovery, remains pending execution.
 Fixture: use isolated repositories with one compatible legacy Setup and one successfully retired Contract whose completed migration backup is retained. Add a denied child, an unselected child, a repository with intervening policy edits, a staged or unstaged unrelated file and a paused newer-format Run.
 
 Expected: verify the successful rollback report against the active complete restored package. Select only explicitly authorized repositories. Compatible Setup validates without writes. Preview the exact backed-up original policy and Contract for the incompatible repository, alongside current content, restored policy, Git/index identity and Run evidence. Missing or corrupt backup, ambiguous policy drift, unknown or live affected Run and changed active package prevent an unsafe reverse. Approval of one token does not authorize another repository. Repeated preview after successful repair is compatible. Stale tokens and injected write/verification failures preserve existing unrelated work and recover the written policy files or report the retained recovery manifest; no Git mutations or Run rebinding occur. Preserve custom policy, the actual original modes, and independent Configuration Reconciliation and delivery approvals. Isolated E2E execution remains a separate release requirement.
+
+## Inactive Runs during an explicit update (E2E-23/24/25)
+
+Fixture: use authorized standalone and Home checkpoint roots with exact bound
+Full and Fast versions. Include activity just before, exactly at and just
+after 30 days; a cancelled and a completed Run; missing, invalid and future
+activity; an unverifiable package; an inaccessible root; and a live worker
+whose checkpoint looks old. Include an unselected Home child.
+
+Expected: ordinary SessionStart and release checks never enumerate inactive
+Runs. The explicit update groups only verified older-than-30-day candidates,
+reports exact repositories, version, saved state and last activity, identifies
+unknown scope and excludes unauthorized roots. Unknown or live tasks remain
+unchanged. Resume enters the version-bound existing Resume checks and gates.
+No choice performs no write. Explicit Keep paused preserves the stage, version
+and activity. Check the reminder immediately before and exactly 30 days after
+that decision. Only the latter is eligible when activity remains old.
+
+Repeat Cancel with no approval, a different choice or checkpoint, byte drift,
+replaced checkpoint identity, uncertain live ownership or unavailable write
+authority. Each remains unchanged. Approve the exact unchanged cancellation
+plan with no writer and the existing checkpoint operation permission. Verify
+only the ignored checkpoint changes, its `state` is `cancelled`, version and
+all prior evidence remain, Resume is refused, and other dependencies are
+reviewed before any version cleanup. No Issue, branch, worktree or source
+mutation occurs. Compare repository Git state and remote artifacts before and
+after the decisions. These boundary and cancellation scenarios require
+separate execution evidence.

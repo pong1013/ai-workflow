@@ -164,6 +164,15 @@ and preserves all retained packages. Restart Codex for new Runs to use the
 activated version. Existing Runs retain their original package bindings, and
 any required Repository Migration needs its own review and approval.
 
+During an explicit update, authorized Run checkpoints with verified activity
+older than 30 days appear together for Resume, Keep paused, or Cancel. Resume
+follows the existing safety gates. Keep paused suppresses reminders for 30
+days after its approved decision. Cancel requires explicit approval of the
+exact checkpoint-only action and preserves its version, workspaces, GitHub
+artifacts, code and approval history. No choice leaves the Run unchanged.
+Routine SessionStart does not report inactive Runs. See the
+[inactive Run review](skills/update-ai-workflow/SKILL.md#review-inactive-runs-during-an-update).
+
 To roll back, explicitly invoke `$update-ai-workflow` and request restoration of
 the previous stable Workflow release. The [rollback procedure](skills/update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release)
 verifies official release history and the exact complete release package, previews
@@ -172,7 +181,7 @@ before activation. It preserves existing Run bindings and repository work, inclu
 worktrees and committed changes. Any [reverse Migration](skills/ai-workflow/references/reverse-migration.md) needs its own repository
 review and approval. The retained repair helper checks the actual restored package against explicitly authorized repositories and uses completed forward Migration backups for exact, independently approved reversals. Restart Codex after verified activation. If the restored
 release predates version-aware tooling, use the original retained paths for bound
-Runs and the trusted retained update helper for lifecycle status and recovery.
+Runs and the trusted retained update helper for lifecycle status and recovery. Use the retained cancellation-aware entry helper for Resume checks before loading older controllers.
 
 ## Choose your starting point
 

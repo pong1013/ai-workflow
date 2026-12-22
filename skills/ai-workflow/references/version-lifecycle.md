@@ -73,6 +73,15 @@ and delay incompatible migration while an active or paused Run depends on the
 repository. A required repair blocks new development in that repository through
 the active package’s normal [preflight](preflight.md).
 
+Only explicit updates collect eligible inactive Run reminders from independently
+verified authorized checkpoint roots. The [update review](../../update-ai-workflow/SKILL.md#review-inactive-runs-during-an-update)
+requires actual UTC recorded activity older than 30 days and verified version
+identity. Keep paused and Cancel use independent checkpoint-only approvals;
+Resume enters its existing retained controller's safety gate. A cancelled Run
+retains its original binding and historical approval evidence. Check other Run
+dependencies again after cancellation; this procedure does not remove versions.
+SessionStart and routine release discovery never run the inactivity review.
+
 ## Roll back a managed installation
 
 Invoke the explicit [rollback procedure](../../update-ai-workflow/SKILL.md#roll-back-to-the-previous-stable-release)
@@ -90,7 +99,7 @@ verified prior backup, staged activation and failure recovery as an update.
 After successful activation verify the resulting package and restart Codex.
 Retain all packages and original Run bindings. If the restored version predates
 version-aware lifecycle tooling, use its newer trusted retained helper for status
-and the original retained controller and helper for an existing bound Run.
+and the original retained controller and helper for an existing nonterminal bound Run. Preserve the most recent verified cancellation-aware Run version helper for initial checkpoint checks after rollback, before interpreting an older package or reconstructing from an artifact. Report this retained path in rollback guidance.
 Repository policy and compatibility repair require independent review and approval;
 rollback leaves all repository changes and user work in place.
 
@@ -112,7 +121,7 @@ For an active or paused Run, resolve the existing checkpoint before reading any 
 python3 -B <trusted-version-helper>/run_version.py resolve --codex-home <home> --controller ai-workflow --checkpoint <checkpoint>
 ```
 
-Use `fast-workflow` for its corresponding checkpoint. Resolution verifies the recorded exact package and complete file inventory, regardless of the currently active version. Never substitute the current version if the checkpoint binding is absent, unknown or inconsistent. Stop affected operations and recover the independently proven original package or resolve the compatibility issue explicitly. A package without the version-binding protocol cannot be selected by this helper. Do not automatically retrofit a legacy Run.
+Use `fast-workflow` for its corresponding checkpoint. Use the current trusted cancellation-aware helper, or the verified retained cancellation-aware helper after rollback to an older package, for initial resolution of the original exact checkpoint. A cancelled Run cannot be resumed or reconstructed through any historical controller. Do not drop `state` or use bare binding evidence to bypass this check. Resolution verifies the recorded exact package and complete file inventory, regardless of the currently active version. Never substitute the current version if the checkpoint binding is absent, unknown or inconsistent. Stop affected operations and recover the independently proven original package or resolve the compatibility issue explicitly. A package without the version-binding protocol cannot be selected by this helper. Do not automatically retrofit a legacy Run.
 
 Re-read the returned controller Skill and follow its own state machine, shared harness, checkpoints and rules. Resolve every registered stage Skill by name under the returned `skillsRoot`. Give all delegated workers this same exact version and root as part of their bounded envelope. Invoke each method from its explicitly selected retained Skill file path. All references to installed Skills or named methods in the retained instructions resolve within this package for this Run; do not use a live global name resolver that can select another installed version. Revalidate the binding before loading additional resources, dispatch, retry, Resume, and before affected writes or external operations. Before the first authorized checkpoint write, retain the initial selection in the session envelope and recheck with the same `resolve` command using `--binding-json` instead of `--checkpoint`. Supply the JSON object containing only its `workflowVersion` and `controller`. Once a checkpoint exists, pass its exact recorded path to the selected retained helper on recheck. After an update or rollback, existing Run bindings stay the same; only new Runs use the newly active version. If the retained package cannot be read or verified, enter Exception.
 

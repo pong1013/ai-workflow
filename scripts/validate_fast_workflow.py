@@ -56,8 +56,9 @@ EXPECTED = {
     "stageSkills": METHODS,
     "states": [
         "preflight", "grill", "execution-plan-gate", "workspace", "parallel-work",
-        "verification", "review", "local-commit", "complete", "resume-gate", "exception",
+        "verification", "review", "local-commit", "complete", "resume-gate", "exception", "cancelled",
     ],
+    "terminalStates": ["complete", "cancelled"],
     "retryPolicy": {
         "maximumAutomaticRetries": 3,
         "scopes": ["ticket", "feature", "fast"],
