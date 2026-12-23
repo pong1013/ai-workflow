@@ -110,44 +110,84 @@ match. Ordinary Feature PRs and direct pushes never start publication. Use a
 normal manual merge for the Release PR, with automatic merge and merge queue
 disabled for that PR.
 
-The merge records the maintainer's version and release approval. Existing
-release gates must still be demonstrated against the resulting exact merge
-commit. Run the official Skill and Plugin validators and collect actual
-behavioral, installation, restart, Home permissions, lifecycle and disposable
-remote evidence required by [the integration matrix](../evals/integration-matrix.md)
-and the release acceptance scenarios. A blocked, missing or failed gate prevents
-publication. Repository-local validation is distinct from official validation.
-The official Plugin validator remains an unresolved gate while unavailable.
+### Before merging
 
-After the evidence has been collected and reviewed, record it as a new comment
-on the merged Release PR with this format (plain text, without Markdown fences):
+The Verify job for a same-repository Release PR prints a readiness summary.
+Review it before merging. To regenerate it from a complete checkout with a
+read-only GitHub token in `GH_TOKEN`, run `python3 -B scripts/publish_release.py . report`.
+The report lists requirements. A preview grants no permission to publish.
+
+* Required for every release: human merge, validated PR files, a stable version
+  bump, matching lockfile, Plugin metadata and changelog, the pinned official
+  OpenAI Skill validator, `make verify` (including the repository Plugin validator),
+  staged installation, update and rollback fixtures, tag conflict checks and
+  readback. A failed automated check blocks publication.
+* Review the [scenario catalog](../evals/integration-matrix.md) for each affected
+  area. Compare the previous published stable tag's commit to the entire candidate,
+  including deletions. The first release, shared or unknown inputs and dependency
+  changes select all six areas. The [impact map](../scripts/release_readiness.py)
+  identifies narrower changes. Ordinary documentation and generated version-only
+  fields do not invalidate product behavior. Review previous evidence for unchanged
+  areas. If it no longer applies, stop and refresh it before approving.
+* Keep the actual outcome of limited live exercises and unavailable tools.
+  Mitigations require explicit human acceptance on that candidate. An observed
+  test failure, skipped required automation or an unexamined area cannot be
+  reported as a platform limitation.
+
+### After the human merge
+
+Recompute the requirements at the exact merge SHA. For an already merged PR,
+use the trusted script from the current main checkout with the clean candidate
+checkout as its first argument. For example, for PR 77 use
+`python3 -B scripts/publish_release.py /path/to/clean-candidate report` at
+`621a9f77b79eb3a0bb516fc414ef97ba66d2250f` in the candidate directory.
+The workflow loads authorization and publication code from the **same**
+main event SHA. Only the original candidate supplies the test tree, tag target,
+version and release notes. No new version commit is needed to apply policy fixes.
+
+A maintainer with write access must post a new comment on the merged PR. Use
+the following plain-text shape. Replace all placeholders before submission.
 
 ```text
 AI Workflow release evidence
-{"commit":"<exact merge SHA>","gates":{"<exact required matrix row name>":{"status":"passed","evidence":"<HTTPS URL to actual candidate evidence>"}}}
+{"commit":"<40-character merge SHA>","baseline":null,"gates":{"official-plugin":{"status":"passed","evidence":"<HTTPS artifact>"}}}
 ```
 
-Include every row whose `Required for release` cell is `yes`, using its exact
-first-column text (including Markdown formatting), except `make verify`, which
-is run directly by the pipeline. Include `Home permissions live acceptance`
-and `Workflow lifecycle live acceptance` with their actual reviewed evidence.
-Each gate must identify a verifiable artifact containing the candidate, observed
-commands or behavior and outcomes. This maintainer-reviewed record provides the
-external verification evidence, without requiring another merge or changing the
-candidate commit. The pipeline validates the author, commit, required gate
-coverage, reported status and evidence URL; external behavioral claims and
-artifact contents require human verification.
+Set `baseline` to the exact previous stable SHA, or JSON null for the first
+release. Include `official-plugin` and **every** area named by the report. Each
+record needs a reviewed HTTPS link to the candidate, commands, results and any
+limitations. A single report may cover several areas if individually traceable.
+The maintainer verifies artifact contents. The workflow validates the comment
+author, PR, candidate, baseline, structure and URLs, then rechecks the comment
+digest and selected runner mode before publishing.
 
-A new evidence comment automatically starts the workflow. A maintainer can also
-retry it using **Publish stable Release → Run workflow** on `main` with the
-merged Release PR number and the evidence comment ID. Neither trigger changes
-version files or merges a PR. The workflow checks the candidate authorization,
-then runs the existing `make verify` independently on Ubuntu and macOS at the
-exact merge SHA. Only if both jobs succeed does a separate publication job
-receive `contents: write`. It rechecks release provenance and external evidence,
-then validates the stable SemVer bump, private package, lockfile, Plugin metadata
-and corresponding changelog entry. The release body is the exact changelog
-section for the version.
+| Area | Required observations |
+| --- | --- |
+| setup | Initial setup, policy and migration behavior |
+| full | Grill, issues, workers, recovery, cross-repository and delivery gates |
+| fast | Plan approval, focused checks, review and local-only commit |
+| home | Permissions, sandbox and session probes, including remaining limitations |
+| lifecycle | Installation, restart, active and paused Runs, upgrade, rollback and cleanup |
+| release | Changesets, reviewed PR, isolated publication, discovery and retry |
+| official-plugin | Official Plugin validator result or documented tool unavailability |
+
+Use a passed record as above for an observed success. For a genuine live
+limitation use `{"status":"limited","reason":"<unobserved behavior and risk>","mitigation":"<alternative checks and follow-up>","evidence":"<HTTPS artifact>","acceptRisk":true}`.
+For an unavailable official Plugin validator use the same fields with
+`"status":"unavailable"`. The repository validator must still pass.
+
+Ubuntu and macOS are both required by default. Only when GitHub failed to assign
+a hosted macOS runner for that exact main commit may the maintainer supply an
+additional `macos` record with status `unavailable`, all four risk fields above,
+a numeric `job` ID and `"localVerify":"passed"`. Link the reviewed macOS
+`make verify` log for the exact SHA. The workflow checks the job identity,
+empty steps, absent runner and GitHub capacity annotation. A test failure or
+ordinary cancellation does not qualify. Ubuntu always runs.
+
+The comment triggers the workflow. To retry on main use **Publish stable
+Release → Run workflow** with the merged PR number and comment ID. Review
+the previous outcome first. A fresh comment is required for new evidence.
+Only the final job receives write access after the selected checks succeed.
 
 Publication creates an exact `v<version>` Git tag at the verified commit and a
 non-draft, non-prerelease GitHub Release with that tag and notes. The release is
@@ -161,9 +201,6 @@ publication. Any conflicting tag,
 draft, prerelease or release body stops the workflow; it never deletes or
 rewrites existing release artifacts. If an API operation fails after tag creation,
 retry with the same evidence only after inspecting the resulting tag/release.
-
-No formal release, version bump, remote write or isolated pipeline execution was
-performed as part of the implementation of this pipeline.
 
 References:
 [GitHub workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),

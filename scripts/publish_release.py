@@ -9,11 +9,12 @@ import os
 from pathlib import Path
 import re
 from urllib.error import HTTPError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from changeset_release import DraftError, git, json_file, product_metadata, safe_file
 from prepare_release_pr import lock_root, version_parts
+import release_readiness as readiness
 
 REPOSITORY = "pong1013/ai-workflow"
 API = f"https://api.github.com/repos/{REPOSITORY}"
@@ -124,40 +125,56 @@ def verify_merge_files(root: Path, pr: dict) -> None:
                 "merged version metadata or changelog differs from the reviewed Release PR")
 
 
-def verify_evidence(root: Path, pr: dict, comment_id: int) -> str:
+def previous_stable(root: Path, candidate: str) -> str | None:
+    current = version_parts(json.loads(git(root, "show", f"{candidate}:package.json"))["version"])
+    older = []
+    for release in pages("/releases"):
+        if release["draft"] or release["prerelease"] or not release.get("published_at"):
+            continue
+        tag = release["tag_name"]
+        require(tag.startswith("v"), "unexpected stable tag")
+        if version_parts(tag[1:]) < current:
+            older.append((version_parts(tag[1:]), tag))
+    if not older:
+        return None
+    baseline = tag_commit(max(older)[1])
+    require(baseline is not None, "previous stable tag missing")
+    return baseline
+
+
+def check_capacity(job_id: int, commit: str) -> None:
+    job = api(f"/actions/jobs/{job_id}")
+    require(job["head_sha"] == commit and job["name"] == "verify (macos-latest)"
+            and job["conclusion"] in {"cancelled", "failure"} and job["steps"] == []
+            and not job.get("runner_name"), "macOS failure was not an unallocated runner")
+    run = api(f"/actions/runs/{job['run_id']}")
+    require(run["path"] == ".github/workflows/verify.yml" and run["event"] == "push"
+            and run["head_branch"] == "main" and run["head_sha"] == commit,
+            "expected the main Verify run for this release")
+    annotations = api(f"/check-runs/{job_id}/annotations")
+    require(any("job was not acquired by Runner of type hosted" in a["message"]
+                for a in annotations), "missing hosted capacity evidence")
+
+
+def verify_evidence(root: Path, pr: dict, comment_id: int) -> tuple[str, bool]:
     comment = api(f"/issues/comments/{comment_id}")
     require(comment.get("id") == comment_id and comment.get("issue_url") == f"{API}/issues/{pr['number']}" and
             comment.get("created_at", "") >= pr["merged_at"], "evidence must be recorded on the merged Release PR")
     maintainer(comment["user"])
-    body = comment["body"]
+    body = comment["body"].replace("\r\n", "\n")
     require(body.startswith(EVIDENCE_HEADER), "missing structured release verification evidence")
-    evidence = json.loads(body[len(EVIDENCE_HEADER):])
-    require(evidence.get("commit") == pr["merge_commit_sha"], "release evidence is for a different candidate")
-    matrix = git(root, "show", f"{pr['merge_commit_sha']}:evals/integration-matrix.md").decode()
-    required = set()
-    for line in matrix.splitlines():
-        if not line.startswith("|"):
-            continue
-        columns = [part.strip() for part in line.strip("|").split("|")]
-        if len(columns) == 4 and columns[1] == "yes":
-            required.add(columns[0])
-    require(bool(required), "candidate release matrix has no required gates")
-    # The hosted verification jobs establish make verify. External gates require
-    # a maintainer's exact-candidate evidence, recorded after the merge.
-    required.discard("`make verify`")
-    required |= {"Home permissions live acceptance", "Workflow lifecycle live acceptance"}
-    gates = evidence.get("gates")
-    require(isinstance(gates, dict) and set(gates) == required, "required release gate evidence is incomplete")
-    for gate, record in gates.items():
-        require(isinstance(record, dict) and record.get("status") == "passed" and isinstance(record.get("evidence"), str),
-                f"required gate has not passed: {gate}")
-        url = urlsplit(record["evidence"])
-        require(url.scheme == "https" and bool(url.hostname) and not url.username and not url.password and
-                bool(url.path.strip("/")), f"missing external evidence artifact for: {gate}")
-    return hashlib.sha256(body.encode()).hexdigest()
+    candidate = pr["merge_commit_sha"]
+    baseline = previous_stable(root, candidate)
+    affected = readiness.impact(root, baseline, candidate)
+    records = readiness.validate(body[len(EVIDENCE_HEADER):], candidate, baseline, affected)
+    if "macos" in records:
+        check_capacity(records["macos"]["job"], candidate)
+    for name, record in records.items():
+        print(f"Reviewed {name}: {record['status']}")
+    return hashlib.sha256(body.encode()).hexdigest(), "macos" in records
 
 
-def authorize(root: Path) -> tuple[str, str]:
+def authorize(root: Path) -> tuple[str, str, bool]:
     product_metadata(root)
     number, comment_id = event_ids()
     pr = approved_pr(number)
@@ -168,8 +185,8 @@ def authorize(root: Path) -> tuple[str, str]:
     require(SHA.fullmatch(main) is not None, "invalid canonical main commit")
     git(root, "merge-base", "--is-ancestor", candidate, main)
     verify_merge_files(root, pr)
-    evidence_hash = verify_evidence(root, pr, comment_id)
-    return candidate, evidence_hash
+    evidence_hash, local_mac = verify_evidence(root, pr, comment_id)
+    return candidate, evidence_hash, local_mac
 
 
 def release_metadata(root: Path, commit: str) -> tuple[str, str]:
@@ -230,9 +247,10 @@ def checked_release(tag: str, notes: str) -> dict | None:
 
 
 def publish(root: Path) -> dict:
-    commit, evidence_hash = authorize(root)
+    commit, evidence_hash, local_mac = authorize(root)
     require(os.environ.get("VERIFIED_RELEASE_COMMIT") == commit and
-            os.environ.get("VERIFIED_EVIDENCE_HASH") == evidence_hash,
+            os.environ.get("VERIFIED_EVIDENCE_HASH") == evidence_hash and
+            os.environ.get("VERIFIED_MAC_MODE") == ("local" if local_mac else "hosted"),
             "verified candidate or gate evidence changed before publication")
     tag, notes = release_metadata(root, commit)
     existing_tag = tag_commit(tag)
@@ -275,13 +293,18 @@ def publish(root: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("product_root", type=Path)
-    parser.add_argument("operation", choices=("authorize", "publish"))
+    parser.add_argument("operation", choices=("report", "authorize", "publish"))
     args = parser.parse_args()
     try:
         root = args.product_root.resolve()
-        if args.operation == "authorize":
-            commit, evidence_hash = authorize(root)
+        if args.operation == "report":
+            candidate = git(root, "rev-parse", "HEAD").decode().strip()
+            base = previous_stable(root, candidate)
+            print(readiness.report(candidate, base, readiness.impact(root, base, candidate)))
+        elif args.operation == "authorize":
+            commit, evidence_hash, local_mac = authorize(root)
             with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+                output.write("mac_mode=" + ("local" if local_mac else "hosted") + "\n")
                 output.write(f"commit={commit}\nevidence_hash={evidence_hash}\n")
             print(f"Authorized release verification for {commit}")
         else:
