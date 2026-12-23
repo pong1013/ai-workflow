@@ -1558,6 +1558,11 @@ def main() -> None:
         errors.append("Run version policy differs from the workflow contract")
     if not (Path(__file__).resolve().parent.parent / "skills/ai-workflow/scripts/run_version.py").is_file():
         errors.append("Run version helper is missing")
+    evidence_helper = "scripts/verification_evidence.py"
+    if model.get("verificationEvidence") != {
+        "helper": evidence_helper, "scope": "same-run", "release": "always-fresh"
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / evidence_helper).is_file():
+        errors.append("missing or invalid verification evidence policy")
     if model.get("sharedHarness") != "references/harness.md":
         errors.append("shared harness must resolve to references/harness.md")
     if model.get("branchNamingPolicy") != EXPECTED_BRANCH_NAMING_POLICY:

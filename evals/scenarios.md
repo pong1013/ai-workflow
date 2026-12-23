@@ -587,3 +587,7 @@ A direct main push and a regular Feature PR never trigger publication. Record
 all gate evidence separately. Isolated execution, real remote effects and
 formal release authorization remain pending; this scenario grants no approval
 to publish a production release.
+
+## Reuse complete verification within a Run
+
+Instrument the complete command with an external counter. Verify once, restart the controller, Resume the same Run and reach handoff with unchanged inputs. Expect one execution and an explicit reference to the original evidence. Add only a Changeset note and expect a disposable preview without another complete execution. Fail the preview and require acceptance to stop. Independently vary a dependency, test, command, environment, scope or Run identity, remove the original evidence, or request formal Release. Each case requires fresh verification. Confirm the original ledger and independent gates survive every decision.

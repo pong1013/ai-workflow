@@ -14,6 +14,10 @@ For Fast Workflow retain the exact primary alias path (when launched from Home),
 
 For Full Workflow check the exact checkpoint path and relevant live operation permissions using the [operation guard](home-permissions.md#home-checkpoint) before each checkpoint write and on resume. Preserve prior observations as historical evidence without inferring renewed authority.
 
+## Verification evidence on Resume
+
+Preserve the Run identifier, original verification fields, revision, diff, command output references, outcomes and invalidation history in the ordered ledger. On Resume reconstruct current inputs independently under the [shared verification procedure](harness.md#verification). Append reuse decisions with references to the original round. Missing fields or unconfirmed provenance require fresh checks. Neither a reused pass nor a preview resets retry history.
+
 ## Version-bound checkpoints
 
 Every new Run records the exact `workflowVersion` identity from [Run version binding](version-lifecycle.md#bind-one-complete-version-to-a-run), together with its controller identity. Keep this identity unchanged in all checkpoint writes. Before loading or interpreting a resumed checkpoint, use the read-only Run version helper to resolve the recorded complete retained package. For an active Run, recheck the same version from its checkpoint before dispatch, retry or other affected operations. Resolve all subsequent instructions and helpers from that package rather than from the current installation. A missing, malformed, unknown or drifted binding enters Exception. A missing checkpoint or legacy unbound record requires independent proof of the original exact package and the applicable Resume Gate before any reconstruction; do not backfill a binding using the currently installed version. The version helper never verifies historical approval, workspace identity, Git evidence, or compatibility of current Repository settings. Apply all recovery checks below using live evidence and retain all applicable approval gates.

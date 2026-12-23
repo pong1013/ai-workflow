@@ -336,6 +336,8 @@ python3 -m pip install --require-hashes --requirement requirements-dev.txt
 make verify
 ```
 
+Both controllers can reuse complete checks within one Run, including after Resume, when the verified scope, command, inputs and environment still match. Changeset notes alone require a release preview. Missing evidence requires fresh checks. A formal Release always runs complete verification again. See [verification evidence](skills/ai-workflow/references/harness.md#verification).
+
 For a focused run, use `make focused FILTER='Plugin manifest'` or `bash tests/run.sh --filter 'Plugin manifest'`. The runner selects every test whose name contains the literal, case-sensitive substring. Empty, whitespace-only and unmatched filters fail.
 
 `make verify` covers deterministic Plugin, Skill, provenance, state/authority, link, and negative-fixture checks. [Behavioral scenarios](evals/scenarios.md) and the [integration matrix](evals/integration-matrix.md) require fresh-task and external evidence; deterministic success alone never means the Plugin is release-ready.
