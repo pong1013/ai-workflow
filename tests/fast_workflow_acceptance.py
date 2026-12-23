@@ -130,6 +130,7 @@ class FastWorkflowAcceptance(unittest.TestCase):
             "ai-workflow/references/preflight.md",
             "ai-workflow/references/checkpoints.md",
             "ai-workflow/scripts/retry_state.py",
+            "ai-workflow/scripts/verification_evidence.py",
             "fast-workflow/scripts/permission_guard.py",
             "ai-workflow/scripts/permission_guard.py",
             "setup-home-repo-permissions/scripts/check_permissions.py",

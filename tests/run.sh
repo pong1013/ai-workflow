@@ -2154,6 +2154,7 @@ run_test "AI Workflow product Changesets drafts preserve reviewed release intent
 run_test "Release PR automation prepares synchronized product versions" python3 -B "${ROOT_DIR}/tests/release_pr_acceptance.py"
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
 
+run_test "Fast Workflow complete verification after worker join" python3 -B "${ROOT_DIR}/tests/fast_verification_acceptance.py"
 run_test "same-run verification evidence and release decisions" python3 -B "${ROOT_DIR}/tests/evidence_acceptance.py"
 run_test "focused runner selects checks by literal name" python3 -B "${ROOT_DIR}/tests/focused_acceptance.py"
 

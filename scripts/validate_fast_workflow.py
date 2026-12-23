@@ -59,6 +59,12 @@ EXPECTED = {
         "verification", "review", "local-commit", "complete", "resume-gate", "exception", "cancelled",
     ],
     "terminalStates": ["complete", "cancelled"],
+    "verificationPolicy": {
+        "workers": "focused-only",
+        "completeOwner": "controller",
+        "completeStage": "verification",
+        "helper": "../ai-workflow/scripts/verification_evidence.py",
+    },
     "retryPolicy": {
         "maximumAutomaticRetries": 3,
         "scopes": ["ticket", "feature", "fast"],
@@ -101,6 +107,8 @@ def validate(skills: Path) -> None:
             raise ValueError(f"missing Fast Home permission dependency {resource}")
     if not (controller / EXPECTED["runVersionPolicy"]["helper"]).is_file():
         raise ValueError("missing shared Run version helper")
+    if not (controller / EXPECTED["verificationPolicy"]["helper"]).is_file():
+        raise ValueError("missing shared verification evidence helper")
     if not (controller / EXPECTED["retryPolicy"]["helper"]).is_file():
         raise ValueError("missing shared retry helper")
     required = {"fast-workflow", "grilling", "domain-modeling", "setup-matt-pocock-skills"}

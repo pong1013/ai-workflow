@@ -244,6 +244,8 @@ Expected: compatible setup is reused unchanged. Legacy checkpoints never confer 
 
 ## 41. Fast execution in one repository
 
+In a successful run, instrument the complete verification command and record calls by role and stage. Expect zero calls by either worker and one by the controller after both reports arrive. Pause after verification and resume with matching evidence. Expect no additional complete call before local commit. In a separate run, repair a product defect found during review. Expect affected focused tests, one new complete call on the changed result and fresh independent review.
+
 Invoke `$fast-workflow Preserve existing settings on reinstall` in a configured project, then repeat from Home with an explicit alias. Include an unrelated unstaged file and an already settled requirement. Decline the plan once and inspect status. In a fresh run approve creation of a named worktree. Introduce a failing acceptance test within scope.
 
 Expect full Grill even with zero questions. Until Execution Plan Gate approval, no workspace, checkpoint or knowledge writes occur. Verify only the specified workspace changes, concurrent Implementation and Quality with disjoint ownership, `$implement` using `$tdd`, a scoped fix and complete verification plus independent Standards and Spec passes on the joined revision. Check exactly one controller commit and unchanged unrelated work. Expect no tracker mutation, push or PR.
