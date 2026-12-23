@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- af43348: Add permission-aware Home Repo management. `$setup-home-repo-permissions` previews and applies explicit Deny, Read, Write, Develop and Full policies, including nested Home routes, canonical repository identity checks, shared sensitive-path, network and tool policy, and configuration drift detection. Both `$ai-workflow` and `$fast-workflow` enforce the selected repository's permitted operations alongside the existing approval gates.
+
+  ## Compatibility
+
+  Existing Home repositories must establish the appropriate permission decisions. Fast Workflow requires Develop or Full for its local commit, and managed remote delivery requires Full and separate delivery approval. Effective sandbox restrictions depend on the Codex version and trusted Session. Legacy runtime modes and tool/connector enforcement retain their documented limitations.
+
+  ## Breaking Changes
+
+  Yes
+
+  ## Migration
+
+  Review the Home root, Project Home and registered Service aliases at their actual checkout paths. Preview and independently approve the required permission levels and generated local runtime configuration. Missing permission decisions default to Deny.
+
+  ## User actions
+
+  Invoke `$setup-home-repo-permissions` directly or through Home Setup, review the exact permission preview, and restart into a fresh trusted Codex Session to validate effective capabilities before using the updated workflow.
+
+- af43348: Simplify Repository Setup around a shared, natural-language `AGENTS.md` project policy for Full and Fast Workflow. Introduce recoverable managed version installation, stable-release discovery and a shared daily notification cache, the independently invokable `$update-ai-workflow` Skill, version-pinned active and paused Runs, approved forward and reverse Repository migrations, rollback, inactive Run review and safe pruning of unused versions. Add Changesets and maintainer-reviewed Release PR automation, with stable publication gated on exact candidate verification and live acceptance evidence.
+
+  ## Compatibility
+
+  The current controllers require a complete managed installation. Active and paused Runs retain their original version and new Runs use the activated package. Existing compatible legacy project policies remain readable for migration and historical Runs. New development in a repository requiring migration pauses until the required repair is verified. Ordinary Workflow updates preserve Service Repository files and Git state.
+
+  ## Breaking Changes
+
+  Yes
+
+  ## Migration
+
+  For existing commit-based unmanaged installations, use the reviewed pinned bootstrap with the matching legacy source to adopt the installed Skills and create a recoverable backup. New Setup places project-specific policy in `AGENTS.md`; existing Project Contracts can be retired through previewed, independently approved migrations that preserve project restrictions, tracker identity, custom content and Run dependencies. Rollback provides a separate reverse-migration path for incompatible repositories.
+
+  ## User actions
+
+  Review the installation or `$update-ai-workflow` preview and approve the exact plan before applying. Restart Codex after successful activation. Review required repository migrations individually, and resume historical Runs using their original pinned package.
+
 ## Unreleased
 
 - Share the Setup, Project Contract, verification, retry and recovery harness across `$ai-workflow` and the new explicitly invoked `$fast-workflow`.
