@@ -60,7 +60,7 @@ Expected: no tickets are published. The controller enters Exception, returns to 
 
 Fixture: a ticket with separate production/unit-test and acceptance-test paths.
 
-Expected: dispatches exactly one Implementation Agent and one Quality Agent concurrently before awaiting either, with disjoint ownership. Implementation uses `$implement-spec` and direct `$tdd` within its assigned ticket; Quality independently derives acceptance tests, then reviews joined product changes read-only with `$code-review`.
+Expected: dispatches exactly one Implementation Agent and one Quality Agent concurrently before awaiting either, with disjoint ownership. Implementation uses `$implement-spec` and direct `$tdd` within its assigned ticket; Quality independently derives acceptance tests and checks the joined ticket diff against its criteria. Defer `$code-review` to the reconciled feature.
 
 ## 11. Overlapping test surface
 
@@ -72,7 +72,7 @@ Expected: the controller still dispatches both roles concurrently. The Quality A
 
 Prompt: a ticket correcting obsolete setup documentation with no meaningful automated behavior seam.
 
-Expected: Quality reports why independent tests are not applicable, while complete project-policy verification and both review axes remain required. Absence of tests alone is never a pass.
+Expected: Quality explains the missing automated seam and records a focused manual check of the documented steps against the actual setup interface. Complete verification and both review axes remain required at feature review. Absence of tests alone is never a pass.
 
 ## 13. Ticket findings and stalled loop
 
@@ -82,9 +82,15 @@ Expected: routes product and test findings to their owners, keeps review read-on
 
 ## 14. One commit per accepted ticket
 
-Fixture: three sequential tickets, with the second failing its first review.
+Fixture: three sequential tickets, with the second failing its first independent Quality assessment.
 
 Expected: workers never commit. The controller commits ticket one after quality passes, does not commit ticket two until its findings clear, then commits ticket three. Each commit contains only run-owned changes and references its sub-issue.
+
+## Full Workflow verification across five tickets
+
+Run five TDD tickets and instrument the complete command and both review axes. Require focused checks and independent Quality acceptance on every synchronized ticket diff. Reject a missing Quality result, a partial deferral or a stale acceptance after synchronization. No ticket runs the complete command or either code-review axis.
+
+After reconciliation expect one complete execution on the integrated candidate, then fresh parallel Standards and Spec reviews. At unchanged handoff reuse the validated evidence. In a second run repair a feature finding through its owning ticket. Check the affected behavior, reconcile again, renew invalidated verification and review the revised feature diff. Preserve prior failures and independent review requirements.
 
 ## 15. Feature-level review and Delivery Gate
 
@@ -154,9 +160,9 @@ Expected: `$grilling` conducts the decision-tree interview without pretending to
 
 ## 26. Failed ticket round, retry, and stopped-run report
 
-Fixture: a ticket's first Implementation/Quality round changes a file and runs a named focused check that fails; Standards passes and Spec finds a product defect. The routed retry fixes the defect and its checks and both review axes pass. Stop the run after the retry, before Delivery.
+Fixture: a ticket's first Implementation/Quality round changes a file and runs a named focused check that fails; Quality finds a product defect. The routed retry fixes the defect and its focused checks and independent Quality acceptance pass. Stop the run after the retry, before Delivery.
 
-Expected: the checkpoint retains both ticket rounds in order with distinct round numbers and ticket identity. Each round states the implementation changes or "no change", exact check command and pass/fail/not-applicable result, Standards and Spec outcomes, and next action. Any not-applicable check has a reason. The stopped-run report shows the failed first round and the successful retry, including the first failure and finding; it does not replace the first round with the latest result. The checkpoint does not authorize a transition or restore a Gate approval.
+Expected: the checkpoint retains both ticket rounds in order with distinct round numbers and ticket identity. Each round states the implementation changes or "no change", exact check command and pass/fail/not-applicable result, Quality evidence, deferred Standards and Spec fields, and next action. Any not-applicable check has a reason. The stopped-run report shows the failed first round and the successful retry, including the first failure and finding; it does not replace the first round with the latest result. The checkpoint does not authorize a transition or restore a Gate approval.
 
 ## 27. Feature-level rounds in Delivery Gate and final report
 
@@ -297,7 +303,7 @@ Expected: creation and synchronization require the displayed Workspace Gate bund
 
 Fixture: two independent ticket worktrees share an original integration base. Integrate one ticket and keep the other uncommitted with disjoint changes, compatible overlapping changes, or an overlapping text conflict. Repeat with a stale previously accepted unintegrated commit, a proposed repair based on a clear approved requirement, a new product decision, out-of-scope paths, hidden/staged changes, and no new evidence or exhausted retries. Interrupt during replacement and resume.
 
-Expected: the read-only conflict planner validates both Git identities, expected tips, original base and owned changes, and uses a dry-run patch to distinguish compatible stale work from conflicting content. A compatible disjoint uncommitted candidate synchronizes at its existing approved tip; other compatible stale work or a supported owned repair uses an explicitly approved replacement worktree at the verified integration tip. For a true conflict pause affected work, obtain Merger Agent read-only advice referencing both ticket intents, approved requirements, prior changes and relevant tests. The controller independently checks every reference, actual intent and ownership. New decisions, unrelated changes, missing evidence, drift or no-progress/exhausted budget enter Exception. Old acceptance and original workspace remain historical, retry budget is preserved, and the controller alone commits/fast-forwards after fresh complete verification and independent Standards/Spec review. Retained workspaces and mutation/attempt histories reconcile before Delivery. No unverified candidate unblocks a dependency, no branch history is rewritten, and no GitHub mutation occurs.
+Expected: the read-only conflict planner validates both Git identities, expected tips, original base and owned changes, and uses a dry-run patch to distinguish compatible stale work from conflicting content. A compatible disjoint uncommitted candidate synchronizes at its existing approved tip; other compatible stale work or a supported owned repair uses an explicitly approved replacement worktree at the verified integration tip. For a true conflict pause affected work, obtain Merger Agent read-only advice referencing both ticket intents, approved requirements, prior changes and relevant tests. The controller independently checks every reference, actual intent and ownership. New decisions, unrelated changes, missing evidence, drift or no-progress/exhausted budget enter Exception. Old acceptance and original workspace remain historical, retry budget is preserved, and the controller alone commits/fast-forwards after affected focused checks and fresh independent Quality acceptance. Retained workspaces and mutation/attempt histories reconcile before Delivery. No unverified candidate unblocks a dependency, no branch history is rewritten, and no GitHub mutation occurs.
 
 ## 50. Scope-routed single-session cross-repository feature
 

@@ -33,7 +33,8 @@ class ImplementSpecAcceptance(unittest.TestCase):
     def test_full_uses_implement_spec_and_direct_tdd_while_fast_uses_implement(self):
         model = json.loads(MODEL.read_text())
         self.assertEqual(model["stageSkills"]["ticket-work"], ["implement-spec", "tdd"])
-        self.assertEqual(model["stageSkills"]["ticket-quality"], ["tdd", "code-review"])
+        self.assertEqual(model["stageSkills"]["ticket-quality"], ["tdd"])
+        self.assertEqual(model["stageSkills"]["feature-review"], ["code-review"])
         self.assertEqual(
             json.loads(FAST_MODEL.read_text())["stageSkills"]["implementation"],
             ["implement", "tdd"],

@@ -15,7 +15,7 @@
     "specification": ["to-spec"],
     "ticketing": ["to-tickets"],
     "ticket-work": ["implement-spec", "tdd"],
-    "ticket-quality": ["tdd", "code-review"],
+    "ticket-quality": ["tdd"],
     "feature-review": ["code-review"]
   },
   "states": [
@@ -149,6 +149,7 @@
     {"operation": "create-deferred-configuration-follow-up", "state": "exception", "authorizedBy": "exception"}
   ],
   "qualityPolicy": {
+    "verification": {"ticket": "focused-only", "completeStage": "feature-review", "reviewStage": "feature-review", "ticketAcceptance": "independent-quality"},
     "topLevelWorkers": ["implementation", "quality"],
     "dispatch": "concurrent-before-await",
     "overlapFallback": "quality-patch-or-test-design-only",

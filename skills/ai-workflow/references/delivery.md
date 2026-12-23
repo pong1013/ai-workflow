@@ -14,7 +14,7 @@ Never create a merge-triggered branch or Feature Run. After confirming the origi
 
 ## Ticket commit
 
-After a ticket passes the Quality Agent's verification and review, show the exact run-owned changes to commit (if any) and the proposed message with a fully qualified non-closing reference to the GitHub ticket (for example, `Refs owner/repository#number`). GitHub can close issues through commit messages as well as PR bodies. Never use a closing keyword with an issue reference in a run-owned commit message. For cross-repository tickets follow [multi-repository acceptance](multi-repository.md#workspace-evidence-and-parallel-review) in each changed repository and record verified no-change scopes. Use the [shared local commit procedure](harness.md#git) for this exact ticket in its approved ticket worktree. Follow the [integration procedure](workspace-and-contract.md#ticket-workspaces-and-integration) and prove the accepted commit is on the integration branch before advancing the ticket or unblocking dependents.
+After a ticket passes focused checks and independent Quality acceptance, show the exact run-owned changes to commit (if any) and the proposed message with a fully qualified non-closing reference to the GitHub ticket (for example, `Refs owner/repository#number`). GitHub can close issues through commit messages as well as PR bodies. Never use a closing keyword with an issue reference in a run-owned commit message. For cross-repository tickets follow [multi-repository acceptance](multi-repository.md#workspace-evidence-and-parallel-review) in each changed repository and record verified no-change scopes. Use the [shared local commit procedure](harness.md#git) for this exact ticket in its approved ticket worktree. Follow the [integration procedure](workspace-and-contract.md#ticket-workspaces-and-integration) and prove the accepted commit is on the integration branch before advancing the ticket or unblocking dependents.
 
 Ticket Breakdown approval and successful ticket-quality evidence authorize only that ticket's local stage and commit. They never authorize push, issue closure, pull-request creation, or unrelated changes. If changes cannot be isolated from pre-existing work, keep the ticket uncommitted and enter the Exception Gate.
 
@@ -97,7 +97,7 @@ For each changed repository, present its own exact bundle containing:
 
 - parent issue and tickets;
 - ordered ticket commits;
-- the complete ordered ledger of ticket implementation/quality and feature verification/review rounds, including failures, retries, no-change rounds, exact check outcomes, both review axes, and next actions;
+- the complete ordered ledger of ticket implementation/quality and feature verification/review rounds, including failures, retries, no-change rounds, exact check outcomes, independent ticket acceptance, deferred ticket axes, feature review outcomes and next actions;
 - run-owned diff and confirmation that unrelated changes are excluded;
 - successful live configuration reconciliation and clean index/worktree proof, or the exact unchanged baseline unrelated residual list (path, hunk, contentHash) plus independent staged/unstaged/untracked surface hashes;
 - complete verification, Standards/Spec review evidence and the current aggregate integration evidence/hash, with all other affected repositories and their pinned versions;

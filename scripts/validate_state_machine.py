@@ -169,10 +169,14 @@ EXPECTED_STAGE_SKILLS = {
     "specification": ("to-spec",),
     "ticketing": ("to-tickets",),
     "ticket-work": ("implement-spec", "tdd"),
-    "ticket-quality": ("tdd", "code-review"),
+    "ticket-quality": ("tdd",),
     "feature-review": ("code-review",),
 }
 EXPECTED_QUALITY_POLICY = {
+    "verification": {
+        "ticket": "focused-only", "completeStage": "feature-review",
+        "reviewStage": "feature-review", "ticketAcceptance": "independent-quality",
+    },
     "topLevelWorkers": ["implementation", "quality"],
     "dispatch": "concurrent-before-await",
     "overlapFallback": "quality-patch-or-test-design-only",
@@ -953,6 +957,25 @@ def validate_handoff_bindings(root: Path, instance: dict[str, Any], base: str,
         sys.path.remove(str(helper_dir))
 
 
+def validate_ticket_quality(attempt: dict, checks: list) -> None:
+    axes = [attempt.get(key) for key in ("standardsReview", "specReview")]
+    if axes == ["deferred-to-feature-review"] * 2:
+        for check in checks:
+            if (check.get("kind") == "focused" and check.get("assessor") == "quality"
+                    and check["command"].strip() and check["outcome"] == "pass"
+                    and isinstance(check.get("evidence"), str) and check["evidence"].strip()):
+                return
+        raise ReconciliationError("deferred review requires independent focused Quality evidence")
+
+    # Preserve historical ticket records only when both original reviews passed.
+    for review in axes:
+        passed = (review == "pass" or isinstance(review, str) and review.startswith("pass:"))
+        if isinstance(review, dict):
+            passed = review.get("outcome") == "pass"
+        if not passed:
+            raise ReconciliationError("commit-history requires a consistent ticket review pair")
+
+
 def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
                                baseline: dict[str, Any], events: dict[int, dict[str, Any]]) -> None:
     """Prove shifted commit-relative identities without changing their recorded coordinates."""
@@ -1016,13 +1039,7 @@ def validate_committed_history(root: Path, instance: dict[str, Any], base: str,
                 require_string(check.get("reason"), "accepted round check reason")
             elif check.get("outcome") != "pass":
                 raise ReconciliationError("commit-history accepted round has failing checks")
-        for key in ("standardsReview", "specReview"):
-            review = attempt.get(key)
-            passed = (review == "pass" or isinstance(review, str) and review.startswith("pass:"))
-            if isinstance(review, dict):
-                passed = review.get("outcome") == "pass"
-            if not passed:
-                raise ReconciliationError("commit-history requires both accepted review axes")
+        validate_ticket_quality(attempt, checks)
         expected = committed_entries(root, parent, actual)
         # Existing records are implicit groups of commit-tagged events. An
         # accepted commit can also bind already-recorded worker actions by
