@@ -18,7 +18,7 @@ The issue tracker should have been provided to you. If `docs/agents/issue-tracke
 
 Whatever the user or `$ai-workflow` envelope supplies is the fixed point (a ticket baseline commit, Feature Run baseline, branch, tag, or merge-base). If none is supplied, ask for it.
 
-For a committed branch review, capture `git diff <fixed-point>...HEAD` and `git log <fixed-point>..HEAD --oneline`. For ticket review before the controller commit, capture `git diff <fixed-point>` so staged and unstaged tracked changes are included, then separately enumerate and read run-owned untracked files. Record the selected mode and command once so both axes review the same content.
+For a committed branch review, capture `git diff <fixed-point>...HEAD` and `git log <fixed-point>..HEAD --oneline`. For explicitly requested uncommitted review or Fast Workflow review before the controller commit, capture `git diff <fixed-point>` so staged and unstaged tracked changes are included, then separately enumerate and read run-owned untracked files. Record the selected mode and command once so both axes review the same content.
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the combined run-owned diff is non-empty. A bad ref, empty diff, or ambiguous ownership fails here rather than inside the sub-agents. Exclude unrelated pre-existing paths and hunks; if that cannot be done reliably, return `blocked`.
 
@@ -28,10 +28,10 @@ For `$fast-workflow`, require the approved Execution Plan as the originating spe
 
 For other reviews, look for the originating spec in this order:
 
-1. The parent specification and ticket supplied by the `$ai-workflow` envelope.
+1. The parent specification and all relevant tickets supplied by the `$ai-workflow` envelope.
 2. Issue references in commit messages, fetched through `docs/agents/issue-tracker.md`.
 3. A path or issue reference the user passed explicitly.
-4. If nothing is found, ask the user where the spec is. If there is none, the **Spec** sub-agent skips and the review cannot satisfy `$ai-workflow` ticket or feature acceptance.
+4. If nothing is found, ask the user where the spec is. If there is none, the **Spec** sub-agent skips and the review cannot satisfy `$ai-workflow` feature acceptance.
 
 ### 3. Identify the standards sources
 

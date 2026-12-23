@@ -2,23 +2,51 @@ name: Verify
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
-      - run: make verify
+      - id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$(python3 -B scripts/ci_scope.py "$BASE" "$GITHUB_SHA")" == preview ]]; then
+            echo "mode=preview" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.mode == 'preview'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - if: steps.scope.outputs.mode == 'preview'
+        run: |
+          npm ci --ignore-scripts
+          npm run release:prepare
+      - if: steps.scope.outputs.mode != 'preview'
+        run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
+      - if: steps.scope.outputs.mode != 'preview'
+        run: make verify

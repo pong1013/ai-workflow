@@ -95,6 +95,27 @@ class CommitHistoryAcceptance(unittest.TestCase):
         self.assertEqual(path.read_bytes(), raw)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_deferred_axes_require_independent_focused_ticket_evidence(self):
+        # Keep the first commit's historical two-axis pass intact.
+        attempt = self.data["roundLedger"][1]
+        attempt.update(standardsReview="deferred-to-feature-review",
+                       specReview="deferred-to-feature-review")
+        self.validate(accepted=False)
+        attempt["checks"][0].update(kind="focused", assessor="quality", evidence="fixture report")
+        self.validate()
+        for change in ({"assessor": "implementation"}, {"kind": "complete"},
+                       {"outcome": "fail"}, {"evidence": " "}, {"command": " "}):
+            with self.subTest(change=change):
+                altered = copy.deepcopy(self.data)
+                altered["roundLedger"][1]["checks"][0].update(change)
+                self.validate(altered, accepted=False)
+        for key in ("standardsReview", "specReview"):
+            for value in (None, "pass", "fail", "not-applicable"):
+                with self.subTest(key=key, value=value):
+                    altered = copy.deepcopy(self.data)
+                    altered["roundLedger"][1][key] = value
+                    self.validate(altered, accepted=False)
+
     def test_shifted_commit_relative_hunks_reconcile_and_deliver(self):
         self.assertEqual(self.data["mutationLedger"][0]["hunk"], "@@ -0,0 +1 @@")
         self.assertEqual(self.data["mutationLedger"][1]["hunk"], "@@ -3 +3 @@ line one")

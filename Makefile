@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: verify test canonical-validate
+.PHONY: verify test focused canonical-validate
 
 verify:
 	@python3 -c 'import yaml' >/dev/null 2>&1 || { echo "Install verification dependencies: python3 -m pip install --require-hashes -r requirements-dev.txt" >&2; exit 1; }
@@ -8,6 +8,9 @@ verify:
 
 test:
 	@bash tests/run.sh
+
+focused:
+	@bash tests/run.sh --filter "$$FILTER"
 
 canonical-validate:
 	@python3 -c 'import yaml' >/dev/null 2>&1 || { echo "Install pinned development dependencies: python3 -m pip install --require-hashes -r requirements-dev.txt" >&2; exit 1; }
