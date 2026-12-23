@@ -49,7 +49,8 @@ class VerificationAcceptance(unittest.TestCase):
         self.assertEqual([step.get("if") for step in steps if "npm run release:prepare" in step.get("run", "")],
                          ["steps.scope.outputs.mode == 'preview'"])
         release = workflow("release.yml")["jobs"]["verify"]
-        self.assertEqual(release["strategy"]["matrix"]["os"], platforms)
+        self.assertIn('needs.authorize.outputs.mac_mode == \'local\'', release["strategy"]["matrix"]["os"])
+        self.assertIn('["ubuntu-latest","macos-latest"]', release["strategy"]["matrix"]["os"])
         self.assertTrue(any(step.get("run") == "make verify" for step in release["steps"]))
 
     def test_only_changeset_notes_use_preview(self):
@@ -340,11 +341,11 @@ class PublicationAcceptance(unittest.TestCase):
                 return None
             self.fail(f"Unexpected API request: {path}")
 
-        with patch.object(publish_release, "authorize", return_value=(self.candidate, self.evidence_hash)), \
+        with patch.object(publish_release, "authorize", return_value=(self.candidate, self.evidence_hash, False)), \
                 patch.object(publish_release, "release_metadata", return_value=(self.tag, self.notes)), \
                 patch.object(publish_release, "api", side_effect=api), \
                 patch.dict(os.environ, {"VERIFIED_RELEASE_COMMIT": self.candidate,
-                                        "VERIFIED_EVIDENCE_HASH": self.evidence_hash}):
+                                        "VERIFIED_MAC_MODE": "hosted", "VERIFIED_EVIDENCE_HASH": self.evidence_hash}):
             return publish_release.publish(ROOT)
 
     def test_retry_requires_stable_discovery_to_match_candidate(self):

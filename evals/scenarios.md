@@ -583,9 +583,13 @@ and API responses for product-identity and conflicting remote-state cases.
 Expected: unmerged PRs, ordinary feature merges, forks, an unexpected release
 branch or actor, and automatically merged PRs cannot publish. After manual
 merge, collect the exact candidate's required external verification evidence.
-Missing, failed, unrelated or incomplete evidence blocks publication. Failure
-of either hosted verification job also blocks the publication job. With a valid
-candidate, both verification jobs succeed and the tag resolves to that exact
+The readiness preview must include product changes since the prior stable tag.
+Check first releases, changed dependencies and documentation-only differences.
+Missing required records, unauthorized exceptions and failed tests block
+publication. Verify that an unassigned macOS job requires independent GitHub
+confirmation, matching local results and explicit acceptance. Reject a job
+with executed steps. Verify a newer policy can publish an older human merge
+without changing its files. The tag must resolve to that exact
 merge commit, the Release body matches the changelog section, and the official
 stable release endpoint returns the intended version. Verify the reported tag,
 commit and release identity. Retry after tag-only creation and after full

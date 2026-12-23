@@ -1,8 +1,8 @@
 # Workflow suite integration evidence
 
-This is the release gate, not a roadmap claim. Deterministic checks prove repository invariants only. Fresh-task behavior, public installation, GitHub mutations, and delivery require direct evidence before release.
+This catalog preserves historical results and required scenario coverage by area. Apply the [release readiness policy](../docs/release-management.md#before-merging) to select affected areas and document limitations. Historical results alone never establish a new release.
 
-| Scenario | Required for release | Status | Evidence or blocker |
+| Scenario | Required when in scope | Status | Evidence or blocker |
 | --- | --- | --- | --- |
 | `make verify` | yes | passed locally | 148/148 at the feature correction base `e0c4797` (147/147 on the original #35 candidate and 145/145 at accepted #34 commit `31abc32`). See [historical v1 evidence](evidence/full-workflow-v1-local-2026-09-14.md) and [suite local evidence](evidence/workflow-suite-local.md). Repeat at the final committed release candidate. |
 | Base Contract tracker-reference compatibility | yes | passed locally | Base `make verify`: 31 tests, 0 failures; configured-reference positive and unsafe/malformed negative fixtures pass. |
@@ -41,7 +41,7 @@ This is the release gate, not a roadmap claim. Deterministic checks prove reposi
 | GitLab, Linear, Jira, local Markdown execution | no | unsupported | Deliberately outside 0.2. Setup may configure GitLab or Local Markdown truthfully, but `$ai-workflow` stops before a Feature Run. Linear, Jira, and other custom tracker configurations are rejected because this release defines no contract for them. |
 | Automatic merge or direct issue closure | no | unsupported | Deliberately prohibited. Delivery ends when approved final tips are pushed and existing drafts are verified ready for review. |
 
-Do not mark the suite release-ready while any required row is `blocked` or `not run`. Record commands, task identifiers, output, issue/PR URLs, and resulting state when a row is exercised; never replace evidence with a prose assertion.
+Record task identifiers, commands, outcomes and URLs. Preserve blocked, limited and unobserved results even when a maintainer explicitly accepts the documented risk under the release policy.
 
 ## Home permissions v0.3.0 acceptance
 

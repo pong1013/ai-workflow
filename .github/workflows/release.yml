@@ -18,6 +18,8 @@ permissions:
   contents: read
   pull-requests: read
   issues: read
+  actions: read
+  checks: read
 
 concurrency:
   group: stable-product-release
@@ -33,9 +35,11 @@ jobs:
     outputs:
       commit: ${{ steps.candidate.outputs.commit }}
       evidence_hash: ${{ steps.candidate.outputs.evidence_hash }}
+      mac_mode: ${{ steps.candidate.outputs.mac_mode }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -50,28 +54,8 @@ jobs:
     needs: authorize
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.authorize.outputs.mac_mode == 'local' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ needs.authorize.outputs.commit }}
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
-      - run: make verify
-
-  publish:
-    needs: [authorize, verify]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: read
-      issues: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -81,8 +65,54 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - run: python3 -B scripts/publish_release.py . publish
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
+      - name: Validate all Skills against the pinned OpenAI validator
+        if: runner.os == 'Linux'
+        run: |
+          validator="$RUNNER_TEMP/quick_validate.py"
+          curl --fail --silent --show-error --retry 3 -o "$validator" \
+            https://raw.githubusercontent.com/openai/skills/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/scripts/quick_validate.py
+          echo "6cc9dc3199c935916cf6f73fcbbbb0e3bb1b58c8f5109fefa499978908164f51  $validator" | sha256sum --check
+          for skill in skills/*; do
+            python3 -B "$validator" "$skill"
+          done
+      - run: make verify
+      - name: Check staging, upgrades and rollback
+        if: runner.os == 'Linux'
+        run: |
+          bash evals/run-local.sh
+          python3 -B evals/workflow_lifecycle_e2e.py --candidate-ref HEAD
+
+  publish:
+    needs: [authorize, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+      issues: read
+      actions: read
+      checks: read
+    steps:
+      - name: Load the same trusted publication policy as authorization
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          path: policy
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.authorize.outputs.commit }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python3 -B policy/scripts/publish_release.py candidate publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERIFIED_RELEASE_COMMIT: ${{ needs.authorize.outputs.commit }}
+          VERIFIED_MAC_MODE: ${{ needs.authorize.outputs.mac_mode }}
           VERIFIED_EVIDENCE_HASH: ${{ needs.authorize.outputs.evidence_hash }}
