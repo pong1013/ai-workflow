@@ -48,6 +48,13 @@ class VerificationAcceptance(unittest.TestCase):
                          ["steps.scope.outputs.mode != 'preview'"])
         self.assertEqual([step.get("if") for step in steps if "npm run release:prepare" in step.get("run", "")],
                          ["steps.scope.outputs.mode == 'preview'"])
+        lifecycle = next(step for step in steps if "workflow_lifecycle_e2e.py" in step.get("run", ""))
+        self.assertEqual(lifecycle["if"], "github.event_name == 'pull_request' && "
+                         "github.head_ref == 'changeset-release/main' && "
+                         "github.event.pull_request.head.repo.full_name == github.repository")
+        self.assertEqual(lifecycle["run"], "python3 -B evals/workflow_lifecycle_e2e.py --candidate-ref HEAD")
+        self.assertIn("changeset-release/main' && '0'", steps[0]["with"]["fetch-depth"])
+        self.assertNotIn("env", lifecycle)
         release = workflow("release.yml")["jobs"]["verify"]
         self.assertIn('needs.authorize.outputs.mac_mode == \'local\'', release["strategy"]["matrix"]["os"])
         self.assertIn('["ubuntu-latest","macos-latest"]', release["strategy"]["matrix"]["os"])
