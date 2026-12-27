@@ -42,6 +42,60 @@ any additional approved policy changes in the later plan. Use `groups` to:
 The inventory grants no write, PR or merge authority. The default manual
 migration flow below continues to require explicit selectors.
 
+## Release batch preview
+
+After recursive inventory, prepare the selection for all eligible descendants
+in this same conversation. Skip the product repository. Use the complete clean
+release checkout verified by the controller. The registered
+[read-only planner](../scripts/downstream_plan.py) repeats publication and
+activation checks, inventory and Run dependency checks without installing,
+changing a checkout or calling GitHub.
+
+```bash
+python3 -B <verified-release>/skills/ai-workflow/scripts/downstream_plan.py <launch-home> \
+  --observation <product-activation-observation.json> --codex-home <approved-user-home> \
+  --selection <selection.json>
+```
+
+Use the original [activation observation](product-release.md#same-session-activation).
+Build the selector map from the verified routes. Confirm the default branch,
+base tip, allowed merge method and remote identity with live evidence. Resolve
+branch naming from project policy. For example:
+
+```json
+{
+  "project/api": {
+    "base": "main",
+    "branch": "update/workflow-0.4.0",
+    "method": "squash",
+    "dependencyReview": "current linked worktree and ancestor Run review reference"
+  }
+}
+```
+
+For each legacy Contract supply the existing reviewed `agentsFile`, `reviewFile`
+and, when the tracker needs updating, `trackerFile` in that entry. Use the
+[single-repository procedure](project-migration.md) for exact dispositions,
+approved temporary draft paths and active Run checks. Preserve custom policy,
+navigation, identity and verification. The batch may retire a Contract only
+with its validated replacement. Native policies keep their own instructions.
+Only recognized generated tracker rules and missing or proven prior-release
+repair assets can be updated automatically. A custom file, stale branch,
+unknown history or missing draft blocks that repository. Resolve any further
+project-specific policy requirements separately before including it.
+
+Disclose `groups` and `blocked`, collect missing permissions together and never
+enter denied paths. For `no-pr`, report unresolved items and skip the Gate.
+For `approval-required`, present every proposed checkout, base and SHA, branch,
+exact diff and file hashes, policy review, verification command, PR title/body,
+method and operation list. Independently check applicable Home guards and live
+capabilities. Request **one explicit approval** for the entire displayed batch.
+Repeat the same command with `--approval <approval.json>` containing `planHash`
+and `reference` to that exact user message. Require `approved` and independently
+verify the reference. A digest alone grants no authority. Any pre-execution
+drift requires a new preview. Record the bound batch for later per-repository
+read-back. The standalone migration flow below retains its own narrower grants.
+
 ## Discover authorized scope
 
 Start with the exact launch checkout and current Session authority. Run the read-only coordinator from the current Workflow package:

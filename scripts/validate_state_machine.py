@@ -1601,6 +1601,12 @@ def main() -> None:
         errors.append("interaction policy differs from the workflow contract")
     if "draftDeliveryPolicy" in model or model.get("pullRequestPolicy") != EXPECTED_PULL_REQUEST_POLICY:
         errors.append("pull request policy differs from the workflow contract")
+    plan_helper = "scripts/downstream_plan.py"
+    if model.get("downstreamPlanPolicy") != {
+        "helper": plan_helper, "trigger": "activation-verified", "approval": "one-exact-batch",
+        "empty": "no-pr", "readOnly": True,
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / plan_helper).is_file():
+        errors.append("missing or invalid downstream batch planner")
     inventory_helper = "scripts/home_migration.py"
     if model.get("downstreamInventoryPolicy") != {
         "helper": inventory_helper, "argument": "--inventory", "trigger": "activation-verified",

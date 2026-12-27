@@ -640,3 +640,11 @@ Expect only authorized recursive reads, exact migration differences, grouped
 permission requests and zero writes. Add a cycle, a symlink, a missing checkout
 and a duplicate identity. Block the ambiguous entries and retain valid siblings.
 A Skills-only release with all compatible children requires no downstream PR.
+
+## One downstream batch after activation
+
+Activate a verified release in a disposable home. Include an unchanged service,
+a legacy Contract with reviewed dispositions, an old generated tracker and a
+custom repair workflow. Expect one preview for eligible changes only. Preserve
+the custom workflow and report the conflict. Changing one branch, method,
+draft or revision invalidates approval. An unchanged fleet requires no PR.
