@@ -1,6 +1,6 @@
 {
   "name": "ai-workflow",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A gated Codex feature workflow built from pinned Matt Pocock-derived engineering Skills.",
   "author": {
     "name": "pong1013",
