@@ -5,7 +5,7 @@ description: Check stable Workflow releases, review compatibility, and update or
 
 # Update AI Workflow
 
-Keep the current complete Workflow usable throughout discovery and preparation. This Skill is a separate lifecycle entry point. Resolve the actual Codex USER home and verify the active installation from the trusted installed update helper:
+Keep the current complete Workflow usable throughout discovery and preparation. This Skill is a separate lifecycle entry point. An AI Workflow product Run with [approved same-session activation](../ai-workflow/references/product-release.md#same-session-activation) uses the shared updater directly without invoking this Skill. Resolve the actual Codex USER home and verify the active installation from the trusted installed update helper:
 
 ```bash
 python3 -B <update-skill>/scripts/update_workflow.py --codex-home <home> --status

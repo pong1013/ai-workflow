@@ -100,3 +100,49 @@ successful, complete queries. Null means proven absent, never an API error.
    non-prerelease status. Only `release-verified` establishes publication.
    Reuse matching observations on restart, never duplicate evidence or
    overwrite conflicting tags or releases.
+
+## Same-session activation
+
+Include local installation in the product Final PR Gate. Verify the managed active
+installation with the [retained updater](../../update-ai-workflow/scripts/update_workflow.py)
+using `--status --codex-home <home>`. Add `plan.productRelease.localActivation`
+with canonical absolute `codexHome` and `previous` containing the exact active
+`version`, `sourceCommit` and `packageId`. Show this destination, the reviewed
+incoming package tree, version, differences, compatibility, backup and retained
+Run impact alongside publication. Obtain explicit authorization for activation
+in that batch. A publication-only plan without this field cannot install.
+Never retroactively add it to an existing approval.
+
+After `release-verified`, keep the bound controller in this conversation.
+Independently refresh the stable GitHub release, tag, peeled SHA and release
+observations. Verify a clean checkout of that exact tag from the official
+origin, outside the USER home and project workspaces. Use the existing reviewed
+source when available. Any new checkout, network or workspace effects need
+applicable authority. Check `activate-product-release` for read access to the
+product and separately check actual host permission to update the approved USER
+home. No repository permission grants USER writes.
+
+Use the retained [activation helper](../scripts/product_activation.py) with
+the same complete observation as the release helper. A cached release result
+alone is insufficient.
+
+```bash
+python3 -B <retained-ai-workflow>/scripts/product_activation.py <observation.json> \
+  --source <reviewed-tag-checkout> --codex-home <approved-home>
+```
+
+For `activate`, independently match the actual approval, destination, incoming
+package and prior identity. Repeat the command immediately with
+`--apply --plan-hash <planHash>` under that same approval. It rechecks the
+publication and preview before running the recoverable installer. After an
+interruption repeat the read-only command first. An exact active package
+returns `activation-verified` without reinstalling. Stop on drift, customization,
+an unverified prior version or an interrupted install and follow
+[installation recovery](version-lifecycle.md). Never overwrite local edits.
+
+Record `batchHash`, `releaseId`, `previous` and `active` separately from the Run
+binding. Revalidate each required retained binding. Continue with the authorized
+Home compatibility inventory in this conversation using the verified release as
+the comparison target. Do not request another Skill invocation. This step makes
+no downstream edits or PRs. New Runs can select the new version. Keep this Run
+and all other started Runs on their original versions, including after Resume.

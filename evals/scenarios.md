@@ -621,3 +621,13 @@ Replay an early merge with seven qualified Refs and no approved grant. Expect se
 ## Approved product release after feature merge
 
 Preview a stable version and changelog in the product Final PR Gate. Select manual or auto with explicit publication authorization. Verify no effect for an unmerged feature, service repository, deferred decision or stale batch. After merge, observe the exact Changesets draft, readiness, protected maintainer merge, fresh release checks, reviewed evidence comment and stable publication. Reject conflicting feature merge receipts, tree drift, unrelated PRs, reused feature checks and mismatched tags. Resume after a successful comment or publication without repeating writes. Exercise remote effects only in separately authorized isolated fixtures.
+
+## Same-session product activation
+
+Use an isolated managed USER home with a Full and a Fast Run pinned to the
+previous package. Approve the product release and exact local activation at one
+Final PR Gate. Verify stable publication and continue in the same conversation.
+Install once, repeat the observation and confirm no second activation. Check
+both retained bindings and new Run selection. Vary the USER home, prior binding,
+release ID, publication status, repository, tag, source tree or installed Skill.
+Expect drift to block writes. A publication-only approval cannot activate.

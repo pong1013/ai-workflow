@@ -90,6 +90,7 @@ EXPECTED_OPERATIONS = {
     ("publish-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
     ("mirror-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
     ("repair-merged-issue", ("delivery-approved", "resume", "complete"), "issue-repair-authority"),
+    ("activate-product-release", "delivery-approved", "product-activation-authority"),
     ("advance-product-release", "delivery-approved", "product-release-authority"),
     ("merge-pull-request", "delivery-approved", "auto-merge-authority"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
@@ -140,6 +141,8 @@ EXPECTED_AUTHORITIES = {
     "repair-scope-approved": ("state-evidence", ()),
     "required-merges-verified": ("state-evidence", ()),
     "repair-grant-authority": ("composite", ("delivery", "feature-integration-verified", "repair-scope-approved")),
+    "stable-release-and-activation-plan-verified": ("state-evidence", ()),
+    "product-activation-authority": ("composite", ("product-release-authority", "stable-release-and-activation-plan-verified")),
     "product-release-verified-step": ("state-evidence", ()),
     "product-release-authority": ("composite", ("delivery", "feature-integration-verified", "product-release-verified-step")),
     "issue-repair-authority": ("composite", ("repair-grant-authority", "required-merges-verified")),
@@ -257,6 +260,7 @@ EXPECTED_HOME_PERMISSION_POLICY = {
         "publish-issue-repair-grant": {"action": "pr", "target": "content"},
         "mirror-issue-repair-grant": {"action": "pr", "target": "tracker"},
         "repair-merged-issue": {"action": "pr", "target": "tracker"},
+        "activate-product-release": {"action": "read", "target": "content"},
         "advance-product-release": {"action": "pr", "target": "content"},
         "merge-pull-request": {'action': 'pr', 'target': 'content'},
         "create-deferred-configuration-follow-up": {'action': 'read', 'target': 'tracker'},
@@ -1597,6 +1601,12 @@ def main() -> None:
         errors.append("interaction policy differs from the workflow contract")
     if "draftDeliveryPolicy" in model or model.get("pullRequestPolicy") != EXPECTED_PULL_REQUEST_POLICY:
         errors.append("pull request policy differs from the workflow contract")
+    activation_helper = "scripts/product_activation.py"
+    if model.get("productActivationPolicy") != {
+        "helper": activation_helper, "trigger": "release-verified",
+        "authority": "product-activation-authority", "retainRunBindings": True,
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / activation_helper).is_file():
+        errors.append("missing or invalid product activation policy")
     release_helper = "scripts/product_release.py"
     if model.get("productReleasePolicy") != {
         "helper": release_helper, "repository": "pong1013/ai-workflow",

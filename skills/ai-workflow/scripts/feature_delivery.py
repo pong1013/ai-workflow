@@ -15,6 +15,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from issue_repair import validate_grant
+from run_version import check_binding
+from workflow_version import InstallationError
 from draft_delivery import DeliveryError, digest, evaluate as evaluate_delivery, repo_name, required_text, sha
 
 
@@ -194,10 +196,19 @@ def product_release(plan: dict) -> dict:
     if (plan.get("repository") != PRODUCT or plan.get("base") != "main"
             or plan.get("defaultBranch") != "main" or plan.get("branch") == "changeset-release/main"
             or not isinstance(release, dict)
-            or set(release) != {"version", "changelog", "featureTree", "preparedTree"}
+            or set(release) - {"localActivation"} != {"version", "changelog", "featureTree", "preparedTree"}
             or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", release["version"])
             or sha(release, "featureTree") == sha(release, "preparedTree")):
         raise DeliveryError("expected a prepared stable product release on main")
+    if "localActivation" in release:
+        local = release["localActivation"]
+        if (not isinstance(local, dict) or set(local) != {"codexHome", "previous"}
+                or not Path(required_text(local, "codexHome")).is_absolute()):
+            raise DeliveryError("missing exact USER home or previous installation")
+        try:
+            check_binding(local["previous"])
+        except InstallationError as error:
+            raise DeliveryError("invalid prior USER installation") from error
     required_text(release, "changelog")
     return release
 
