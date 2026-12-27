@@ -184,6 +184,12 @@ assert (
 PY
 }
 
+test_downstream_retry_limit() {
+  local fixture="${TEST_TEMP_ROOT}/excess-retries.json"
+  mutate_json "${STATE_MODEL}" "${fixture}" 'payload["downstreamRecoveryPolicy"]["maxRetries"] = 4'
+  ! python3 "${ROOT_DIR}/scripts/validate_state_machine.py" "${fixture}" >/dev/null 2>&1
+}
+
 test_state_model_rejects_reconciliation_bypass() {
   local fixture="${TEST_TEMP_ROOT}/reconciliation-bypass.json"
   mutate_json "${STATE_MODEL}" "${fixture}" \
@@ -2152,6 +2158,8 @@ run_test "runtime safety contract is wired" test_runtime_safety_contract
 run_test "standalone Home permission setup observes authorization and approved changes" python3 -B "${ROOT_DIR}/tests/home_permissions_acceptance.py"
 run_test "Home permission E2E evidence accounting and fixture isolation" python3 -B "${ROOT_DIR}/tests/home_permissions_e2e_acceptance.py"
 run_test "AI Workflow product Changesets drafts preserve reviewed release intent" python3 -B "${ROOT_DIR}/tests/changeset_acceptance.py"
+run_test "Downstream retry limit" test_downstream_retry_limit
+run_test "Downstream recovery and repository versions" python3 -B "${ROOT_DIR}/tests/downstream_recovery_acceptance.py"
 run_test "Downstream delivery and recovery" python3 -B "${ROOT_DIR}/tests/downstream_delivery_acceptance.py"
 run_test "Downstream batch plan and single approval" python3 -B "${ROOT_DIR}/tests/downstream_plan_acceptance.py"
 run_test "Recursive Home release inventory" python3 -B "${ROOT_DIR}/tests/home_inventory_acceptance.py"

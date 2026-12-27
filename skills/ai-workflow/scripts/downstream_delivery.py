@@ -37,13 +37,56 @@ def advance(launch, row, live, pin, apply):
             "Run dependencies changed")
     head = git(root, "rev-parse", "HEAD").decode().strip()
     local = git(root, "symbolic-ref", "--short", "HEAD").decode().strip()
-    if local == base:
+    pull = live["pullRequest"]
+    returned = local == base and pull and pull["state"] == "MERGED"
+    rollback = live.get("rollback")
+    if rollback is not None:
+        require(returned and type(pull["number"]) is int and pull["number"] > 0
+                and type(rollback["originalPR"]) is int and pull["draft"] is False
+                and all(pull[k] == row[k] for k in ("title", "body", "base", "branch", "method"))
+                and pull["resultVerified"] is True and pull["checks"] in ("passed", "not-configured")
+                and pull["reviews"] in ("approved", "not-required")
+                and live["branchTip"] in (None, sha(pull, "tip")) and pull["mergeCommit"] != tip
+                and rollback["state"] == "MERGED" and rollback["approved"] is True
+                and rollback["verified"] is True and required_text(rollback, "evidence")
+                and name == rollback["repository"] == pull["repository"] == pull["headRepository"]
+                and base == rollback["base"] == pull["base"] and pull["branch"] == branch
+                and type(rollback["number"]) is int and rollback["number"] > 0
+                and rollback["number"] != pull["number"] == rollback["originalPR"]
+                and sha(pull, "mergeCommit") == rollback["originalCommit"]
+                and head == live["baseTip"] == sha(rollback, "mergeCommit")
+                and not git(root, "status", "--porcelain", "--untracked-files=all"),
+                "unverified rollback PR")
+        git(root, "merge-base", "--is-ancestor", pull["mergeCommit"], head)
+        candidate = sha(pull, "tip")
+        require(git(root, "rev-list", "--parents", "-n", "1", candidate).decode().split() == [candidate, tip]
+                and not git(root, "diff", "--name-only", candidate, pull["mergeCommit"])
+                and git(root, "log", "-1", "--format=%B", candidate).decode().strip() == row["title"],
+                "original delivery drift")
+        for change in row["changes"]:
+            path = change["path"]
+            actual = git(root, "show", candidate + ":" + path) if git(root, "ls-tree", candidate, "--", path) else None
+            require(content_hash(actual) == change["afterHash"], "unverified delivered settings")
+        require(head != pull["mergeCommit"]
+                and not git(root, "diff", "--name-only", tip, head, "--", *[c["path"] for c in row["changes"]]),
+                "original settings not restored")
+        return result("retained", "read", rollbackPR=rollback["number"], mergeCommit=head)
+    if returned:
+        require(head == live["baseTip"] and not git(root, "status", "--porcelain", "--untracked-files=all"),
+                "local base drift")
+        git(root, "merge-base", "--is-ancestor", sha(pull, "mergeCommit"), head)
+        head = sha(pull, "tip")
+    elif local == base:
+        if (head == tip == live["baseTip"] and live["branchTip"] is None and pull is None
+                and git(root, "for-each-ref", "--format=%(objectname)", "refs/heads/" + branch).decode().strip() == tip
+                and not git(root, "status", "--porcelain", "--untracked-files=all")):
+            return result("retained", "read")
         require(head == tip == live["baseTip"] and live["branchTip"] is None and live["pullRequest"] is None
                 and not git(root, "status", "--porcelain", "--untracked-files=all")
                 and not git(root, "for-each-ref", "--format=%(refname)", "refs/heads/" + branch),
                 "unexpected branch, PR or changes before migration")
         return result("create-branch", "branch", "git", "switch", "-c", branch, tip, tool="git")
-    require(local == branch, "unexpected checkout")
+    require(returned or local == branch, "unexpected checkout")
     paths = {item["path"]: item for item in row["changes"]}
     require(len(paths) == len(row["changes"]) and paths and paths.keys() <= {
         str(path) for path in (*REPAIR_ASSETS, migration.TRACKER, migration.AGENTS, migration.CONTRACT_PATH)
@@ -56,7 +99,8 @@ def advance(launch, row, live, pin, apply):
     else:
         require(live["baseTip"] == tip and live["branchTip"] is None and live["pullRequest"] is None,
                 "unexpected remote before commit")
-    changed = set(git(root, "diff", "--no-renames", "--name-only", "-z", tip).decode().split("\0")[:-1])
+    endpoint = [head] if returned else []
+    changed = set(git(root, "diff", "--no-renames", "--name-only", "-z", tip, *endpoint).decode().split("\0")[:-1])
     changed.update(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")[:-1])
     require(changed <= paths.keys(), "unrelated changes")
     modes = {}
@@ -103,8 +147,9 @@ def advance(launch, row, live, pin, apply):
             "missing verification or review")
     if not committed and not git(root, "diff", "--cached", "--name-only"):
         return result("stage", "commit", "git", "add", "--", *paths, tool="git")
-    staged = git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", tip)
-    require(set(staged.decode().split("\0")[:-1]) == expected, "incomplete staged scope")
+    if not returned:
+        staged = git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", tip)
+        require(set(staged.decode().split("\0")[:-1]) == expected, "incomplete staged scope")
     for path, item in paths.items():
         if item["content"] is not None:
             mode = git(root, "ls-files", "--stage", "--", path).decode().split(" ")[0]
@@ -114,7 +159,12 @@ def advance(launch, row, live, pin, apply):
         require(not git(root, "diff", "--name-only") and
                 not git(root, "ls-files", "--others", "--exclude-standard"), "partial stage")
         return result("commit", "commit", "git", "commit", "-m", row["title"], tool="git")
-    require(git(root, "log", "-1", "--format=%B").decode().strip() == row["title"], "commit drift")
+    if returned:
+        for path, item in paths.items():
+            if item["content"] is not None:
+                require(content_hash(git(root, "show", head + ":" + path)) == item["afterHash"],
+                        "unexpected delivered content")
+    require(git(root, "log", "-1", "--format=%B", head).decode().strip() == row["title"], "commit drift")
     if live["branchTip"] is None and live["pullRequest"] is None:
         require(live["baseTip"] == tip, "base changed")
         return result("push", "push", "git", "push", "--", row["remote"], f"{head}:refs/heads/{branch}",
@@ -122,7 +172,6 @@ def advance(launch, row, live, pin, apply):
     def remote(action, *argv, **fields):
         return result(action, "pr", *argv, domain="api.github.com", tool="gh", **fields)
 
-    pull = live["pullRequest"]
     if pull is None:
         require(live["baseTip"] == tip and live["branchTip"] == head, "unexpected remote ref")
         return remote("create-pr", "gh", "pr", "create", "--repo", name, "--base", base,
@@ -138,7 +187,16 @@ def advance(launch, row, live, pin, apply):
                 and live["branchTip"] in (None, head) and pull["resultVerified"] is True
                 and pull["checks"] in ("passed", "not-configured")
                 and pull["reviews"] in ("approved", "not-required"), "unverified merge")
-        return remote("complete", number=number, mergeCommit=sha(pull, "mergeCommit"))
+        merged = sha(pull, "mergeCommit")
+        health = live.get("postMerge")
+        if health is not None:
+            require(health["commit"] == merged and required_text(health, "evidence")
+                    and health["outcome"] in ("passed", "failed"), "ambiguous post-merge result")
+            if health["outcome"] == "failed":
+                return remote("rollback-pr", originalPR=f"{name}#{number}", mergeCommit=merged,
+                              restoreFrom=tip, base=base, baseTip=live["baseTip"],
+                              paths=sorted(expected), approvalRequired=True)
+        return remote("complete", number=number, mergeCommit=merged)
     require(live["baseTip"] == tip and live["branchTip"] == head and pull["state"] == "OPEN"
             and pull.get("mergeCommit") is None and type(pull["mergeable"]) is bool,
             "unexpected PR state or ref")
@@ -165,6 +223,9 @@ def evaluate(approved, observations, pin, apply=None):
     results = {}
     for row in rows:
         key = row["selector"]
+        if any(results[dependency]["action"] != "complete" for dependency in row["requires"]):
+            results[key] = dict(repository=row["repository"], action="paused", reason="prerequisites")
+            continue
         try:
             results[key] = advance(batch["launch"], row, observations[key], pin, key == apply)
         except (SetupError, KeyError, TypeError, AttributeError, OSError, RuntimeError, ValueError) as error:

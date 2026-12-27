@@ -1601,6 +1601,12 @@ def main() -> None:
         errors.append("interaction policy differs from the workflow contract")
     if "draftDeliveryPolicy" in model or model.get("pullRequestPolicy") != EXPECTED_PULL_REQUEST_POLICY:
         errors.append("pull request policy differs from the workflow contract")
+    recovery_helper = "scripts/downstream_recovery.py"
+    if model.get("downstreamRecoveryPolicy") != {
+        "helper": recovery_helper, "maxRetries": 3, "rollback": "repository-only-reviewed-pr",
+        "versionSelection": "verified-repository-binding",
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / recovery_helper).is_file():
+        errors.append("missing or invalid downstream recovery policy")
     downstream_helper = "scripts/downstream_delivery.py"
     if model.get("downstreamDeliveryPolicy") != {
         "helper": downstream_helper, "trigger": "approved", "authority": "one-exact-batch",

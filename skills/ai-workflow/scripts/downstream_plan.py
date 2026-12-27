@@ -40,7 +40,12 @@ def change(path, before, after):
 
 
 def repository_plan(row, entry, activation):
-    require(isinstance(entry, dict) and not set(entry) - {
+    require(isinstance(entry, dict), "invalid selection")
+    entry = entry.copy()
+    depends = entry.pop("requires", [])
+    require(isinstance(depends, list) and all(isinstance(key, str) for key in depends)
+            and len(set(depends)) == len(depends), "invalid prerequisites")
+    require(not set(entry) - {
         "branch", "base", "method", "dependencyReview", "agentsFile", "trackerFile", "reviewFile"
     } and all(isinstance(value, str) and value.strip() for value in entry.values()), "invalid selection entry")
     root = Path(row["root"])
@@ -93,7 +98,9 @@ def repository_plan(row, entry, activation):
                 title="Update AI Workflow to v" + activation["active"]["version"],
                 body="Synchronize reviewed AI Workflow settings and issue repair assets for v"
                      + activation["active"]["version"] + ".",
-                operations=["create-branch", "apply", "verify", "commit", "push", "create-pr", "merge"])
+                requires=depends, operations=["create-branch", "apply", "verify", "commit", "push",
+                                            "create-pr", "merge", "retry-up-to-three", "restore-owned",
+                                            "save-repository-version"])
 
 
 def plan(home, observation, codex_home, selection, approval=None):
@@ -111,7 +118,20 @@ def plan(home, observation, codex_home, selection, approval=None):
             repositories.append(repository_plan(row, selection.get(selector, {}), activation))
         except (SetupError, ValueError, RuntimeError, OSError) as error:
             blocked[selector] = str(error)
-    batch = dict(launch=report["launch"], activation=activation, repositories=repositories)
+    # Bind a topological order. An unavailable prerequisite blocks only its subtree.
+    pending, repositories = repositories, []
+    done = set()
+    while pending:
+        ready = [row for row in pending if set(row["requires"]) <= done]
+        if not ready:
+            for row in pending:
+                blocked[row["selector"]] = "missing or cyclic migration prerequisite"
+            break
+        repositories.extend(ready)
+        done.update(row["selector"] for row in ready)
+        pending = [row for row in pending if row["selector"] not in done]
+    batch = dict(launch=report["launch"], activation=activation, repositories=repositories,
+                 codexHome=str(codex_home.resolve(strict=True)))
     result = dict(batch=batch, blocked=blocked, groups=report["groups"],
                   planHash=digest(batch) if repositories else None,
                   action="approval-required" if repositories else "no-pr")

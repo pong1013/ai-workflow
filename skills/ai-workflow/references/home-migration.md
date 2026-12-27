@@ -88,7 +88,9 @@ Disclose `groups` and `blocked`, collect missing permissions together and never
 enter denied paths. For `no-pr`, report unresolved items and skip the Gate.
 For `approval-required`, present every proposed checkout, base and SHA, branch,
 exact diff and file hashes, policy review, verification command, PR title/body,
-method and operation list. Independently check applicable Home guards and live
+method and operation list. Include any dependent selector's `requires`
+array of prerequisite selectors in its selection entry. Review the verified
+USER home, prior binding, restore scope and three-retry limit with this plan. Independently check applicable Home guards and live
 capabilities. Request **one explicit approval** for the entire displayed batch.
 Repeat the same command with `--approval <approval.json>` containing `planHash`
 and `reference` to that exact user message. Require `approved` and independently
@@ -162,6 +164,64 @@ read-back in the Run ledger by plan hash and selector.
    On Resume revalidate completed receipts against GitHub separately and
    skip those selectors. Never create a second branch or PR for a completed
    migration. No batch approval extends to unrelated feature delivery.
+
+## Local recovery
+
+Keep an append-only failure ledger and verified receipts with the checkpoint
+outside the target repositories. Start the ledger with the approved
+`planHash` and an empty `attempts` object. On failure or Resume, reconcile
+the exact approval and all live observations as above. Use the registered
+[recovery helper](../scripts/downstream_recovery.py) before any further step.
+
+```bash
+python3 -B <verified-release>/skills/ai-workflow/scripts/downstream_recovery.py \
+  <approved.json> <live.json> <history.json> --plan-hash <approved-hash>
+```
+
+Each `attempts` key is a selector. Append one record per failed attempt,
+starting at zero, for example
+`{"attempt":0,"outcome":"failed","repairable":true,"evidence":"test-log-1"}`.
+Reconcile each reference and consumed attempt against the mutation ledger.
+Missing or inconsistent history blocks retry. Never reset the budget on
+Resume. Only mark failures repairable inside the approved plan and existing
+permissions. Preserve failed verification receipts with `outcome: "fail"`
+and their exact command, repository, plan hash and evidence.
+
+- Continue independent selectors. Leave dependents `paused` until prerequisites
+  are complete. Revalidate completed PR receipts even on the clean base.
+  Never repeat their writes. For `retry` or `repair`, execute only the
+  returned step after fresh guards. Re-run verification and review before
+  advancing. Allow at most three retries after the initial failure.
+- On permanent failure or exhaustion, compare the approved original and
+  candidate with backups. At `restore`, append `--restore-files <selector>`
+  to restore only exact unstaged owned files. At `return-to-base` verify the
+  workspace and branch guard, run the returned switch, archive old verification,
+  refresh observations and confirm `retained`. Preserve staged or committed
+  candidates at `restore-review`. Stop for scoped recovery of blocked states,
+  changed files, denied access or uncertain ownership. Never reset or force.
+- If a verified merge fails a subsequent check, supply `postMerge` with
+  `commit`, `outcome: "failed"` and `evidence`. For `rollback-pr` present a
+  separate reviewed revert PR plan referencing the original PR and merge SHA.
+  Require explicit approval. From a clean current base verify all affected
+  paths still match the approved result. Restore just those paths from
+  `restoreFrom` on a new branch. Require verification, review, checks and
+  authorized delivery. Preserve history and every other repository.
+  After read-back on the clean base, keep the original PR and add `rollback`
+  with `repository`, `base`, `number`, `originalPR` (number), `originalCommit`,
+  `mergeCommit`, `state: "MERGED"`, `approved: true`, `verified: true` and
+  `evidence` for the exact approval, PR, checks, restored diff and integration.
+- Before releasing new Runs for a target, verify its compatibility and
+  reconcile prior bindings against trusted evidence. Append
+  `--save-bindings <approved-codex-home>` to record the verified previous
+  package for `retained` targets under the installer lock. This preserves any
+  earlier pin and removes only a verified `complete` target's pin. Confirm
+  both [Run selectors](version-lifecycle.md#bind-one-complete-version-to-a-run)
+  read back the expected package. Preserve the original Run's own binding.
+  Leave unresolved targets blocked until separately reconciled.
+
+Report per repository the outcome, attempts, verification, PRs and SHAs,
+restored settings, selected version, blockers and next safe step. Preserve
+partial status until every requested result is independently verified.
 
 ## Discover authorized scope
 

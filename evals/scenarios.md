@@ -652,3 +652,13 @@ draft or revision invalidates approval. An unchanged fleet requires no PR.
 ## Downstream delivery and recovery
 
 Approve a batch for two isolated services after a verified release. Capture their exact branch, files, verification, commit, push, PR and merge. Interrupt one after push and fail CI on the other. Resume with live observations. Require only one PR for the pushed head and no merge of the failing service. Reject extra files, changed permissions, altered methods, ignored assets and unexpected PR metadata. Report results independently and confirm the merged tree before marking the first service complete.
+
+## Repository-local recovery
+
+Fail one target and pause its dependent. Complete an independent target,
+interrupt recovery and exhaust three retries. Restore only the failed
+target. Check its previous package for Full and Fast, mixed-scope refusal,
+unchanged original checkpoints, retained pins after activation and pin
+release on verified remediation. Fail a post-merge check and require a
+reviewed rollback PR with verified original and restored commits. Reject
+altered history, installation paths, repository identities and settings.
