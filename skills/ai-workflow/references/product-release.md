@@ -20,8 +20,11 @@ section), `featureTree` and `preparedTree` (the two Git tree IDs). Display the
 version, complete notes, eligible Feature PR, release strategy, verification
 requirements and effects below. Obtain explicit release authorization as part
 of the same manual or automatic batch choice. Manual means the user merges
-the **Feature PR**. If publication is declined or no releasable Changesets
-exist, omit this field and regenerate the choices. Defer has no effects.
+the **Feature PR**. If publication is declined, omit this field and regenerate the choices.
+If publication was requested but the feature has no releasable Changeset,
+return to [product Changeset drafting](release-management.md), verify the
+updated candidate and regenerate the preview before delivery. A successful
+Prepare Release PR run with no generated PR does not prove publication. Defer has no effects.
 Any policy conflict, changed version, new pending note, different generated
 commit citation after squash/rebase, unexpected main change or tree drift
 blocks the release and invalidates the affected approval. Prefer a permitted

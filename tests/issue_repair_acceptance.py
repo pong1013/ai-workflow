@@ -82,9 +82,10 @@ print(json.dumps(responses[path]))
 
     def test_action_uses_only_trusted_base_and_repository_variable(self):
         workflow = yaml.load((ROOT / ".github/workflows/issue-repair.yml").read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"], {"pull_request_target": {"types": ["closed"]}})
-        self.assertEqual(workflow["permissions"], {"contents": "read", "issues": "write", "pull-requests": "read"})
+        self.assertEqual(workflow["on"]["pull_request_target"], {"types": ["closed"]})
         job = workflow["jobs"]["audit"]
+        self.assertEqual(job["permissions"], {"contents": "read", "issues": "write", "pull-requests": "read"})
+        self.assertIn("github.event_name == 'pull_request_target'", job["if"])
         self.assertIn("pull_request.merged == true", job["if"])
         checkout, run = job["steps"]
         self.assertEqual(checkout["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
@@ -93,6 +94,32 @@ print(json.dumps(responses[path]))
         self.assertNotIn("--cross-repo", run["run"])
         self.assertNotIn("${{", run["run"])
         self.assertIn("issue_repair.py", run["run"])
+
+    def test_dispatch_audits_merged_pr_read_only_from_default_branch(self):
+        workflow = yaml.load((ROOT / ".github/workflows/issue-repair.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow["on"]["workflow_dispatch"]["inputs"]["pr"]["required"], "true")
+        job = workflow["jobs"]["audit-only"]
+        self.assertEqual(workflow["permissions"], {"contents": "read", "issues": "read", "pull-requests": "read"})
+        self.assertNotIn("permissions", job)
+        self.assertIn("github.event_name == 'workflow_dispatch'", job["if"])
+        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", job["if"])
+        checkout, run = job["steps"]
+        self.assertEqual(checkout["with"]["ref"], "refs/heads/${{ github.event.repository.default_branch }}")
+        self.assertEqual(checkout["with"]["persist-credentials"], "false")
+        self.assertEqual(run["env"]["PR_NUMBER"], "${{ inputs.pr }}")
+        self.assertEqual(run["env"]["AI_WORKFLOW_GRANT"], "")
+        self.assertNotIn("--apply", run["run"])
+        self.assertNotIn("${{", run["run"])
+        (self.home / "skills").symlink_to(ROOT / "skills")
+        (self.home / "responses.json").write_text(json.dumps(self.api))
+        env = dict(PATH=str(self.home) + os.pathsep + os.environ["PATH"], GITHUB_REPOSITORY=REPO,
+                   PR_NUMBER="20", GITHUB_ACTIONS="true", AI_WORKFLOW_GRANT="")
+        result = subprocess.run(["bash", "-ec", run["run"]], env=env, cwd=self.home,
+                                capture_output=True, text=True, check=True)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], "audit-only")
+        self.assertEqual(len(report["issues"]), 7)
+        self.assertEqual(self.writes(), [])
 
     def test_early_refs_only_merge_reports_seven_without_authority(self):
         result = self.invoke("--apply", grant=False)
