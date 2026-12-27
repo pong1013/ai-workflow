@@ -31,6 +31,11 @@ if "-X" in sys.argv:
     with open("writes", "a") as w:
         print(path, file=w)
     responses[path].update(state="closed", state_reason="completed")
+    responses[path + "/events?per_page=100"].append({"event": "closed"})
+    if path in responses.get("concurrent", {}):
+        reason, extra = responses["concurrent"][path]
+        responses[path]["state_reason"] = reason
+        responses[path + "/events?per_page=100"].extend({"event": e} for e in extra)
     f.write_text(json.dumps(responses))
 print(json.dumps(responses[path]))
 """)
@@ -102,6 +107,35 @@ print(json.dumps(responses[path]))
         self.invoke("--apply")
         self.assertEqual(self.writes(), [f"repos/{REPO}/issues/{n}" for n in [14,15,16,17,18,19,13]])
 
+
+    def test_closed_children_require_complete_history_without_reopening(self):
+        for n, history in enumerate([
+            ["closed", "reopened", "closed"],
+            ["closed"] + ["labeled"] * 99,
+            [],
+            ["closed"],
+        ], start=14):
+            path = f"repos/{REPO}/issues/{n}"
+            self.api[path].update(state="closed", state_reason="completed")
+            self.api[path + "/events?per_page=100"] = [{"event": e} for e in history]
+        result = self.invoke("--apply")["issues"]
+        for n in (14, 15, 16):
+            self.assertEqual(result[f"{REPO}#{n}"], "manual-review")
+        self.assertEqual(result[REPO+"#17"], "closed")
+        self.assertEqual(result[REPO+"#13"], "pending")
+        self.assertEqual(self.writes(), [f"repos/{REPO}/issues/{n}" for n in (18, 19)])
+
+    def test_repair_readback_requires_completed_reason_and_consistent_events(self):
+        self.api["concurrent"] = {
+            f"repos/{REPO}/issues/14": ("not_planned", []),
+            f"repos/{REPO}/issues/15": ("completed", ["reopened", "closed"]),
+        }
+        result = self.invoke("--apply")["issues"]
+        self.assertEqual(result[REPO+"#14"], "manual-review")
+        self.assertEqual(result[REPO+"#15"], "manual-review")
+        self.assertEqual(result[REPO+"#16"], "repaired")
+        self.assertEqual(result[REPO+"#13"], "pending")
+        self.assertNotIn(f"repos/{REPO}/issues/13", self.writes())
 
     def test_ticket_scope_and_cross_tracker_consent(self):
         other = "example/web"

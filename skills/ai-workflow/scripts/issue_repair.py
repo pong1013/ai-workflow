@@ -72,6 +72,18 @@ def merged(repo, expected):
             and bool(re.fullmatch("[a-f0-9]{40}", pr["merge_commit_sha"])))
 
 
+def valid_history(path, issue):
+    events = api(path + "/events?per_page=100")
+    if not isinstance(events, list) or len(events) >= 100:
+        return False
+    if any(not isinstance(e, dict) or not isinstance(e.get("event"), str) for e in events):
+        return False
+    transitions = [e["event"] for e in events if e["event"] in ("closed", "reopened")]
+    if issue["state"] == "closed":
+        return issue.get("state_reason") == "completed" and transitions == ["closed"]
+    return not transitions
+
+
 def repair(grant, trigger, apply, report, cross_repo):
     pulls, issues, parent = grant["pulls"], grant["issues"], grant["parent"]
     verified = {}
@@ -107,14 +119,12 @@ def repair(grant, trigger, apply, report, cross_repo):
             continue
         issue = read_issue(repo, number)
         require(issue["id"] == record["id"], "issue ID drift")
-        if issue["state"] == "closed":
-            results[ref] = "closed" if issue.get("state_reason") == "completed" else "manual-review"
-            continue
         path = f"{repo}/issues/{number}"
-        events = api(path + "/events?per_page=100")
-        if not isinstance(events, list) or len(events) >= 100 or any(
-                e["event"] in ("closed", "reopened") for e in events):
+        if not valid_history(path, issue):
             results[ref] = "manual-review"
+            continue
+        if issue["state"] == "closed":
+            results[ref] = "closed"
             continue
         if not apply:
             results[ref] = "open"
@@ -124,7 +134,7 @@ def repair(grant, trigger, apply, report, cross_repo):
         api(path, "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed")
         after = read_issue(repo, number)
         require(after["id"] == record["id"] and after["state"] == "closed", "repair not confirmed")
-        results[ref] = "repaired"
+        results[ref] = "repaired" if valid_history(path, after) else "manual-review"
     return report
 
 
