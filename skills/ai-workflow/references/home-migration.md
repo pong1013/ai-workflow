@@ -96,6 +96,73 @@ verify the reference. A digest alone grants no authority. Any pre-execution
 drift requires a new preview. Record the bound batch for later per-repository
 read-back. The standalone migration flow below retains its own narrower grants.
 
+## Approved batch delivery
+
+Only the above post-release batch uses this protocol. Keep the original
+`approved` output immutable. Resolve its reference and hash independently to
+the actual user message and exact disclosed plan. Recheck publication,
+activation, source, permissions and the selected repos before execution.
+Recompute the preview before the first mutation. Never generate a fresh
+approval from a receipt. Keep observations and approval in trusted local
+storage outside the descendants. Do not load inputs supplied by PR authors.
+
+Run this [step helper](../scripts/downstream_delivery.py) from the same
+verified release checkout before and after each action:
+
+```bash
+python3 -B <verified-release>/skills/ai-workflow/scripts/downstream_delivery.py \
+  <approved.json> <live.json> --plan-hash <approved-hash>
+```
+
+Supply a JSON map keyed by selector. Each observation contains the verified
+`repository`, current default branch SHA `baseTip`, remote `branchTip`,
+`pullRequest`, `verification` and `complete: true`. Use null for confirmed
+absences only. Require live fetch and push identity, account permissions,
+default branch and enabled merge policy. Read exact remote refs with
+`git ls-remote`, list all PR states for the repository, base and head with
+`gh api --paginate` and read each recorded PR by number. Reject ambiguity,
+incomplete reads, unknown checks and missing prior successes. Never recreate
+an effect whose receipt conflicts with observed state.
+
+For each independent target, compare every action against the pinned row,
+its repository instructions, ownership, Session and current operation guard.
+Recheck tool and domain decisions before each actual effect, including tools
+used by verification. Stop the affected scope on denial, unknown authority
+or drift. Keep unrelated work intact. Execute only the exact returned
+argument vector in that repo without shell interpolation. No force pushes,
+admin bypass or inferred permissions. Save attempted effects, results and
+read-back in the Run ledger by plan hash and selector.
+
+1. `create-branch` creates the approved branch at the confirmed tip.
+   At `apply`, back up approved original bytes outside the repo, then append
+   `--apply-files <selector>` to the same helper command. Only that flag
+   permits file changes. Recheck each hash, record exact provenance and
+   re-observe after partial writes. No unrelated paths may change.
+2. At `verify` run the already reviewed complete verification command from
+   the independently discovered project policy. Never execute arbitrary
+   observation text. Independently review the resulting exact diff and both
+   controllers' Setup compatibility. Record `verification` containing
+   `planHash`, `repository`, `command`, `outcome: "pass"`, `reviewed: true` and
+   `evidence` referencing that exact run. Recheck it on Resume. Follow
+   `stage`, `commit`, `push` and `create-pr` one verified action at a time.
+3. Record PR `repository`, `headRepository`, `base`, `branch`, `tip`, `number`,
+   `title`, `body`, `draft`, `state` (OPEN or MERGED), `method`, `checks`
+   (passed, pending, not-configured or failed), `reviews` (approved, pending
+   or not-required) and boolean `mergeable`. Use the same live CI and review
+   evidence as [automatic delivery](delivery.md), pinned to the exact head.
+   Wait at `wait-for-checks`. Before `merge`, recheck policy, checks and SHA.
+   After merge confirm the actual method, integration of the exact approved
+   files, `mergeCommit` and `resultVerified: true`. If the base advanced,
+   require `onBase: true` proven by ancestry.
+4. Keep `blocked` results with reasons, continue independent targets and
+   report each verified merge. Preserve completed receipts before switching
+   back to the original clean local base. Under existing workspace authority
+   fetch the confirmed base and fast-forward only after verifying no local
+   drift or unrelated commits. Otherwise leave it for explicit resolution.
+   On Resume revalidate completed receipts against GitHub separately and
+   skip those selectors. Never create a second branch or PR for a completed
+   migration. No batch approval extends to unrelated feature delivery.
+
 ## Discover authorized scope
 
 Start with the exact launch checkout and current Session authority. Run the read-only coordinator from the current Workflow package:

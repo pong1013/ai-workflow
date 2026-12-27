@@ -648,3 +648,7 @@ a legacy Contract with reviewed dispositions, an old generated tracker and a
 custom repair workflow. Expect one preview for eligible changes only. Preserve
 the custom workflow and report the conflict. Changing one branch, method,
 draft or revision invalidates approval. An unchanged fleet requires no PR.
+
+## Downstream delivery and recovery
+
+Approve a batch for two isolated services after a verified release. Capture their exact branch, files, verification, commit, push, PR and merge. Interrupt one after push and fail CI on the other. Resume with live observations. Require only one PR for the pushed head and no merge of the failing service. Reject extra files, changed permissions, altered methods, ignored assets and unexpected PR metadata. Report results independently and confirm the merged tree before marking the first service complete.

@@ -1,0 +1,189 @@
+"""Resolve one observed step per approved downstream migration. No remote calls."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+
+from draft_delivery import sha
+from downstream_plan import (PRODUCT, REPAIR_ASSETS, SetupError, content_hash, digest, git, migration,
+                             read_target, require, required_text, unique_keys)
+from home_migration import authorized, check
+from setup_permissions import atomic_write
+
+
+def advance(launch, row, live, pin, apply):
+    name, key = row["repository"], row["selector"]
+    home = Path(launch["root"])
+    current = authorized(home, launch, key, "read")
+    require(name == current["repository"] != PRODUCT and current["permissionLevel"] == "Full"
+            and current["route"] == row["route"] and current["root"] == row["root"], "route drift")
+    root = Path(current["root"])
+
+    def result(action, permission, *argv, domain=None, tool=None, **fields):
+        guard = check(home, key, permission, domain, tool, require_setup=False)
+        require(not guard["operationBlocked"] and guard["route"] == current["route"], "permission denied")
+        return dict(repository=name, action=action, argv=list(argv), **fields)
+
+    base, tip, branch = row["base"], row["tip"], row["branch"]
+    require(live["complete"] is True and live["repository"] == name, "missing remote evidence")
+    dependencies = row["dependencies"]
+    homes = [Path(hop["home"]["root"]) for hop in current["route"]]
+    require(migration.run_snapshot(root, homes, dependencies["review"], name) == dependencies,
+            "Run dependencies changed")
+    head = git(root, "rev-parse", "HEAD").decode().strip()
+    local = git(root, "symbolic-ref", "--short", "HEAD").decode().strip()
+    if local == base:
+        require(head == tip == live["baseTip"] and live["branchTip"] is None and live["pullRequest"] is None
+                and not git(root, "status", "--porcelain", "--untracked-files=all")
+                and not git(root, "for-each-ref", "--format=%(refname)", "refs/heads/" + branch),
+                "unexpected branch, PR or changes before migration")
+        return result("create-branch", "branch", "git", "switch", "-c", branch, tip, tool="git")
+    require(local == branch, "unexpected checkout")
+    paths = {item["path"]: item for item in row["changes"]}
+    require(len(paths) == len(row["changes"]) and paths and paths.keys() <= {
+        str(path) for path in (*REPAIR_ASSETS, migration.TRACKER, migration.AGENTS, migration.CONTRACT_PATH)
+    }, "invalid paths")
+    committed = head != tip
+    if committed:
+        require(git(root, "rev-list", "--parents", "-n", "1", head).decode().split() == [head, tip]
+                and not git(root, "status", "--porcelain", "--untracked-files=all"),
+                "unexpected commit or dirty checkout")
+    else:
+        require(live["baseTip"] == tip and live["branchTip"] is None and live["pullRequest"] is None,
+                "unexpected remote before commit")
+    changed = set(git(root, "diff", "--no-renames", "--name-only", "-z", tip).decode().split("\0")[:-1])
+    changed.update(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")[:-1])
+    require(changed <= paths.keys(), "unrelated changes")
+    modes = {}
+    for entry in git(root, "ls-tree", "-z", tip, "--", *paths).split(b"\0"):
+        if entry:
+            metadata, path = entry.decode().split("\t")
+            modes[path] = metadata.split()[0]
+    expected = {key for key, item in paths.items() if item["beforeHash"] != item["afterHash"]}
+    pending = []
+    for path, item in paths.items():
+        after = None if item["content"] is None else item["content"].encode()
+        require(content_hash(after) == item["afterHash"]
+                and (after is None) == (path == str(migration.CONTRACT_PATH)), "invalid migration content")
+        actual = content_hash(read_target(root, Path(path)))
+        if actual is not None:
+            mode = "100755" if (root / path).stat().st_mode & 0o111 else "100644"
+            require(mode == modes.get(path, "100644"), "mode drift")
+        if actual != item["afterHash"]:
+            require(not committed and actual == item["beforeHash"], "content drift")
+            pending.append((path, after))
+    if pending:
+        require(live["verification"] is None and not git(root, "diff", "--cached", "--name-only"),
+                "unexpected prior stage or verification")
+        step = result("apply", "write", paths=[name for name, _ in pending])
+        if not apply:
+            return step
+        for path, after in pending:
+            require(content_hash(read_target(root, Path(path))) == paths[path]["beforeHash"], "write drift")
+            if after is None:
+                (root / path).unlink()
+            else:
+                atomic_write(root / path, after)
+        return advance(launch, row, live, pin, False)
+
+    require(changed == expected, "missing or extra changes")
+    migration.validate_setup(root, row["remote"])
+    require(migration.discover(root)["completeVerification"] == row["verification"], "verification drift")
+    verification = live["verification"]
+    if verification is None:
+        return result("verify", "test", command=row["verification"])
+    require(verification["planHash"] == pin and verification["repository"] == name
+            and verification["command"] == row["verification"] and verification["outcome"] == "pass"
+            and verification["reviewed"] is True and required_text(verification, "evidence"),
+            "missing verification or review")
+    if not committed and not git(root, "diff", "--cached", "--name-only"):
+        return result("stage", "commit", "git", "add", "--", *paths, tool="git")
+    staged = git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", tip)
+    require(set(staged.decode().split("\0")[:-1]) == expected, "incomplete staged scope")
+    for path, item in paths.items():
+        if item["content"] is not None:
+            mode = git(root, "ls-files", "--stage", "--", path).decode().split(" ")[0]
+            require(mode == modes.get(path, "100644")
+                    and content_hash(git(root, "show", ":" + path)) == item["afterHash"], "index drift")
+    if not committed:
+        require(not git(root, "diff", "--name-only") and
+                not git(root, "ls-files", "--others", "--exclude-standard"), "partial stage")
+        return result("commit", "commit", "git", "commit", "-m", row["title"], tool="git")
+    require(git(root, "log", "-1", "--format=%B").decode().strip() == row["title"], "commit drift")
+    if live["branchTip"] is None and live["pullRequest"] is None:
+        require(live["baseTip"] == tip, "base changed")
+        return result("push", "push", "git", "push", "--", row["remote"], f"{head}:refs/heads/{branch}",
+                      domain="github.com", tool="git")
+    def remote(action, *argv, **fields):
+        return result(action, "pr", *argv, domain="api.github.com", tool="gh", **fields)
+
+    pull = live["pullRequest"]
+    if pull is None:
+        require(live["baseTip"] == tip and live["branchTip"] == head, "unexpected remote ref")
+        return remote("create-pr", "gh", "pr", "create", "--repo", name, "--base", base,
+                      "--head", branch, "--title", row["title"], "--body", row["body"])
+    number = pull["number"]
+    require(type(number) is int and number > 0 and pull["repository"] == pull["headRepository"] == name
+            and pull["tip"] == head and pull["draft"] is False
+            and all(pull[k] == row[k] for k in ("title", "body", "base", "branch", "method")),
+            "PR identity, metadata or merge method changed")
+    if pull["state"] == "MERGED":
+        require(sha(live, "baseTip") != tip and pull["mergeCommit"] != tip
+                and (live["baseTip"] == pull["mergeCommit"] or pull.get("onBase") is True)
+                and live["branchTip"] in (None, head) and pull["resultVerified"] is True
+                and pull["checks"] in ("passed", "not-configured")
+                and pull["reviews"] in ("approved", "not-required"), "unverified merge")
+        return remote("complete", number=number, mergeCommit=sha(pull, "mergeCommit"))
+    require(live["baseTip"] == tip and live["branchTip"] == head and pull["state"] == "OPEN"
+            and pull.get("mergeCommit") is None and type(pull["mergeable"]) is bool,
+            "unexpected PR state or ref")
+    require(pull["checks"] in ("passed", "not-configured", "pending")
+            and pull["reviews"] in ("approved", "not-required", "pending"),
+            "failed or unknown checks or reviews")
+    if "pending" in (pull["checks"], pull["reviews"]) or not pull["mergeable"]:
+        return remote("wait-for-checks")
+    require(row["method"] in ("merge", "rebase", "squash"), "invalid merge method")
+    return remote("merge", "gh", "pr", "merge", str(number), "--repo", name,
+                  "--" + row["method"], "--match-head-commit", head)
+
+
+
+def evaluate(approved, observations, pin, apply=None):
+    batch = approved["batch"]
+    require(approved["action"] == "approved" and required_text(approved, "reference")
+            and approved["planHash"] == pin == digest(batch)
+            and batch["activation"]["action"] == "activation-verified", "unapproved or stale batch")
+    rows = batch["repositories"]
+    keys = {row["selector"] for row in rows}
+    require(rows and len(rows) == len(keys) == len({row["repository"].casefold() for row in rows})
+            and (apply is None or apply in keys), "invalid downstream targets")
+    results = {}
+    for row in rows:
+        key = row["selector"]
+        try:
+            results[key] = advance(batch["launch"], row, observations[key], pin, key == apply)
+        except (SetupError, KeyError, TypeError, AttributeError, OSError, RuntimeError, ValueError) as error:
+            results[key] = dict(repository=row["repository"], action="blocked", reason=str(error))
+    return dict(planHash=pin, repositories=results,
+                complete=all(item["action"] == "complete" for item in results.values()))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("approved", type=Path)
+    parser.add_argument("observations", type=Path)
+    parser.add_argument("--plan-hash", required=True)
+    parser.add_argument("--apply-files")
+    args = parser.parse_args()
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+    try:
+        inputs = [json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
+                  for path in (args.approved, args.observations)]
+        print(json.dumps(evaluate(*inputs, args.plan_hash, args.apply_files), sort_keys=True))
+    except (KeyError, AttributeError, TypeError, ValueError, OSError) as error:
+        raise SystemExit(f"Invalid downstream delivery: {error}") from None

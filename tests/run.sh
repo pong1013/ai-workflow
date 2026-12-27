@@ -2152,6 +2152,7 @@ run_test "runtime safety contract is wired" test_runtime_safety_contract
 run_test "standalone Home permission setup observes authorization and approved changes" python3 -B "${ROOT_DIR}/tests/home_permissions_acceptance.py"
 run_test "Home permission E2E evidence accounting and fixture isolation" python3 -B "${ROOT_DIR}/tests/home_permissions_e2e_acceptance.py"
 run_test "AI Workflow product Changesets drafts preserve reviewed release intent" python3 -B "${ROOT_DIR}/tests/changeset_acceptance.py"
+run_test "Downstream delivery and recovery" python3 -B "${ROOT_DIR}/tests/downstream_delivery_acceptance.py"
 run_test "Downstream batch plan and single approval" python3 -B "${ROOT_DIR}/tests/downstream_plan_acceptance.py"
 run_test "Recursive Home release inventory" python3 -B "${ROOT_DIR}/tests/home_inventory_acceptance.py"
 run_test "Same-session product activation and Run retention" python3 -B "${ROOT_DIR}/tests/product_activation_acceptance.py"
