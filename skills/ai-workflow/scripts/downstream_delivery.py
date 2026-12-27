@@ -13,6 +13,7 @@ from draft_delivery import sha
 from downstream_plan import (PRODUCT, REPAIR_ASSETS, SetupError, content_hash, digest, git, migration,
                              read_target, require, required_text, unique_keys)
 from home_migration import authorized, check
+from permission_guard import check_home_self
 from setup_permissions import atomic_write
 
 
@@ -31,17 +32,29 @@ def validate_pull(row, live):
                 and pull["reviews"] in ("approved", "not-required"), "unverified merge")
 
 
+def guard_operation(launch, row, permission, domain=None, tool=None):
+    home = Path(launch["root"])
+    key = row["selector"]
+    if key == ".":
+        require(not row["route"] and row["root"] == launch["root"]
+                and row["repository"] == launch["repository"], "invalid launch target")
+        authorized(home, launch, key, "read")
+        check_home_self(home, {"reasons": []}, domain, tool, None, False)
+    else:
+        guard = check(home, key, permission, domain, tool, require_setup=False)
+        require(not guard["operationBlocked"] and guard["route"] == row["route"], "permission denied")
+
+
 def advance(launch, row, live, pin, apply):
     name, key = row["repository"], row["selector"]
     home = Path(launch["root"])
     current = authorized(home, launch, key, "read")
-    require(name == current["repository"] != PRODUCT and current["permissionLevel"] == "Full"
+    require(name == current["repository"] != PRODUCT and (key == "." or current["permissionLevel"] == "Full")
             and current["route"] == row["route"] and current["root"] == row["root"], "route drift")
     root = Path(current["root"])
 
     def result(action, permission, *argv, domain=None, tool=None, **fields):
-        guard = check(home, key, permission, domain, tool, require_setup=False)
-        require(not guard["operationBlocked"] and guard["route"] == current["route"], "permission denied")
+        guard_operation(launch, row, permission, domain, tool)
         return dict(repository=name, action=action, argv=list(argv), **fields)
 
     base, tip, branch = row["base"], row["tip"], row["branch"]

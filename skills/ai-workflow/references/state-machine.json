@@ -238,7 +238,7 @@
   "downstreamRecoveryPolicy": {"helper": "scripts/downstream_recovery.py", "maxRetries": 3, "failedChecks": "evidenced-run-retry", "rollback": "repository-only-reviewed-pr", "versionSelection": "verified-repository-binding"},
   "downstreamDeliveryPolicy": {"helper": "scripts/downstream_delivery.py", "trigger": "approved", "authority": "one-exact-batch", "recovery": "observe-each-repository", "completion": "verified-merge"},
   "downstreamPlanPolicy": {"helper": "scripts/downstream_plan.py", "trigger": "activation-verified", "approval": "one-exact-batch", "empty": "no-pr", "readOnly": true},
-  "downstreamInventoryPolicy": {"helper": "scripts/home_migration.py", "argument": "--inventory", "trigger": "activation-verified", "scope": "registered-authorized-descendants", "readOnly": true},
+  "downstreamInventoryPolicy": {"helper": "scripts/home_migration.py", "argument": "--inventory", "trigger": "activation-verified", "scope": "launch-home-and-registered-authorized-descendants", "readOnly": true},
   "productActivationPolicy": {"helper": "scripts/product_activation.py", "trigger": "release-verified", "authority": "product-activation-authority", "retainRunBindings": true},
   "productReleasePolicy": {"helper": "scripts/product_release.py", "repository": "pong1013/ai-workflow", "authority": "product-release-authority", "verification": "always-fresh"},
   "issueRepairPolicy": {"helper": "scripts/issue_repair.py", "trigger": ["merged", "resume"], "authority": "issue-repair-authority"},

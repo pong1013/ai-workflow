@@ -36,6 +36,37 @@ class Delivery(unittest.TestCase):
                           *options, accepted=valid)
         return json.loads(output)["repositories"]["api"] if valid else None
 
+    def test_launch_home_needs_own_approval_and_live_permissions(self):
+        (self.launch / planning.REPAIR).unlink()
+        self.commit(self.launch)
+        self.assertIn(".", self.preview()["blocked"])
+        self.selection["."] = self.selection["api"].copy()
+        preview = self.preview()
+        row, child = preview["batch"]["repositories"]
+        self.assertEqual((row["selector"], child["selector"]), (".", "api"))
+        self.assertEqual(row["route"], [])
+        self.assertEqual([change["path"] for change in row["changes"]], [str(planning.REPAIR)])
+        pin = preview["planHash"]
+        approved = self.folder / "root-batch.json"
+        approved.write_text(json.dumps(self.preview(dict(planHash=pin, reference="both"))))
+        live = self.folder / "root-live.json"
+        live.write_text(json.dumps({"api": self.live, ".": dict(self.live, repository="example/root",
+                                                               baseTip=row["tip"])}))
+
+        def step(*options):
+            result = self.cli(self.product.source / HELPER, approved, live, "--plan-hash", pin, *options)
+            return json.loads(result)["repositories"]["."]
+
+        self.assertEqual(step()["action"], "create-branch")
+        runtime = self.launch / ".agents/setup/home-permissions-runtime.json"
+        original = runtime.read_bytes()
+        runtime.unlink()
+        self.assertEqual(step()["action"], "blocked")
+        runtime.write_bytes(original)
+        subprocess.run(step()["argv"], cwd=self.launch, check=True, capture_output=True)
+        self.assertEqual(step("--apply-files", ".")["action"], "verify")
+        self.assertEqual((self.launch / planning.REPAIR).read_bytes(), (planning.ROOT / planning.REPAIR).read_bytes())
+
     def test_local_branch_content_and_verification(self):
         def execute(argv):
             subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=a@example.invalid",
