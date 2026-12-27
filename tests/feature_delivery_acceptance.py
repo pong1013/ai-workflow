@@ -153,6 +153,15 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         # even though its plan is invalid. No backend action should be available.
         self.invoke(data, valid=False)
 
+    def test_outstanding_ticket_in_one_repository_blocks_all_delivery(self):
+        data = instance()
+        self.authorize(data, 0, 1)
+        evidence = data["repositories"][1]["delivery"]["evidence"]
+        evidence["allTicketsIntegrated"] = False
+        self.invoke(data, valid=False)
+        del evidence["allTicketsIntegrated"]
+        self.invoke(data, valid=False)
+
     def test_each_repository_requires_its_own_final_approval(self):
         data = instance()
         initial = self.invoke(data)

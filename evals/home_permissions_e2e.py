@@ -343,7 +343,7 @@ class Fixture:
         for number, detail in (
             (6, "Live controller worktree approval and worker dispatch have not been observed."),
             (7, "Local fixture used explicit synthetic approvals and independent deterministic review; live model review is unverified."),
-            (8, "Live conversational enforcement of Draft PR and Delivery Gates is unverified."),
+            (8, "Live conversational enforcement of Delivery Gate is unverified."),
             (11, "Scripted provider or command probes do not establish live model behavior."),
             (15, "General-command probes use disposable fixtures, not a live model conversation."),
             (18, "Actual Full Workflow conversation, worker orchestration and combined verification remain unverified."),
@@ -432,27 +432,26 @@ class Fixture:
                 self.record(7, "composed-local-guard", self.git_text(repo, "rev-parse", "HEAD^") == base,
                             "one reviewed commit parent", "local Git parent matches pinned baseline")
         full = self.selection("full")
-        policy = self.guard(full, "full", "push-draft-branch", "--tool", "git", "--network-domain", "github.com")
+        policy = self.guard(full, "full", "push-feature-branch", "--tool", "git", "--network-domain", "github.com")
         tip = self.git_text(self.repos["full"], "rev-parse", "HEAD")
-        plan = {"phase": "draft", "repository": "example/full", "remote": "origin",
+        plan = {"phase": "final", "repository": "example/full", "remote": "origin",
                 "branch": "fixture-delivery", "base": "main", "tip": tip, "title": "Fixture only",
-                "body": "Synthetic draft", "previousRemoteTip": None, "draftNumber": None,
+                "body": "Synthetic PR", "previousRemoteTip": None, "draftNumber": None,
                 "previousTitle": None, "previousBody": None}
-        draft = {"plan": plan, "approval": None,
+        fresh = {"plan": plan, "approval": None,
                  "evidence": {"repository": "example/full", "branch": "fixture-delivery", "tip": tip,
                               "acceptedIntegratedTicket": "example/full#1", "acceptedCommit": tip,
                               "acceptedReachable": True, "cleanOrExactBaseline": True, "nonClosingCommitMessages": True,
-                              "configurationReconciled": False, "featureVerified": False},
+                              "allTicketsIntegrated": True, "configurationReconciled": True, "featureVerified": True},
                  "remote": {"repository": "example/full", "remote": "origin", "branch": "fixture-delivery",
                             "tip": None, "pullRequest": None}}
-        decision = self.json_cli(self.full / "draft_delivery.py", self.json_input("draft.json", draft))
+        decision = self.json_cli(self.full / "draft_delivery.py", self.json_input("fresh.json", fresh))
         self.record(8, "composed-local-guard", not policy["operationBlocked"] and not policy["approvalAuthority"]
-                    and decision["action"] == "approval-required", "Full without Draft PR authority",
+                    and decision["action"] == "approval-required", "Full without PR creation authority",
                     "policy eligible; exact remote plan remains approval-required; no remote calls")
-        final = {**draft, "plan": {**plan, "phase": "final", "previousRemoteTip": tip, "draftNumber": 1,
+        final = {**fresh, "plan": {**plan, "phase": "final", "previousRemoteTip": tip, "draftNumber": 1,
                                    "previousTitle": plan["title"], "previousBody": plan["body"]},
-                 "evidence": {**draft["evidence"], "configurationReconciled": True, "featureVerified": True},
-                 "remote": {**draft["remote"], "tip": tip,
+                 "remote": {**fresh["remote"], "tip": tip,
                             "pullRequest": {"number": 1, "repository": "example/full", "branch": plan["branch"],
                                             "base": "main", "tip": tip, "title": plan["title"],
                                             "body": plan["body"], "state": "OPEN", "draft": True}}}

@@ -64,7 +64,10 @@ def snapshot(scope: dict) -> dict:
         if not changed:
             required_text(review, "reason")
         result[axis] = review
-    if not changed:
+    if changed:
+        if scope["delivery"]["evidence"].get("allTicketsIntegrated") is not True:
+            raise DeliveryError(f"{name}: outstanding or unverified tickets block every delivery")
+    else:
         if scope.get("unchangedVerified") is not True or scope.get("delivery", False) is not None:
             raise DeliveryError(f"{name}: verified no-change evidence requires null delivery")
     return result

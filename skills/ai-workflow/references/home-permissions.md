@@ -89,11 +89,11 @@ Deny repositories to test access.
   and test checks to all affected revisions. For combined verification check
   each participating repository's actual operation. One scope's capability
   does not establish another scope's capability.
-- At Draft PR and final Delivery, check `push-draft-branch`,
+- Only at approved Delivery, check
   `create-pull-request`, `push-feature-branch`, `update-pull-request` or
   `mark-pull-request-ready` exactly as applicable. Full is required for each
   managed repository's remote delivery, in addition to the repository's
-  distinct approved Draft PR or Delivery Gate and live host access. Verify
+  approved Delivery Gate and live host access. Verify
   the actual destination and applicable tool/domain policy before every call,
   including after a successful partial operation.
 

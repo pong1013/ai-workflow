@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check an approved delivery bundle against local and remote observations.
+"""Check final PR creation or a resumed legacy draft against live observations.
 
 This helper is read-only. Its output cannot establish approval or Git evidence;
 the controller independently obtains and verifies both before acting.
@@ -80,7 +80,7 @@ def issue_reference_lines(plan: dict) -> list[str]:
         covered = reference.get("coveredByTip")
         if type(covered) is not bool:
             raise DeliveryError("missing verified issue coverage")
-        closing = plan["phase"] == "final" and required == [plan["repository"]] and covered
+        closing = required == [plan["repository"]] and covered
         lines.append(("Closes " if closing else "Refs ") + issue)
     return lines
 
@@ -110,8 +110,7 @@ def verify_prior_draft_body(plan: dict) -> None:
 
 
 def validate_plan(plan: dict) -> None:
-    phase = plan.get("phase")
-    if phase not in ("draft", "final"):
+    if plan.get("phase") != "final":
         raise DeliveryError("invalid delivery phase")
     if not repo_name(required_text(plan, "repository")):
         raise DeliveryError("invalid repository identity")
@@ -124,15 +123,13 @@ def validate_plan(plan: dict) -> None:
     sha(plan, "tip")
     verify_body(required_text(plan, "title"), required_text(plan, "body"), issue_reference_lines(plan))
     previous_tip = sha(plan, "previousRemoteTip", nullable=True)
-    number = plan.get("draftNumber")
-    if phase == "draft":
-        if previous_tip is not None or number is not None:
-            raise DeliveryError("initial draft requires new remote branch and PR")
-        if plan.get("previousTitle") is not None or plan.get("previousBody") is not None:
-            raise DeliveryError("draft cannot replace previous metadata")
+    number = plan["draftNumber"]
+    if previous_tip is None:
+        if number is not None or plan.get("previousTitle") is not None or plan.get("previousBody") is not None:
+            raise DeliveryError("new PR cannot replace prior draft metadata")
     else:
-        if previous_tip is None or type(number) is not int or number < 1:
-            raise DeliveryError("final delivery requires the existing approved draft")
+        if type(number) is not int or number < 1:
+            raise DeliveryError("resuming a draft requires its exact number")
         verify_prior_draft_body(plan)
 
 
@@ -149,10 +146,9 @@ def verify_evidence(plan: dict, evidence: dict) -> None:
     for key in ("acceptedReachable", "cleanOrExactBaseline", "nonClosingCommitMessages"):
         if evidence.get(key) is not True:
             raise DeliveryError(f"missing verified {key}")
-    if plan["phase"] == "final":
-        for key in ("configurationReconciled", "featureVerified"):
-            if evidence.get(key) is not True:
-                raise DeliveryError(f"final delivery requires {key}")
+    for key in ("allTicketsIntegrated", "configurationReconciled", "featureVerified"):
+        if evidence.get(key) is not True:
+            raise DeliveryError(f"final delivery requires {key}")
 
 
 def verify_pr(plan: dict, pull: dict) -> None:
@@ -183,13 +179,13 @@ def next_remote_action(plan: dict, remote: dict) -> str:
     if "pullRequest" not in remote:
         raise DeliveryError("missing pull request observation")
     pull = remote["pullRequest"]
-    if plan["phase"] == "draft":
+    if previous is None:
         if pull is None:
-            return "push" if tip is None else "create-draft"
+            return "push" if tip is None else "create-pr"
         verify_pr(plan, pull)
-        if (tip != target or pull["tip"] != target or pull["draft"] is not True
+        if (tip != target or pull["tip"] != target or pull["draft"] is not False
                 or (pull["title"], pull["body"]) != (plan["title"], plan["body"])):
-            raise DeliveryError("existing pull request differs from approved draft")
+            raise DeliveryError("existing pull request differs from approved formal PR")
         return "complete"
     if pull is None:
         raise DeliveryError("previously approved draft is missing")
@@ -238,4 +234,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(evaluate(json.loads(args.instance.read_text())), sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise SystemExit(f"Draft delivery validation failed: {error}")
+        raise SystemExit(f"PR delivery validation failed: {error}")

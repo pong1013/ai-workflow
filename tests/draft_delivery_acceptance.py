@@ -1,4 +1,4 @@
-"""Validate repository-qualified early Draft PR and final delivery plans without network writes."""
+"""Validate repository-qualified formal PR creation and legacy draft recovery without network writes."""
 
 import copy
 import hashlib
@@ -27,9 +27,9 @@ def approved(plan):
     }
 
 
-def draft_instance():
+def new_pr_instance():
     plan = {
-        "phase": "draft", "repository": "example/backend", "remote": "origin",
+        "phase": "final", "repository": "example/backend", "remote": "origin",
         "branch": "feature/oauth", "base": "main", "tip": FIRST,
         "title": "OAuth", "body": "Initial verified scope",
         "previousRemoteTip": None, "draftNumber": None,
@@ -43,8 +43,8 @@ def draft_instance():
             "tip": FIRST, "acceptedIntegratedTicket": "example/backend#22",
             "acceptedCommit": FIRST, "acceptedReachable": True,
             "nonClosingCommitMessages": True,
-            "cleanOrExactBaseline": True, "configurationReconciled": False,
-            "featureVerified": False,
+            "cleanOrExactBaseline": True, "configurationReconciled": True,
+            "featureVerified": True, "allTicketsIntegrated": True,
         },
         "remote": {
             "repository": plan["repository"], "remote": plan["remote"],
@@ -63,7 +63,7 @@ def pull_request(plan, number=17, draft=True):
 
 
 def final_instance():
-    instance = draft_instance()
+    instance = new_pr_instance()
     old = instance["plan"].copy()
     instance["plan"].update(
         phase="final", tip=FINAL, title="OAuth completed",
@@ -94,8 +94,8 @@ class DraftDeliveryAcceptance(unittest.TestCase):
             if valid:
                 self.assertEqual(json.loads(result.stdout)["action"], action)
 
-    def issue_scope(self, phase):
-        instance = draft_instance() if phase == "draft" else final_instance()
+    def issue_scope(self, mode):
+        instance = new_pr_instance() if mode == "new" else final_instance()
         plan = instance["plan"]
         plan["issueReferences"] = [
             {"issue": "example/home#22",
@@ -105,15 +105,14 @@ class DraftDeliveryAcceptance(unittest.TestCase):
             {"issue": "example/backend#23",
              "requiredRepositories": ["example/backend"], "coveredByTip": False},
         ]
-        closing = "Closes" if phase == "final" else "Refs"
         plan["body"] = ("Verified scope\n\n## Issue references\n\n"
-                        f"Refs example/home#22\n{closing} example/backend#22\nRefs example/backend#23")
+                        "Refs example/home#22\nCloses example/backend#22\nRefs example/backend#23")
         instance["evidence"]["issueReferences"] = copy.deepcopy(plan["issueReferences"])
         instance["approval"] = approved(plan)
         return instance
 
     def test_final_closes_only_fully_covered_single_pr_scope(self):
-        final = self.issue_scope("final")
+        final = self.issue_scope("legacy")
         self.invoke(final, "push")
         for old, new in (("Refs example/home#22", "Closes example/home#22"),
                          ("Refs example/backend#23", "Fixes example/backend#23"),
@@ -126,37 +125,40 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 changed["approval"] = approved(changed["plan"])
                 self.invoke(changed, valid=False)
 
-    def test_draft_always_uses_non_closing_qualified_references(self):
-        draft = self.issue_scope("draft")
-        self.invoke(draft, "push")
-        for keyword in ("Close", "Closes", "Closed", "Fix", "Fixes", "Fixed",
-                        "Resolve", "Resolves", "Resolved", "cLoSeS"):
-            with self.subTest(keyword=keyword):
-                changed = copy.deepcopy(draft)
-                changed["plan"]["body"] = changed["plan"]["body"].replace(
-                    "Refs example/backend#22", f"{keyword} example/backend#22")
-                changed["approval"] = approved(changed["plan"])
-                self.invoke(changed, valid=False)
+    def test_old_draft_approval_cannot_trigger_publication(self):
+        data = new_pr_instance()
+        data["plan"]["phase"] = "draft"
+        data["approval"] = approved(data["plan"])
+        self.invoke(data, valid=False)
+
+    def test_final_recovers_late_legacy_draft_even_at_same_tip(self):
+        data = final_instance()
+        data["plan"]["previousRemoteTip"] = FINAL
+        data["remote"]["tip"] = data["remote"]["pullRequest"]["tip"] = FINAL
+        data["approval"] = None
+        self.invoke(data, "approval-required")
+        data["approval"] = approved(data["plan"])
+        self.invoke(data, "update-draft")
 
     def test_extra_and_legacy_closing_text_is_rejected_even_when_exactly_approved(self):
-        for phase in ("draft", "final"):
-            base = self.issue_scope(phase)
+        for mode in ("new", "legacy"):
+            base = self.issue_scope(mode)
             for key, text in (("title", "OAuth resolves #22"),
                               ("body", "Fixes https://github.com/example/home/issues/22\n\n" + base["plan"]["body"]),
                               ("body", "Closes example/home#22")):
-                with self.subTest(phase=phase, key=key, text=text):
+                with self.subTest(mode=mode, key=key, text=text):
                     changed = copy.deepcopy(base)
                     changed["plan"][key] = text
                     changed["approval"] = approved(changed["plan"])
                     self.invoke(changed, valid=False)
-        final = self.issue_scope("final")
+        final = self.issue_scope("legacy")
         final["plan"]["previousBody"] = "Older draft resolves example/home#22"
         final["remote"]["pullRequest"]["body"] = final["plan"]["previousBody"]
         final["approval"] = approved(final["plan"])
         self.invoke(final, valid=False)
 
     def test_untyped_duplicate_or_missing_reference_scope_fails(self):
-        base = self.issue_scope("final")
+        base = self.issue_scope("legacy")
         for mutation in ("missing", "duplicate", "scope-empty", "scope-duplicate",
                          "unqualified", "boolean-string", "wrong-repo"):
             with self.subTest(mutation=mutation):
@@ -180,11 +182,11 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 changed["approval"] = approved(changed["plan"])
                 self.invoke(changed, valid=False)
 
-    def test_draft_and_final_require_verified_nonclosing_commit_messages(self):
-        for phase in ("draft", "final"):
+    def test_new_and_legacy_require_verified_nonclosing_commit_messages(self):
+        for mode in ("new", "legacy"):
             for value in (False, None, "true"):
-                with self.subTest(phase=phase, value=value):
-                    changed = self.issue_scope(phase)
+                with self.subTest(mode=mode, value=value):
+                    changed = self.issue_scope(mode)
                     if value is None:
                         del changed["evidence"]["nonClosingCommitMessages"]
                     else:
@@ -192,12 +194,12 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                     self.invoke(changed, valid=False)
 
     def test_reference_scope_must_match_verified_issue_graph(self):
-        final = self.issue_scope("final")
+        final = self.issue_scope("legacy")
         final["evidence"]["issueReferences"][1]["coveredByTip"] = False
         self.invoke(final, valid=False)
         for value in (None, []):
             with self.subTest(omittedScope=value):
-                changed = self.issue_scope("final")
+                changed = self.issue_scope("legacy")
                 if value is None:
                     del changed["plan"]["issueReferences"]
                 else:
@@ -207,14 +209,15 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 self.invoke(changed, valid=False)
 
 
-    def test_draft_requires_its_own_approval_and_accepted_integrated_ticket(self):
-        instance = draft_instance()
+    def test_first_push_requires_final_approval_and_all_tickets(self):
+        instance = new_pr_instance()
         instance["approval"] = None
         self.invoke(instance, "approval-required")
         instance["approval"] = approved(instance["plan"])
         self.invoke(instance, "push")
         for name, value in (
-            ("acceptedReachable", False), ("acceptedIntegratedTicket", ""),
+            ("allTicketsIntegrated", False), ("featureVerified", False),
+            ("configurationReconciled", False), ("acceptedReachable", False), ("acceptedIntegratedTicket", ""),
             ("cleanOrExactBaseline", False), ("tip", FINAL),
             ("repository", "example/frontend"), ("branch", "feature/other"),
         ):
@@ -224,7 +227,7 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 self.invoke(changed, valid=False)
 
     def test_approval_binds_repository_branch_tip_and_exact_body(self):
-        base = draft_instance()
+        base = new_pr_instance()
         for name, value in (
             ("repository", "example/frontend"), ("remote", "upstream"),
             ("branch", "feature/different"), ("base", "release"),
@@ -235,14 +238,14 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 changed["plan"][name] = value
                 self.invoke(changed, valid=False)
 
-    def test_partial_push_resumes_and_prevents_duplicate_draft(self):
-        instance = draft_instance()
+    def test_partial_push_resumes_and_prevents_duplicate_formal_pr(self):
+        instance = new_pr_instance()
         instance["remote"]["tip"] = FIRST
-        self.invoke(instance, "create-draft")
-        instance["remote"]["pullRequest"] = pull_request(instance["plan"])
+        self.invoke(instance, "create-pr")
+        instance["remote"]["pullRequest"] = pull_request(instance["plan"], draft=False)
         self.invoke(instance, "complete")
         for name, value in (
-            ("draft", False), ("state", "MERGED"), ("branch", "feature/different"),
+            ("draft", True), ("state", "MERGED"), ("branch", "feature/different"),
             ("base", "release"), ("title", "Other"), ("body", "Other"),
         ):
             with self.subTest(name=name):
@@ -251,7 +254,7 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 self.invoke(changed, valid=False)
 
     def test_unknown_remote_changes_fail_even_when_plan_hash_matches(self):
-        instance = draft_instance()
+        instance = new_pr_instance()
         for name, value in (
             ("tip", FINAL), ("repository", "example/frontend"),
             ("remote", "upstream"), ("branch", "feature/different"),
@@ -262,7 +265,7 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 self.invoke(changed, valid=False)
 
     def test_incomplete_remote_observation_cannot_authorize_a_creation(self):
-        instance = draft_instance()
+        instance = new_pr_instance()
         for key in ("tip", "pullRequest"):
             changed = copy.deepcopy(instance)
             del changed["remote"][key]
@@ -271,7 +274,7 @@ class DraftDeliveryAcceptance(unittest.TestCase):
 
     def test_final_delivery_requires_fresh_approval_and_final_evidence(self):
         instance = final_instance()
-        instance["approval"] = draft_instance()["approval"]
+        instance["approval"] = new_pr_instance()["approval"]
         self.invoke(instance, valid=False)
         instance["approval"] = None
         self.invoke(instance, "approval-required")
@@ -307,36 +310,31 @@ class DraftDeliveryAcceptance(unittest.TestCase):
                 changed["remote"]["pullRequest"][name] = value
                 self.invoke(changed, valid=False)
 
-    def test_model_requires_distinct_draft_authority_from_final_delivery(self):
+    def test_model_keeps_ticket_work_local_and_rejects_early_publication(self):
         model = json.loads(MODEL.read_text())
-        self.assertEqual(model["draftDeliveryPolicy"]["issueReferences"],
-                         "qualified-related-only-until-complete-single-pr-scope")
-        invalid = copy.deepcopy(model)
-        invalid["draftDeliveryPolicy"]["issueReferences"] = "close-multi-repo-parent"
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "model.json"
-            path.write_text(json.dumps(invalid))
-            result = subprocess.run([sys.executable, str(VALIDATOR), str(path)],
-                                    capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0, result.stdout)
-
-        draft_operations = [
-            item for item in model["externalOperations"]
-            if item["authorizedBy"] == "draft-pr"
-        ]
-        self.assertGreaterEqual(len(draft_operations), 2)
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "model.json"
-            for authority in ("ticket-breakdown", "delivery"):
-                modified = copy.deepcopy(model)
-                for item in modified["externalOperations"]:
-                    if item["authorizedBy"] == "draft-pr":
-                        item["authorizedBy"] = authority
-                path.write_text(json.dumps(modified))
-                result = subprocess.run(
-                    [sys.executable, str(VALIDATOR), str(path)],
-                    capture_output=True, text=True,
-                )
+        self.assertNotIn("draft-pr", {row["id"] for row in model["authorities"]})
+        self.assertNotIn("draftDeliveryPolicy", model)
+        operations = {row["operation"]: row for row in model["externalOperations"]}
+        self.assertNotIn("push-draft-branch", operations)
+        for name in ("push-feature-branch", "create-pull-request", "update-pull-request",
+                     "mark-pull-request-ready"):
+            self.assertEqual(operations[name]["state"], "delivery-approved")
+            self.assertEqual(operations[name]["authorizedBy"], "delivery")
+        for mutation in ("restore-draft-policy", "early-creation", "unsafe-links"):
+            invalid = copy.deepcopy(model)
+            if mutation == "restore-draft-policy":
+                invalid["draftDeliveryPolicy"] = {"trigger": "first-accepted-integrated-ticket"}
+            elif mutation == "early-creation":
+                create = next(row for row in invalid["externalOperations"]
+                              if row["operation"] == "create-pull-request")
+                create.update(state="ticket-commit", authorizedBy="ticket-breakdown")
+            else:
+                invalid["pullRequestPolicy"]["issueReferences"] = "close-multi-repo-parent"
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "model.json"
+                path.write_text(json.dumps(invalid))
+                result = subprocess.run([sys.executable, str(VALIDATOR), str(path)],
+                                        capture_output=True, text=True)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
 
 
