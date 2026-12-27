@@ -47,6 +47,46 @@ class Recovery(unittest.TestCase):
         self.failure(4)
         self.recover(valid=False)
 
+    def test_failed_checks_retry_only_the_verified_run_within_budget(self):
+        def execute():
+            subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=a@example.invalid",
+                            "-c", "commit.gpgsign=false", *self.recover()["argv"][1:]], cwd=self.api,
+                           check=True, capture_output=True)
+
+        execute()
+        delivery.Delivery.invoke(self, "--apply-files", "api")
+        self.live["verification"] = dict(planHash=self.pin, repository="example/api",
+                                         command=self.row["verification"], outcome="pass",
+                                         evidence="test log", reviewed=True)
+        execute()
+        execute()
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.api, text=True).strip()
+        pull = dict(repository="example/api", headRepository="example/api", base="main",
+                    branch=self.row["branch"], tip=head, number=71, state="OPEN", draft=False,
+                    title=self.row["title"], body=self.row["body"], checks="failed",
+                    reviews="approved", mergeable=True, method="squash")
+        run = dict(repository="example/api", tip=head, number=71, id=123, evidence="failure-0")
+        self.live.update(branchTip=head, pullRequest=pull, failedRun=run)
+        self.assertEqual(self.recover()["action"], "failed-checks")
+        self.failure(0)
+        result = self.recover()
+        self.assertEqual(result["action"], "retry")
+        self.assertEqual(result["step"]["argv"],
+                         ["gh", "run", "rerun", "123", "--repo", "example/api", "--failed"])
+        for obj, key, bad in [(pull, "reviews", "changes-requested"), (pull, "draft", True),
+                              (run, "tip", "a" * 40), (run, "repository", "other/api"),
+                              (run, "number", 72), (run, "evidence", "wrong")]:
+            old, obj[key] = obj[key], bad
+            self.assertEqual(self.recover()["action"], "blocked")
+            obj[key] = old
+        pull["checks"] = "passed"
+        self.assertEqual(self.recover()["step"]["action"], "merge")
+        pull["checks"] = "failed"
+        for i in range(1, 4):
+            self.failure(i)
+            run["evidence"] = f"failure-{i}"
+        self.assertEqual(self.recover()["action"], "restore-review")
+
     def test_repository_version_isolation_for_both_controllers(self):
         self.failure(0)
         self.history["attempts"]["api"][0]["repairable"] = False
@@ -97,6 +137,11 @@ class Recovery(unittest.TestCase):
                                             "-c", "commit.gpgsign=false", *args], cwd=self.api,
                                            stderr=subprocess.PIPE, text=True).strip()
 
+        pins = self.product.home / "workflow-versions/repository-bindings.json"
+        pins.write_text(json.dumps({"example/api": self.product.older}))
+        self.pin = self.preview()["planHash"]
+        self.batch = self.preview(dict(planHash=self.pin, reference="approved with older pin"))
+        self.history["planHash"] = self.pin
         self.failure(0)
         self.history["attempts"]["api"][0]["repairable"] = False
         self.assertEqual(self.recover("--save-bindings", self.product.home)["action"], "retained")
@@ -135,6 +180,7 @@ class Recovery(unittest.TestCase):
                                      originalPR=71, originalCommit=head, mergeCommit=self.live["baseTip"],
                                      approved=True, verified=True, state="MERGED", evidence="restore PR 72")
         self.assertEqual(self.recover("--save-bindings", self.product.home)["action"], "retained")
+        self.assertEqual(json.loads(pins.read_bytes())["example/api"], self.product.older)
         self.live["rollback"]["originalPR"] = 99
         self.assertEqual(self.recover()["action"], "blocked")
 

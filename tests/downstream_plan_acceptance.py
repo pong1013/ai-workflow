@@ -22,6 +22,13 @@ class BatchPlan(unittest.TestCase):
         class Product(activation.ProductActivation):
             def revision(self, version):
                 if version == "0.3.0":
+                    (self.source / REPAIR).write_text("# retained helper\n")
+                    super().revision("0.2.0")
+                    paths = ("--source", self.source, "--codex-home", self.home)
+                    plan = self.cli(activation.INSTALL, *paths)
+                    self.cli(activation.INSTALL, *paths, "--apply", "--plan-hash", plan["planHash"])
+                    self.older = self.cli(activation.BIND, "start", "--codex-home", self.home,
+                                          "--controller", "ai-workflow")["workflowVersion"]
                     (self.source / REPAIR).write_text("# old trusted helper\n")
                 if version == "0.4.0":
                     shutil.copyfile(ROOT / REPAIR, self.source / REPAIR)
@@ -93,6 +100,26 @@ class BatchPlan(unittest.TestCase):
         result = self.preview()
         self.assertEqual(result["action"], "no-pr")
         self.assertIn("api", result["blocked"])
+
+    def test_verified_older_pin_supersedes_global_previous(self):
+        pins = self.product.home / "workflow-versions/repository-bindings.json"
+        pins.write_text(json.dumps({"example/api": self.product.older}))
+        asset = self.api / REPAIR
+        asset.parent.mkdir(parents=True)
+        asset.write_text("# retained helper\n")
+        self.commit(self.api)
+        result = self.preview()
+        self.assertFalse(result["blocked"])
+        row, = result["batch"]["repositories"]
+        self.assertEqual(row["previousVersion"], self.product.older)
+        self.assertEqual(row["previousVersion"]["version"], "0.2.0")
+        self.assertEqual(result["batch"]["activation"]["previous"]["version"], "0.3.0")
+        self.assertEqual(result["batch"]["activation"]["active"]["version"], "0.4.0")
+        self.assertEqual(next(x["content"] for x in row["changes"] if x["path"] == str(REPAIR)),
+                         (ROOT / REPAIR).read_text())
+        asset.write_text("# old trusted helper\n")
+        self.commit(self.api)
+        self.assertIn("api", self.preview()["blocked"])
 
     def test_legacy_contract_requires_reviewed_drafts_and_preserves_rules(self):
         self.api = self.configure("legacy")

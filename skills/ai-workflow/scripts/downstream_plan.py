@@ -16,7 +16,8 @@ from feature_delivery import PRODUCT
 from home_migration import REPAIR_ASSETS, SKILLS, SetupError, inventory, migration, migration_args, read_target
 from product_activation import activate
 from product_release import require
-from workflow_version import git
+from run_version import repository_bindings, retained_package
+from workflow_version import STORE, git
 
 SOURCE = SKILLS.parent
 
@@ -39,7 +40,7 @@ def change(path, before, after):
                 content=None if after is None else after.decode(), diff="".join(patch))
 
 
-def repository_plan(row, entry, activation):
+def repository_plan(row, entry, activation, previous):
     require(isinstance(entry, dict), "invalid selection")
     entry = entry.copy()
     depends = entry.pop("requires", [])
@@ -85,15 +86,14 @@ def repository_plan(row, entry, activation):
         require(after and after == git(SOURCE, "show", "HEAD:" + str(path)), "unverified release asset")
         if before != after:
             if before is not None:
-                previous = activation["previous"]["sourceCommit"]
-                require(git(SOURCE, "show", previous + ":" + str(path)) == before,
+                require(git(SOURCE, "show", previous["sourceCommit"] + ":" + str(path)) == before,
                         "custom repair asset needs review")
             changes.append(change(path, before, after))
     require(changes, "no approved changes")
     return dict(selector=row["selector"], repository=row["repository"], root=str(root), route=route["route"],
                 remote=policy["git"]["remote"], base=base, branch=branch, method=method,
                 tip=git(root, "rev-parse", "HEAD").decode().strip(), changes=changes,
-                migrationToken=migration_token, sourceHashes=row["sourceHashes"], dependencies=dependencies,
+                previousVersion=previous, migrationToken=migration_token, sourceHashes=row["sourceHashes"], dependencies=dependencies,
                 verification=policy["completeVerification"],
                 title="Update AI Workflow to v" + activation["active"]["version"],
                 body="Synchronize reviewed AI Workflow settings and issue repair assets for v"
@@ -107,6 +107,7 @@ def plan(home, observation, codex_home, selection, approval=None):
     activation = activate(observation, SOURCE, codex_home, None)
     require(activation["action"] == "activation-verified", "unverified local activation")
     require(isinstance(selection, dict), "expected selector map")
+    pins = repository_bindings(codex_home / STORE)
     report = inventory(home)
     require(set(selection) <= {row["selector"] for row in report["repositories"]}, "unknown selector")
     repositories, blocked = [], {}
@@ -115,7 +116,9 @@ def plan(home, observation, codex_home, selection, approval=None):
         if selector not in report["groups"]["needs-migration"] or row["repository"].casefold() == PRODUCT:
             continue
         try:
-            repositories.append(repository_plan(row, selection.get(selector, {}), activation))
+            previous = pins.get(row["repository"].casefold(), activation["previous"])
+            retained_package(codex_home, previous, "ai-workflow")
+            repositories.append(repository_plan(row, selection.get(selector, {}), activation, previous))
         except (SetupError, ValueError, RuntimeError, OSError) as error:
             blocked[selector] = str(error)
     # Bind a topological order. An unavailable prerequisite blocks only its subtree.

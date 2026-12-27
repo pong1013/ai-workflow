@@ -84,9 +84,14 @@ def recover(approved, observations, history, pin, restore_files=None):
         step, records = results[key], attempts.get(key, [])
         if not records or step["action"] in ("complete", "blocked", "paused", "rollback-pr", "retained"):
             continue
-        if key in failed_tests and step["action"] != "verify":
+        if step["action"] == "failed-checks" and records[-1]["evidence"] != step["evidence"]:
+            results[key] = dict(repository=row["repository"], action="blocked", reason="CI evidence drift")
+        elif key in failed_tests and step["action"] != "verify":
             results[key] = dict(repository=row["repository"], action="blocked", reason="verification drift")
         elif len(records) <= MAX_REPAIRS and records[-1]["repairable"]:
+            if step["action"] == "failed-checks":
+                step = dict(step, action="rerun-failed",
+                            argv=["gh", "run", "rerun", str(step["run"]), "--repo", row["repository"], "--failed"])
             results[key] = dict(repository=step["repository"], action="repair" if key in failed_tests else "retry",
                                 attempt=len(records), step=step)
         else:
@@ -109,12 +114,18 @@ def save_bindings(home, approved, report):
         retained_package(home, activation["previous"], "ai-workflow")
         pins = repository_bindings(store)
         updated = pins.copy()
-        for result in report["repositories"].values():
-            name = result["repository"].casefold()
+        for row in approved["batch"]["repositories"]:
+            result = report["repositories"][row["selector"]]
+            if result["action"] not in ("complete", "retained"):
+                continue
+            name = row["repository"].casefold()
+            previous = row["previousVersion"]
+            require(pins.get(name, previous) == previous, "repository binding drift")
             if result["action"] == "complete":
                 updated.pop(name, None)
-            elif result["action"] == "retained":
-                updated.setdefault(name, activation["previous"])
+            else:
+                retained_package(home, previous, "ai-workflow")
+                updated[name] = previous
         if pins != updated:
             atomic_write(store / PINS, json_bytes(updated))
         require(repository_bindings(store) == updated, "unverified repository bindings")

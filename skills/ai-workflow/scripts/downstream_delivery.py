@@ -16,6 +16,21 @@ from home_migration import authorized, check
 from setup_permissions import atomic_write
 
 
+def validate_pull(row, live):
+    """Check the original PR for both normal delivery and rollback read-back."""
+    pull = live["pullRequest"]
+    require(type(pull["number"]) is int and pull["number"] > 0
+            and pull["repository"] == pull["headRepository"] == row["repository"]
+            and pull["draft"] is False
+            and all(pull[k] == row[k] for k in ("title", "body", "base", "branch", "method")),
+            "PR identity, metadata or merge method changed")
+    if pull["state"] == "MERGED":
+        require(live["branchTip"] in (None, sha(pull, "tip"))
+                and sha(pull, "mergeCommit") != row["tip"] and pull["resultVerified"] is True
+                and pull["checks"] in ("passed", "not-configured")
+                and pull["reviews"] in ("approved", "not-required"), "unverified merge")
+
+
 def advance(launch, row, live, pin, apply):
     name, key = row["repository"], row["selector"]
     home = Path(launch["root"])
@@ -38,19 +53,16 @@ def advance(launch, row, live, pin, apply):
     head = git(root, "rev-parse", "HEAD").decode().strip()
     local = git(root, "symbolic-ref", "--short", "HEAD").decode().strip()
     pull = live["pullRequest"]
+    if pull is not None:
+        validate_pull(row, live)
     returned = local == base and pull and pull["state"] == "MERGED"
     rollback = live.get("rollback")
     if rollback is not None:
-        require(returned and type(pull["number"]) is int and pull["number"] > 0
-                and type(rollback["originalPR"]) is int and pull["draft"] is False
-                and all(pull[k] == row[k] for k in ("title", "body", "base", "branch", "method"))
-                and pull["resultVerified"] is True and pull["checks"] in ("passed", "not-configured")
-                and pull["reviews"] in ("approved", "not-required")
-                and live["branchTip"] in (None, sha(pull, "tip")) and pull["mergeCommit"] != tip
+        require(returned and type(rollback["originalPR"]) is int
                 and rollback["state"] == "MERGED" and rollback["approved"] is True
                 and rollback["verified"] is True and required_text(rollback, "evidence")
-                and name == rollback["repository"] == pull["repository"] == pull["headRepository"]
-                and base == rollback["base"] == pull["base"] and pull["branch"] == branch
+                and name == rollback["repository"]
+                and base == rollback["base"]
                 and type(rollback["number"]) is int and rollback["number"] > 0
                 and rollback["number"] != pull["number"] == rollback["originalPR"]
                 and sha(pull, "mergeCommit") == rollback["originalCommit"]
@@ -177,17 +189,12 @@ def advance(launch, row, live, pin, apply):
         return remote("create-pr", "gh", "pr", "create", "--repo", name, "--base", base,
                       "--head", branch, "--title", row["title"], "--body", row["body"])
     number = pull["number"]
-    require(type(number) is int and number > 0 and pull["repository"] == pull["headRepository"] == name
-            and pull["tip"] == head and pull["draft"] is False
-            and all(pull[k] == row[k] for k in ("title", "body", "base", "branch", "method")),
-            "PR identity, metadata or merge method changed")
+    require(pull["tip"] == head, "PR head changed")
     if pull["state"] == "MERGED":
-        require(sha(live, "baseTip") != tip and pull["mergeCommit"] != tip
-                and (live["baseTip"] == pull["mergeCommit"] or pull.get("onBase") is True)
-                and live["branchTip"] in (None, head) and pull["resultVerified"] is True
-                and pull["checks"] in ("passed", "not-configured")
-                and pull["reviews"] in ("approved", "not-required"), "unverified merge")
-        merged = sha(pull, "mergeCommit")
+        require(sha(live, "baseTip") != tip
+                and (live["baseTip"] == pull["mergeCommit"] or pull.get("onBase") is True),
+                "unverified merge base")
+        merged = pull["mergeCommit"]
         health = live.get("postMerge")
         if health is not None:
             require(health["commit"] == merged and required_text(health, "evidence")
@@ -200,9 +207,15 @@ def advance(launch, row, live, pin, apply):
     require(live["baseTip"] == tip and live["branchTip"] == head and pull["state"] == "OPEN"
             and pull.get("mergeCommit") is None and type(pull["mergeable"]) is bool,
             "unexpected PR state or ref")
-    require(pull["checks"] in ("passed", "not-configured", "pending")
+    require(pull["checks"] in ("passed", "not-configured", "pending", "failed")
             and pull["reviews"] in ("approved", "not-required", "pending"),
             "failed or unknown checks or reviews")
+    if pull["checks"] == "failed":
+        run = live["failedRun"]
+        require(run["repository"] == name and run["tip"] == head and type(run["number"]) is int
+                and run["number"] == number and type(run["id"]) is int and run["id"] > 0,
+                "failed check does not match this PR")
+        return remote("failed-checks", run=run["id"], evidence=required_text(run, "evidence"))
     if "pending" in (pull["checks"], pull["reviews"]) or not pull["mergeable"]:
         return remote("wait-for-checks")
     require(row["method"] in ("merge", "rebase", "squash"), "invalid merge method")

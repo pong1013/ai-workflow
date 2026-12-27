@@ -1604,7 +1604,7 @@ def main() -> None:
     recovery_helper = "scripts/downstream_recovery.py"
     if model.get("downstreamRecoveryPolicy") != {
         "helper": recovery_helper, "maxRetries": 3, "rollback": "repository-only-reviewed-pr",
-        "versionSelection": "verified-repository-binding",
+        "failedChecks": "evidenced-run-retry", "versionSelection": "verified-repository-binding",
     } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / recovery_helper).is_file():
         errors.append("missing or invalid downstream recovery policy")
     downstream_helper = "scripts/downstream_delivery.py"

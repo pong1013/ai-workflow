@@ -655,10 +655,17 @@ Approve a batch for two isolated services after a verified release. Capture thei
 
 ## Repository-local recovery
 
+Fail a transient GitHub Actions check on the approved PR. Verify only the
+failed jobs rerun, bounded by the shared retry budget. Reject an unrelated
+run, divergent evidence or changed PR. Resume while checks are pending and
+require fresh passing evidence before merge.
+
 Fail one target and pause its dependent. Complete an independent target,
 interrupt recovery and exhaust three retries. Restore only the failed
 target. Check its previous package for Full and Fast, mixed-scope refusal,
 unchanged original checkpoints, retained pins after activation and pin
-release on verified remediation. Fail a post-merge check and require a
+release on verified remediation. Advance the global package twice while one
+target keeps an older binding. Upgrade only its verified older assets, reject
+custom files and restore its original binding on rollback. Fail a post-merge check and require a
 reviewed rollback PR with verified original and restored commits. Reject
 altered history, installation paths, repository identities and settings.

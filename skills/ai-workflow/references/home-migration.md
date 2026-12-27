@@ -80,7 +80,10 @@ approved temporary draft paths and active Run checks. Preserve custom policy,
 navigation, identity and verification. The batch may retire a Contract only
 with its validated replacement. Native policies keep their own instructions.
 Only recognized generated tracker rules and missing or proven prior-release
-repair assets can be updated automatically. A custom file, stale branch,
+repair assets can be updated automatically. Compare existing files against
+the exact retained package source in the target's verified `previousVersion`.
+Use the global previous version only for targets without a repository pin.
+An invalid pin, custom file, stale branch,
 unknown history or missing draft blocks that repository. Resolve any further
 project-specific policy requirements separately before including it.
 
@@ -192,6 +195,17 @@ and their exact command, repository, plan hash and evidence.
   Never repeat their writes. For `retry` or `repair`, execute only the
   returned step after fresh guards. Re-run verification and review before
   advancing. Allow at most three retries after the initial failure.
+- For failed GitHub Actions checks, verify the latest completed failed run
+  against the approved PR and head. Supply a top-level `failedRun` in that
+  selector's observation with `repository`, `tip`, PR `number`, numeric run
+  `id` and `evidence` identifying the exact run attempt. At `failed-checks`,
+  record that same evidence in the failure ledger. Allow `repairable: true`
+  only for a confirmed transient failure with permission to rerun failed
+  jobs. Verify the run, attempt, head, checks, reviews and Actions permission
+  again before executing the returned `retry` step `rerun-failed`. Record
+  dispatch before waiting for fresh results. On Resume never dispatch again
+  for the same attempt. Wait for pending checks and record a new failure
+  only after a new attempt fails. Block unknown runs and changed identities.
 - On permanent failure or exhaustion, compare the approved original and
   candidate with backups. At `restore`, append `--restore-files <selector>`
   to restore only exact unstaged owned files. At `return-to-base` verify the
