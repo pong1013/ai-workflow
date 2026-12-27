@@ -12,7 +12,7 @@
 2. **確認怎麼驗收。** 讀取目標的 `AGENTS.md`（舊格式則一併讀取 Project Contract），確認哪些檢查涵蓋這次修改。若文件列出的測試已被移除，先釐清替代驗證方式。
 3. **決定流程。** `$fast-workflow` 的執行計畫列出修復範圍、驗收條件與本地提交。完整流程則會在目標專案的 GitHub 建立經核准的規格與票單。
 4. **並行實作與測試。** Implementation Agent 修改腳本，Quality Agent 獨立設計驗收測試。兩者分開寫入，完成後再一起驗證實際變更。
-5. **依核准範圍交付。** 驗證與審查通過後，由 Controller 處理提交。`$fast-workflow` 停在本地 commit。完整流程在第一張票整合後經核准開 Draft PR，最終通過 Delivery Gate 才轉為可審查。
+5. **依核准範圍交付。** 驗證與審查通過後，由 Controller 處理提交。`$fast-workflow` 停在本地 commit。完整流程在所有票整合且驗收通過後，經 Delivery Gate 核准才推送並開正式 PR。
 
 兩條流程都要遵守同一份專案限制。若專案禁止直接在預設分支提交，選擇 `$fast-workflow` 也不能跳過這條規則。
 
@@ -85,10 +85,10 @@
 | Q18 | 完整流程在每個需要修改的 Repo 各用一條 Integration Branch，集中該 Repo 的 Ticket 成果。 |
 | Q19 | Controller 負責已核准的本地快轉整合。遇到衝突時才請 Merger Agent 分析與提出修復方案。 |
 | Q20 | 依雙方修改意圖與已核准的需求處理衝突。證據不足、需要新決策或超出授權時進入 Exception Gate。 |
-| Q21 | 完整流程採用 Early Draft PR，首次推送與開草稿需明確核准。快速流程仍停在本地提交。 |
+| Q21 | 完整流程在 Ticket 期間只做本機整合，最終交付需明確核准。快速流程仍停在本地提交。 |
 | Q22 | 快速流程沿用 `$implement`。完整流程引入 `$implement-spec`，各 Ticket 的實作者直接使用 `$tdd`。 |
 | Q23 | 每個 Feature 用一個 Session，由同一個 Controller 協調各 Repo。各 Repo 分別追蹤進度、審查與核准。 |
-| Q24 | 各 Repo 可提前審查 Draft PR。跨專案整合驗證與最終審查通過後，才分別核准交付並轉為 Ready for Review。 |
+| Q24 | 跨專案整合驗證與最終審查通過後，才分別核准交付並建立正式 PR。 |
 | Q25 | Harness 依當下可用的 Agent 名額動態派工，每張 Ticket 同時啟動兩位 Worker，不設固定票數上限。 |
 | Q26 | 既有專案先做唯讀相容性檢查。符合要求就沿用，只有缺失或不相容時才要求 Setup。 |
 
@@ -190,7 +190,7 @@ Matt 的 [implement](https://www.aihero.dev/skills-implement) 處理單一已決
 
 
 - `$fast-workflow` 以核准的執行計畫為單位，在本地完成一個 commit，不推送、不開 PR。
-- `$ai-workflow` 在第一張 Ticket 整合後，透過 Draft PR Gate 核准首次推送及草稿內容。全功能驗證與審查通過後，再透過 Delivery Gate 核准最後推送、更新 PR 與轉為 Ready for Review。開草稿不代表授權後續所有推送或合併。
+- `$ai-workflow` 在所有 Ticket 完成且整合驗證與審查通過後，才透過 Delivery Gate 核准推送與建立正式 PR。恢復舊草稿時仍須核對身分及取得交付核准。
 
 ## 同一個 Session 可以先看後端嗎？
 
@@ -204,11 +204,11 @@ Matt 的 [implement](https://www.aihero.dev/skills-implement) 處理單一已決
 
 ### 提前看完後端，何時可以交付？
 
-Matt 的 [implement-spec](https://www.aihero.dev/skills-implement-spec) 會提早開草稿，最後審查整合成果再將 PR 轉為 Ready for Review。我們把這個順序延伸到跨 Repo 的功能。
+跨 Repo 功能在本機各自整合，完成共同驗證後才交付。
 
-1. 後端先完成時，可以先看 Draft PR、提供回饋並驗證修正。前端能繼續處理不受影響的工作。
+1. 後端先完成時，可以先看本機差異、提供回饋並驗證修正。前端能繼續處理不受影響的工作。
 2. 前後端都完成後，以各自的整合分支版本共同驗證登入流程，再做最終審查。若修復改動已審查的版本，重新審查受影響的 Repo 並重跑相關驗證。
-3. 驗證與審查通過後，逐一取得各 Repo 的 Delivery Gate 核准，才執行已核准的最終推送及 PR 更新。提前看過草稿不代表同意交付，任何一方也不能代替另一方核准。
+3. 驗證與審查通過後，在同一個 Final PR Gate 檢視所有 Repo 的推送、正式 PR 與驗收結果，選擇手動合併、自動合併或暫不交付。暫不交付時保留本機成果，恢復時重新確認整批計畫。任何內容變動都必須重新核准。
 
 ## 更新 Skills 之後要重新 Setup 嗎？
 

@@ -211,10 +211,21 @@ class ContractSetup(unittest.TestCase):
         self.assertEqual(snapshot, self.snapshot())
 
     def test_migration_updates_premature_issue_closing_rule(self):
-        self.customize_setup()
-        tracker = self.root / "docs/agents/issue-tracker.md"
         old = ("- A pull request may contain closing references for the parent and tickets; "
                "they take effect only after merge. `$ai-workflow` never merges or directly closes them.")
+        self.verify_tracker_rule_upgrade(old)
+
+    def test_migration_updates_generated_draft_and_merge_rule(self):
+        self.verify_tracker_rule_upgrade(
+            "- Draft pull requests use fully qualified non-closing `Refs owner/repository#number` lines. A final approved PR may use `Closes owner/repository#number` only when its own verified tip covers the issue’s complete required single-repository scope. Shared multi-PR issues retain non-closing references and the controller reports that automatic closure is unavailable. `$ai-workflow` never merges or directly closes issues.")
+
+    def test_migration_updates_repair_grant(self):
+        self.verify_tracker_rule_upgrade(
+            "- Legacy draft pull requests and commits use qualified non-closing references. Final PRs targeting the default branch use `Closes owner/repository#number` for each fully covered issue owned by and scoped solely to that repository. Use `Refs owner/repository#number` otherwise. Verify actual closing associations before and after ready. Only an explicitly approved automatic Final PR Gate can authorize a verified merge under applicable project rules. Never directly close issues.")
+
+    def verify_tracker_rule_upgrade(self, old):
+        self.customize_setup()
+        tracker = self.root / "docs/agents/issue-tracker.md"
         current = tracker.read_text()
         if old not in current:
             lines = current.splitlines()
@@ -239,6 +250,7 @@ class ContractSetup(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
         self.apply(token, *self.approvals)
         self.assertNotIn(old, tracker.read_text())
+        self.assertIn("automatic Final PR Gate", tracker.read_text())
         self.assertIn("Keep these local conventions.", tracker.read_text())
         self.cli("validate_setup.py", *args)
         self.cli("validate_setup_receipt.py", "--plan-token", token)

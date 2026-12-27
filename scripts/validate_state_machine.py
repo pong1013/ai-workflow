@@ -43,8 +43,9 @@ EXPECTED_EDGES = {
     ("feature-review", "owned-findings", "ticket-work", None, True),
     ("feature-review", "feature-review-passed", "delivery", "feature-integration-verified", True),
     ("delivery", "approve-delivery", "delivery-approved", "delivery", False),
-    ("delivery-approved", "approve-next-repository-delivery", "delivery-approved", "delivery", False),
+    ("delivery", "defer-delivery", "delivery", "delivery", False),
     ("delivery", "delivery-no-changes", "complete", "delivery-operations-succeeded", True),
+    ("delivery-approved", "repair-ci", "ticket-work", "ci-repair-eligible", True),
     ("delivery-approved", "delivery-succeeded", "complete", "delivery-operations-succeeded", True),
     ("exception", "decision-received", "$resume", "exception", False),
 }
@@ -83,10 +84,15 @@ EXPECTED_OPERATIONS = {
     ("commit-ticket", "ticket-commit", "ticket-commit-authority"),
     ("integrate-ticket-fast-forward", "ticket-commit", "ticket-integration-authority"),
     ("push-feature-branch", "delivery-approved", "delivery"),
-    ("push-draft-branch", ("ticket-work", "ticket-commit"), "draft-pr"),
-    ("create-pull-request", ("ticket-work", "ticket-commit"), "draft-pr"),
+    ("create-pull-request", "delivery-approved", "delivery"),
     ("update-pull-request", "delivery-approved", "delivery"),
     ("mark-pull-request-ready", "delivery-approved", "delivery"),
+    ("publish-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
+    ("mirror-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
+    ("repair-merged-issue", ("delivery-approved", "resume", "complete"), "issue-repair-authority"),
+    ("activate-product-release", "delivery-approved", "product-activation-authority"),
+    ("advance-product-release", "delivery-approved", "product-release-authority"),
+    ("merge-pull-request", "delivery-approved", "auto-merge-authority"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
 }
 TERMINAL = {"complete", "cancelled", "blocked"}
@@ -127,11 +133,21 @@ EXPECTED_AUTHORITIES = {
     "integration-candidate-invalidated": ("state-evidence", ()),
     "configuration-reconciled": ("state-evidence", ()),
     "exception": ("human-gate", ()),
-    "draft-pr": ("human-gate", ()),
     "delivery": ("human-gate", ()),
     "push-succeeded": ("state-evidence", ()),
     "pull-request-created": ("state-evidence", ()),
     "pull-request-ready": ("state-evidence", ()),
+    "ci-repair-eligible": ("state-evidence", ()),
+    "repair-scope-approved": ("state-evidence", ()),
+    "required-merges-verified": ("state-evidence", ()),
+    "repair-grant-authority": ("composite", ("delivery", "feature-integration-verified", "repair-scope-approved")),
+    "stable-release-and-activation-plan-verified": ("state-evidence", ()),
+    "product-activation-authority": ("composite", ("product-release-authority", "stable-release-and-activation-plan-verified")),
+    "product-release-verified-step": ("state-evidence", ()),
+    "product-release-authority": ("composite", ("delivery", "feature-integration-verified", "product-release-verified-step")),
+    "issue-repair-authority": ("composite", ("repair-grant-authority", "required-merges-verified")),
+    "auto-merge-verified": ("state-evidence", ()),
+    "auto-merge-authority": ("composite", ("delivery", "feature-integration-verified", "auto-merge-verified")),
     "feature-integration-verified": ("state-evidence", ()),
     "all-required-repository-deliveries-verified": ("state-evidence", ()),
     "delivery-operations-succeeded": (
@@ -238,10 +254,15 @@ EXPECTED_HOME_PERMISSION_POLICY = {
         "commit-ticket": {'action': 'commit', 'target': 'content'},
         "integrate-ticket-fast-forward": {'action': 'commit', 'target': 'content'},
         "push-feature-branch": {'action': 'push', 'target': 'content'},
-        "push-draft-branch": {'action': 'push', 'target': 'content'},
         "create-pull-request": {'action': 'pr', 'target': 'content'},
         "update-pull-request": {'action': 'pr', 'target': 'content'},
         "mark-pull-request-ready": {'action': 'pr', 'target': 'content'},
+        "publish-issue-repair-grant": {"action": "pr", "target": "content"},
+        "mirror-issue-repair-grant": {"action": "pr", "target": "tracker"},
+        "repair-merged-issue": {"action": "pr", "target": "tracker"},
+        "activate-product-release": {"action": "read", "target": "content"},
+        "advance-product-release": {"action": "pr", "target": "content"},
+        "merge-pull-request": {'action': 'pr', 'target': 'content'},
         "create-deferred-configuration-follow-up": {'action': 'read', 'target': 'tracker'},
         "read-repository": {'action': 'read', 'target': 'content'},
         "test-repository": {'action': 'test', 'target': 'content'},
@@ -386,33 +407,25 @@ EXPECTED_INTERACTION_POLICY = {
     },
 }
 
-EXPECTED_DRAFT_DELIVERY_POLICY = {
+EXPECTED_PULL_REQUEST_POLICY = {
     "helper": "scripts/draft_delivery.py",
     "scope": "per-changed-repository",
-    "trigger": "first-accepted-integrated-ticket",
-    "states": ["eligible", "draft-pr-gate", "draft-pr-approved", "draft-open"],
-    "transitions": [
-        {"from": "eligible", "to": "draft-pr-gate", "event": "first-ticket-integrated"},
-        {
-            "from": "draft-pr-gate",
-            "to": "draft-pr-approved",
-            "event": "approve-draft-pr",
-            "authority": "draft-pr",
-        },
-        {"from": "draft-pr-approved", "to": "draft-open", "event": "draft-operations-succeeded"},
-    ],
+    "trigger": "delivery-approved",
+    "ticketDelivery": "local-only",
     "approval": "exact-repository-branch-tip-and-pr-content",
-    "postDraftPush": "separate-delivery-gate",
-    "completion": "verified-existing-pr-ready-for-review",
+    "completion": "verified-ready-pull-request",
     "recovery": "observe-before-retrying",
-    "issueReferences": "qualified-related-only-until-complete-single-pr-scope",
+    "issueReferences": "exact-live-links-for-covered-local-default-branch-issues",
 }
 EXPECTED_FEATURE_DELIVERY_POLICY = {
     "helper": "scripts/feature_delivery.py",
     "verification": "exact-all-selected-repository-revisions",
-    "approval": "per-repository-plan-and-integration-hash",
+    "acceptance": "independent-implementation-and-quality-per-requirement",
+    "approval": "single-batch-plans-and-integration-hash",
+    "choices": ["manual", "auto", "defer"],
     "recovery": "preserve-proven-effects-and-revalidate",
-    "completion": "every-changed-ready-or-verified-no-change",
+    "completion": "manual-ready-auto-merged-or-verified-no-change",
+    "autoMerge": {"method": "repository-policy-or-squash", "maxCiRepairs": 3},
     "issueReferences": "consistent-approved-issue-scopes",
 }
 EXPECTED_DELIVERY_POLICY = {
@@ -1586,8 +1599,46 @@ def main() -> None:
         errors.append("branch naming policy differs from the workflow contract")
     if model.get("interactionPolicy") != EXPECTED_INTERACTION_POLICY:
         errors.append("interaction policy differs from the workflow contract")
-    if model.get("draftDeliveryPolicy") != EXPECTED_DRAFT_DELIVERY_POLICY:
-        errors.append("draft delivery policy differs from the workflow contract")
+    if "draftDeliveryPolicy" in model or model.get("pullRequestPolicy") != EXPECTED_PULL_REQUEST_POLICY:
+        errors.append("pull request policy differs from the workflow contract")
+    recovery_helper = "scripts/downstream_recovery.py"
+    if model.get("downstreamRecoveryPolicy") != {
+        "helper": recovery_helper, "maxRetries": 3, "rollback": "repository-only-reviewed-pr",
+        "failedChecks": "evidenced-run-retry", "versionSelection": "verified-repository-binding",
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / recovery_helper).is_file():
+        errors.append("missing or invalid downstream recovery policy")
+    downstream_helper = "scripts/downstream_delivery.py"
+    if model.get("downstreamDeliveryPolicy") != {
+        "helper": downstream_helper, "trigger": "approved", "authority": "one-exact-batch",
+        "recovery": "observe-each-repository", "completion": "verified-merge",
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / downstream_helper).is_file():
+        errors.append("missing or invalid downstream delivery policy")
+    plan_helper = "scripts/downstream_plan.py"
+    if model.get("downstreamPlanPolicy") != {
+        "helper": plan_helper, "trigger": "activation-verified", "approval": "one-exact-batch",
+        "empty": "no-pr", "readOnly": True,
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / plan_helper).is_file():
+        errors.append("missing or invalid downstream batch planner")
+    inventory_helper = "scripts/home_migration.py"
+    if model.get("downstreamInventoryPolicy") != {
+        "helper": inventory_helper, "argument": "--inventory", "trigger": "activation-verified",
+        "scope": "registered-authorized-descendants", "readOnly": True,
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / inventory_helper).is_file():
+        errors.append("missing or invalid downstream inventory policy")
+    activation_helper = "scripts/product_activation.py"
+    if model.get("productActivationPolicy") != {
+        "helper": activation_helper, "trigger": "release-verified",
+        "authority": "product-activation-authority", "retainRunBindings": True,
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / activation_helper).is_file():
+        errors.append("missing or invalid product activation policy")
+    release_helper = "scripts/product_release.py"
+    if model.get("productReleasePolicy") != {
+        "helper": release_helper, "repository": "pong1013/ai-workflow",
+        "authority": "product-release-authority", "verification": "always-fresh"
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / release_helper).is_file():
+        errors.append("missing or invalid product release policy")
+    if model.get("issueRepairPolicy") != {"helper": "scripts/issue_repair.py", "trigger": ["merged", "resume"], "authority": "issue-repair-authority"}:
+        errors.append("issue repair policy differs from the workflow contract")
     if model.get("featureDeliveryPolicy") != EXPECTED_FEATURE_DELIVERY_POLICY:
         errors.append("feature delivery policy differs from the workflow contract")
     if model.get("deliveryPolicy") != EXPECTED_DELIVERY_POLICY:

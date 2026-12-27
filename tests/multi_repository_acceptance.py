@@ -153,19 +153,19 @@ class MultiRepositoryAcceptance(unittest.TestCase):
             "stage-ticket": (False, True),
             "commit-ticket": (False, True),
             "integrate-ticket-fast-forward": (False, True),
-            "push-draft-branch": (False, False),
             "create-pull-request": (False, False),
             "push-feature-branch": (False, False),
             "update-pull-request": (False, False),
             "mark-pull-request-ready": (False, False),
+            "merge-pull-request": (False, False),
         }
         for operation, allowed in stages.items():
             for repository, expected in zip(("example/backend", "example/frontend"), allowed):
                 with self.subTest(operation=operation, repository=repository):
                     extra = (("--network-domain", "github.com", "--tool", "gh")
-                             if operation in {"create-pull-request", "update-pull-request", "mark-pull-request-ready"}
+                             if operation in {"create-pull-request", "update-pull-request", "mark-pull-request-ready", "merge-pull-request"}
                              else ("--network-domain", "github.com", "--tool", "git")
-                             if operation in {"push-draft-branch", "push-feature-branch"} else ())
+                             if operation == "push-feature-branch" else ())
                     result = self.guard(selected, repository, operation, *extra)
                     self.assertEqual(result["decisionAllows"], expected)
                     self.assertEqual(result["operationBlocked"], not expected)
@@ -174,11 +174,11 @@ class MultiRepositoryAcceptance(unittest.TestCase):
         self.grant(self.home, "--permission", "web", "Full")
         selected = self.resolve(self.home, "--target", "api", "--target", "web")
         for operation, gate, tool in (
-            ("push-draft-branch", "draft-pr", "git"),
-            ("create-pull-request", "draft-pr", "gh"),
+            ("create-pull-request", "delivery", "gh"),
             ("push-feature-branch", "delivery", "git"),
             ("update-pull-request", "delivery", "gh"),
             ("mark-pull-request-ready", "delivery", "gh"),
+            ("merge-pull-request", "auto-merge-authority", "gh"),
         ):
             result = self.guard(selected, "example/frontend", operation,
                                 "--network-domain", "github.com", "--tool", tool)
@@ -697,7 +697,7 @@ class MultiRepoStateAcceptance(unittest.TestCase):
                                 ("synchronize-ticket-worktree", "ticket-workspace-authority"),
                                 ("commit-ticket", "ticket-commit-authority"),
                                 ("integrate-ticket-fast-forward", "ticket-integration-authority"),
-                                ("push-draft-branch", "draft-pr"),
+                                ("create-pull-request", "delivery"),
                                 ("push-feature-branch", "delivery")):
             self.assertEqual(authority[operation], gate)
         validator = ROOT / "scripts/validate_state_machine.py"

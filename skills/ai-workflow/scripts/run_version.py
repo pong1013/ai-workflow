@@ -78,7 +78,29 @@ def retained_package(codex_home: Path, binding: dict, controller: str) -> dict:
     }
 
 
-def start(codex_home: Path, controller: str) -> dict:
+PINS = "repository-bindings.json"
+REPOSITORY = re.compile(r"[a-z0-9_.-]+/[a-z0-9_.-]+")
+
+
+def repository_bindings(store: Path) -> dict:
+    path = store / PINS
+    if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
+        raise InstallationError("Unsafe repository version registry")
+    if not path.exists():
+        return {}
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise InstallationError("Duplicate repository version entry")
+        return dict(pairs)
+    pins = json.loads(path.read_bytes(), object_pairs_hook=unique)
+    if not isinstance(pins, dict) or not all(REPOSITORY.fullmatch(key) for key in pins):
+        raise InstallationError("Invalid repository version registry")
+    for binding in pins.values():
+        check_binding(binding)
+    return pins
+
+
+def start(codex_home: Path, controller: str, repositories=()) -> dict:
     home, skills, store = locations(codex_home)
     lock = store / "install.lock"
     if lock.exists() or lock.is_symlink():
@@ -86,9 +108,20 @@ def start(codex_home: Path, controller: str) -> dict:
     current = read_manifest(store / "current.json")
     if current is None:
         raise InstallationError("Current Workflow version is unknown; complete a managed installation")
-    bound = retained_package(home, binding_for(current), controller)
+    pins = repository_bindings(store)
+    if pins and not repositories:
+        raise InstallationError("Specify each verified target with --repository while local versions differ")
+    names = [repo.casefold() for repo in repositories]
+    if (any(not REPOSITORY.fullmatch(name) for name in names)
+            or (controller == "fast-workflow" and len(names) > 1)):
+        raise InstallationError("Invalid repository selection")
+    choices = [pins.get(name, binding_for(current)) for name in names] or [binding_for(current)]
+    if any(choice != choices[0] for choice in choices):
+        raise InstallationError("Selected repositories require different packages; split or reconcile first")
+    bound = retained_package(home, choices[0], controller)
     verify_live(skills, current)
-    if lock.exists() or lock.is_symlink() or read_manifest(store / "current.json") != current:
+    if (lock.exists() or lock.is_symlink() or read_manifest(store / "current.json") != current
+            or repository_bindings(store) != pins):
         raise InstallationError("Current Workflow changed during Run version selection; retry preflight")
     return bound
 
@@ -134,6 +167,8 @@ def main() -> None:
         command = commands.add_parser(name)
         command.add_argument("--codex-home", type=Path, required=True)
         command.add_argument("--controller", choices=CONTROLLERS, required=True)
+        if name == "start":
+            command.add_argument("--repository", action="append", default=[])
         if name == "resolve":
             evidence = command.add_mutually_exclusive_group(required=True)
             evidence.add_argument("--checkpoint", type=Path)
@@ -153,7 +188,7 @@ def main() -> None:
                 raise SystemExit(1)
             return
         if args.operation == "start":
-            result = start(args.codex_home, args.controller)
+            result = start(args.codex_home, args.controller, args.repository)
         else:
             if args.checkpoint:
                 if args.checkpoint.is_symlink() or not args.checkpoint.is_file():

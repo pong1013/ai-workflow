@@ -63,6 +63,10 @@ release version, update the product version or changelog, publish a release,
 or merge a PR. A maintainer decides the release version after reviewing
 pending Changesets; release orchestration is handled separately.
 
+## Final PR Gate authorization
+
+For the product only, a maintainer can authorize the exact version, prepared tree, release notes, generated PR operations and evidence publication together at the [Final PR Gate](../skills/ai-workflow/references/product-release.md). The controller then drives the regular maintainer-authenticated steps below in the same conversation. The human merge requirement identifies the authorized GitHub maintainer and a regular merge method. The controller may perform this exact approved merge on that person's behalf. GitHub auto-merge, merge queues and bot mergers remain excluded. Existing candidate-specific reviews, protection rules and verification gates still apply.
+
 ## Maintainer-reviewed Release PR
 
 After a Feature PR carrying reviewed Changesets is merged to `main`,
@@ -107,7 +111,7 @@ closed, human-merged Changesets Release PR made by `github-actions[bot]` from
 `changeset-release/main` of `pong1013/ai-workflow` into its own `main`. GitHub
 repository, PR, merger, generated file changes and exact merge commit must
 match. Ordinary Feature PRs and direct pushes never start publication. Use a
-normal manual merge for the Release PR, with automatic merge and merge queue
+normal maintainer merge for the Release PR, with automatic merge and merge queue
 disabled for that PR.
 
 ### Before merging

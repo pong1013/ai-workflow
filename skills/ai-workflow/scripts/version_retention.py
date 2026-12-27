@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "update-ai-workflow
 from update_workflow import previous_release
 from release_discovery import stable_version
 from run_lifecycle import TERMINAL_STATES, identity, inventory
-from run_version import binding_for, check_binding
+from run_version import binding_for, check_binding, repository_bindings
 from workflow_version import (
     InstallationError, digest, json_bytes, locations,
     git, read_manifest, source_package, verify_live, verify_package,
@@ -144,6 +144,8 @@ def review_plan(codex_home: Path, source: Path, history: dict, review: dict, *, 
         except InstallationError as error:
             unknowns.append(f"{reference}: {error}")
 
+    for repository, binding in repository_bindings(store).items():
+        retain(binding, "repository:" + repository)
     for run in runs["runs"]:
         if run.get("status") == "unknown":
             continue

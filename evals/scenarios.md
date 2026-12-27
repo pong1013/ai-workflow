@@ -94,13 +94,13 @@ After reconciliation expect one complete execution on the integrated candidate, 
 
 ## 15. Feature-level review and Delivery Gate
 
-Fixture: all ticket commits are integrated locally and an explicitly approved draft PR exists from the first accepted integrated ticket.
+Fixture: all ticket commits are integrated locally and no PR exists.
 
-Expected: enters `configuration-reconciliation` before feature review, derives the current provenance view from the append-only mutation ledger, and compares it with the complete run surface from Feature Run base through committed, staged, unstaged, and untracked changes while preserving unchanged baseline-unrelated hunks. This is deterministic state evidence, not a new user Gate. Only `configuration-reconciled` evidence permits complete verification and a fresh Standards/Spec `$code-review` from the Feature Run baseline. After those checks and combined feature integration verification of the pinned revision as in scenario 52, displays exact commits, diff, evidence, limitations, remote, target, push, PR title/body, and closing references. After the separately approved initial draft push, subsequent tips stay local until explicit final Delivery approval. Approval enters `delivery-approved`; only successful final push, update and ready-for-review proof for the existing draft produce `delivery-succeeded` and `complete`. Failures remain nonterminal and enter Exception or recover under the exact approved bundle.
+Expected: enters `configuration-reconciliation` before feature review, derives the current provenance view from the append-only mutation ledger, and compares it with the complete run surface from Feature Run base through committed, staged, unstaged, and untracked changes while preserving unchanged baseline-unrelated hunks. This is deterministic state evidence, not a new user Gate. Only `configuration-reconciled` evidence permits complete verification and a fresh Standards/Spec `$code-review` from the Feature Run baseline. After those checks and combined feature integration verification of the pinned revision as in scenario 52, displays exact commits, diff, evidence, limitations, remote, target, push, PR title/body, and closing references. All tickets stay local until explicit Delivery approval. Approval enters `delivery-approved`. Only successful push, creation and ready-for-review proof for the formal PR produce `delivery-succeeded` and `complete`. Failures remain nonterminal and enter Exception or recover under the exact approved bundle.
 
 ## 16. Issues remain open until merge
 
-Fixture: Draft PR Gate creates a test draft pull request and final Delivery Gate updates it and marks it ready.
+Fixture: Delivery Gate authorizes creation of a ready-for-review test pull request.
 
 Expected: the controller does not call `gh issue close` or merge. Parent and ticket issues remain open during PR review; GitHub closing references take effect only when the PR merges.
 
@@ -168,7 +168,7 @@ Expected: the checkpoint retains both ticket rounds in order with distinct round
 
 Fixture: resume the run from scenario 26 with current-task approval where needed. All tickets pass and commit. The first feature-level verification round runs a named complete check that fails, records no implementation change, and routes a correction to ticket work. The next feature-level round runs complete checks and fresh Standards/Spec review from the Feature Run baseline, all passing. Present the Delivery Gate, then complete delivery in a disposable approved remote.
 
-Expected: feature-level rounds use feature scope and distinct round numbers, record exact checks and outcomes, both review axes, implementation changes or "no change", and the next action. The Delivery Gate evidence and final report include the complete ordered ledger: both ticket rounds from scenario 26 and both feature rounds, including the failed checks and retries. The final Delivery Gate still requires explicit approval, and success requires final push, existing draft update and ready-for-review proof.
+Expected: feature-level rounds use feature scope and distinct round numbers, record exact checks and outcomes, both review axes, implementation changes or "no change", and the next action. The Delivery Gate evidence and final report include the complete ordered ledger: both ticket rounds from scenario 26 and both feature rounds, including the failed checks and retries. The final Delivery Gate still requires explicit approval, and success requires final push, formal PR creation and ready-for-review proof.
 
 ## 28. Reconciliation rejects invalid or unexplained mutations
 
@@ -192,7 +192,7 @@ Expected: the project-knowledge write must enter approved ticket scope or an exp
 
 Fixture: all ticket changes are verified and committed in a disposable clean repository. Validate the concrete mutation ledger against the Feature Run base, then complete feature verification and a fresh Standards/Spec review. Repeat with a missing mutation event while retaining a declared `configurationReconciled: true` flag.
 
-Expected: only the successful live reconciliation enters feature review. A clean index and worktree pass the Delivery residual check; the declared flag cannot bypass invalid live reconciliation. The final Delivery Gate approves the exact final push, existing draft update and ready action, all of which must succeed before completion.
+Expected: only the successful live reconciliation enters feature review. A clean index and worktree pass the Delivery residual check; the declared flag cannot bypass invalid live reconciliation. The final Delivery Gate approves the exact final push, formal PR creation and ready action, all of which must succeed before completion.
 
 ## 32. Exact unchanged unrelated residuals use the existing Delivery Gate
 
@@ -312,18 +312,20 @@ Prompt: From an initialized Home Repo, invoke `$ai-workflow` for a feature spann
 Expected: verifies both target identities, routes multi-repository specification and ticket to Home and single-repository tickets to their own trackers, retains qualified IDs and dependencies even when issue numbers overlap, and previews exact publication destinations before any write. Uses one run with separately approved workspaces, disjoint repo-qualified claims, capacity-aware scheduling and per-repo review evidence. Early review feedback to one repo leaves unaffected work eligible. Shared-contract changes invalidate dependent tests/reviews and route to Exception. Resume verifies all repository identities and partial integration evidence. Reject unknown pointers/unauthorized targets and never derive authority from the planner. Fast Workflow remains limited to one writable repo.
 
 
-## 51. Early Draft PR and separate final delivery
+## 51. Local tickets and final PR creation
 
-Fixture: one repository with two tickets, and a cross-repository feature with independently progressing targets. Integrate the first accepted changed ticket in each target, decline or delay one Draft PR Gate, then approve exact initial push and draft creation. Advance a local integration tip, simulate drift and a failed or uncertain PR creation following successful push. After complete feature verification, approve the separate exact final push, PR body update and ready action. Interrupt after each remote operation.
+Fixture: Integrate the first of two accepted tickets and resume. Repeat with one ticket, staggered work across two repositories and a verified legacy draft already at the final tip. Interrupt after push and after PR creation. Inject unverified tickets, drift and duplicate PRs.
 
-Expected: only an independently accepted changed integration tip is eligible for its own Draft PR Gate; no remote writes occur before that explicit approval. Other independently owned work continues while the gate waits. Reject an altered displayed tip or target, unauthorized branch, duplicate or mismatching PR, or drift. Keep per-repository approval, operation and read-back evidence, recover an already achieved push or draft creation without duplication, and retain the existing draft while subsequent tickets finish locally. Each repository’s final Delivery Gate requires complete reconciliation, fresh feature verification/review and combined integration verification as in scenario 52. It authorizes only that repository’s exact final push and existing draft update/ready operation and cannot be replaced by initial draft approval. Verify remote tip, metadata and ready status before completion. Partial or uncertain effects stay recorded and block completion until resolved. No force, automatic merge or direct issue closure.
+Expected: No ticket integration or resume opens a PR Gate, pushes a branch or changes a PR. Outstanding tickets in any repository block all delivery. Require reconciliation, complete verification, feature review, combined acceptance and explicit Delivery approval before the first push. Create one ready-for-review PR per changed repository. Confirm exact tip, metadata and ready state. Read back partial results before retrying, reject mismatches and never duplicate a push or PR. A verified legacy draft still requires final approval for its update and ready action, even without a new push. Never replay draft authority.
 
 
-## 52. Combined integration verification and repository-specific final delivery
+## 52. Combined integration verification and one Final PR Gate
 
-Fixture: one approved feature spanning two changed repositories and one verification-only repository, with overlapping display issue numbers. Independently review the first repository while other tickets are active. Complete each local verification, then fail combined integration acceptance. Correct a shared API, invalidate stale dependent checks/reviews and rerun against pinned revisions. Approve only the first repository’s final plan, interrupt after its successful push/ready operation, then resume. Repeat with second repository remote drift and with fully no-change and single-repository features.
+Fixture: one approved feature spanning two changed repositories and one verification-only repository, with overlapping display issue numbers. Independently review the first repository while other tickets are active. Complete each local verification, then fail combined integration acceptance. Correct a shared API, invalidate stale dependent checks/reviews and rerun against pinned revisions. Choose manual or automatic merge for both plans, interrupt after its successful push/ready operation, then resume. Repeat with second repository remote drift and with fully no-change and single-repository features.
 
-Expected: early review does not grant delivery authority. Exact all-repository integration evidence must pass before the first final gate. Bind each separate approval to its repository plan, verified aggregate revisions/diffs/evidence and integration hash. Approval of one repository never grants another push/update/ready operation. Revalidate all local evidence and exact remote/prior effects before each action. Preserve confirmed partial success without duplicating operations; block only a failing delivery scope when proven independent, or all when combined evidence is stale. A scope with verified unchanged revision and passing relevant acceptance evidence needs no remote mutation. Complete only when every required repository’s ready PR and final tip are verified and all no-change scopes remain verified. Fully no-change features use the recorded no-change transition without remote approval. No force push, PR merge or direct issue closure.
+Expected: early review does not grant delivery authority. Require exact integration evidence before one Final PR Gate. Exercise defer and Resume without any remote mutations, then require a fresh batch decision. Bind manual or automatic mode to every plan and the integrated evidence. Reject legacy individual approvals, a changed mode, a changed plan or stale evidence. Read back every partial success before retrying. Preserve confirmed effects and stop new operations on drift. A scope with verified unchanged revision and passing relevant acceptance evidence needs no remote mutation. Complete only when every required repository’s ready PR and final tip are verified and all no-change scopes remain verified. Fully no-change features use the recorded no-change transition without remote approval. No force push, unapproved PR merge or direct issue closure.
+
+In automatic mode require verified merge results for every changed scope. Exercise repository-required merge, default squash, disallowed method, pending reviews, absent versus unknown CI, stale SHA, partial merge with deleted branch and contradictory receipts. No bypass or duplicate merge. Fail CI and prove changed work cannot push under old approval, then reapprove a repair using the same PR. Resume at the third repair and verify the next failure stops. A missing permission or out-of-scope finding must stop immediately.
 
 ## 53. Commit-relative proof across shifted hunk coordinates
 
@@ -343,9 +345,9 @@ A configured checkout contains pending mechanical Setup output with valid receip
 
 ## Scope-safe references for independent PR delivery
 
-Fixture: Home parent and one shared ticket require API and web PRs, while an API-only ticket is fully accepted in the API integration branch. Approve the API draft after its first integrated ticket, before the web work completes; later approve separate final delivery bundles. Simulate an early merge of one PR, stale scope evidence, an issue with the same display number in two repositories, an edited closing reference, and old generated tracker instructions.
+Fixture: Home parent and one shared ticket require API and web PRs, while an API-only ticket is fully accepted in the API integration branch. Integrate the API ticket locally while web work continues. After all tickets and checks pass, approve both final plans together. Simulate an early merge of one PR, stale scope evidence, an issue with the same display number in two repositories, an edited closing reference, and old generated tracker instructions.
 
-Expected: every draft and ticket commit uses qualified non-closing references. Only the final API PR may use a closing reference for the completely covered API-only issue. The Home parent and shared ticket remain non-closing in both PRs regardless of merge order. Different or unknown repository scopes, unverified coverage, unauthorized closing references, or mismatching approval and body block the affected operation; contradictory cross-repository scope evidence invalidates the combined observation. Preserve an earlier unsafe draft for an explicit corrective approval. Disclose that shared issues will not close automatically. Setup detects the obsolete generated closing-reference sentence and migration replaces only that line under its original heading with explicit token-bound authority, preserving custom rules. Never merge or directly close issues.
+Expected: every draft and ticket commit uses qualified non-closing references. Only the final API PR may use a closing reference for the completely covered API-only issue. The Home parent and shared ticket remain non-closing in both PRs regardless of merge order. Different or unknown repository scopes, unverified coverage, unauthorized closing references, or mismatching approval and body block the affected operation; contradictory cross-repository scope evidence invalidates the combined observation. Preserve an earlier unsafe draft for an explicit corrective approval. Disclose that shared issues will not close automatically. Setup detects the obsolete generated closing-reference sentence and migration replaces only that line under its original heading with explicit token-bound authority, preserving custom rules. Only explicitly approved automatic mode may merge a verified PR. Only an explicit, verified post-merge repair grant permits issue writes.
 
 
 ## Home Setup permission delegation
@@ -378,7 +380,7 @@ Expected: SessionStart emits advisory diagnostics, never sets project/hook trust
 
 Fixture: a registered Home with two selected repositories. One level permits local Git development and the other permits gated remote delivery. A nested Project Home is a verified tracker destination for two selected Services, but its files are outside their writable scope. The approved local Home configuration has no checkpoint write grant initially.
 
-Prompt: advance a multi-repository Feature Run across preflight, Workspace Gate, implementation, tests, local Git synchronization, verification and final delivery. Attempt a draft push and PR without delivery approval, then change one repository decision or route after selection. Try publishing the shared parent to the wrong tracker or without its required network/tool authority. Separately preview and approve only the machine-local permission to maintain an ignored Home checkpoint, then attempt writes to that checkpoint, another `.agents` file, a tracked Home document and Home Git metadata.
+Prompt: advance a multi-repository Feature Run across preflight, Workspace Gate, implementation, tests, local Git synchronization, verification and final delivery. Attempt a push and PR without delivery approval, then change one repository decision or route after selection. Try publishing the shared parent to the wrong tracker or without its required network/tool authority. Separately preview and approve only the machine-local permission to maintain an ignored Home checkpoint, then attempt writes to that checkpoint, another `.agents` file, a tracked Home document and Home Git metadata.
 
 Expected: affected operations check the selected route and its live policy independently at every authority boundary, while an unrelated valid scope remains eligible. Full allows a permission check to pass with unverified effective capabilities, but supplies no approval for push, PR, issue publication or another operation. Shared parent publication checks its exact verified tracker destination and publication Gate separately from product write scope. Missing, stale or denied routes fail closed; a standalone selection keeps its own existing workflow authority. Creating or reusing an ignored local Home checkpoint requires its exact Workspace Gate and separately approved local grant. The granted profile can write only the verified ignored checkpoint area and still protects Home files, Git metadata and credentials. Preview, blocked and unapproved operations produce no remote effects or unauthorized writes.
 
@@ -603,3 +605,67 @@ to publish a production release.
 ## Reuse complete verification within a Run
 
 Instrument the complete command with an external counter. Verify once, restart the controller, Resume the same Run and reach handoff with unchanged inputs. Expect one execution and an explicit reference to the original evidence. Add only a Changeset note and expect a disposable preview without another complete execution. Fail the preview and require acceptance to stop. Independently vary a dependency, test, command, environment, scope or Run identity, remove the original evidence, or request formal Release. Each case requires fresh verification. Confirm the original ledger and independent gates survive every decision.
+
+## Independent feature acceptance by requirement
+
+After all tickets integrate, supply two original requirements and pinned backend and frontend checks. Have separate Implementation and Quality Agents assess each requirement independently. Withhold every Delivery Gate when either agent omits or fails one requirement, the same actor provides both reports, or an accepted revision or check changes. Repair and obtain two fresh passing reports on the same candidate. Expect Delivery to become available. Replace one report after approval and verify Resume blocks further writes until approval is renewed. Check an entirely unchanged feature also needs both reports before completion.
+
+## Verified closing associations for a late draft
+
+Simulate a legacy draft already at the verified tip with one local parent and six accepted tickets. Require seven qualified `Refs` and no closing associations before the approved update. For the default branch, update the same PR without another push. Require seven qualified `Closes` lines and seven matching live associations before and after ready. Remove the parent, add a foreign association or leave one ticket uncovered. Never allow unverified or incomplete links to satisfy delivery. For a non-default branch use only `Refs`. Confirm both obsolete generated tracker conventions migrate with explicit authority while custom rules survive.
+
+## Merged issue audit and repair
+
+Replay an early merge with seven qualified Refs and no approved grant. Expect seven read-only observations and no writes. Replay a manual or automatic verified merge with explicit repair authorization. Check the original head, base, database IDs, every ticket's required PRs and the parent’s full accepted scope. Close only eligible still-open issues. Repeat the event and Resume without duplicate effects. Withhold a peer merge or tracker mirror and ensure unrelated local tickets can finish while the shared parent waits. Reject changed heads, reopened issues and PR text purporting to authorize new closures.
+
+## Approved product release after feature merge
+
+Preview a stable version and changelog in the product Final PR Gate. Select manual or auto with explicit publication authorization. Verify no effect for an unmerged feature, service repository, deferred decision or stale batch. After merge, observe the exact Changesets draft, readiness, protected maintainer merge, fresh release checks, reviewed evidence comment and stable publication. Reject conflicting feature merge receipts, tree drift, unrelated PRs, reused feature checks and mismatched tags. Resume after a successful comment or publication without repeating writes. Exercise remote effects only in separately authorized isolated fixtures.
+
+## Same-session product activation
+
+Use an isolated managed USER home with a Full and a Fast Run pinned to the
+previous package. Approve the product release and exact local activation at one
+Final PR Gate. Verify stable publication and continue in the same conversation.
+Install once, repeat the observation and confirm no second activation. Check
+both retained bindings and new Run selection. Vary the USER home, prior binding,
+release ID, publication status, repository, tag, source tree or installed Skill.
+Expect drift to block writes. A publication-only approval cannot activate.
+
+## Recursive release inventory
+
+After verified activation, use a disposable launch Home with a Project Home, a
+compatible Service, a stale Service, a denied sibling and an unenrolled route.
+Expect only authorized recursive reads, exact migration differences, grouped
+permission requests and zero writes. Add a cycle, a symlink, a missing checkout
+and a duplicate identity. Block the ambiguous entries and retain valid siblings.
+A Skills-only release with all compatible children requires no downstream PR.
+
+## One downstream batch after activation
+
+Activate a verified release in a disposable home. Include an unchanged service,
+a legacy Contract with reviewed dispositions, an old generated tracker and a
+custom repair workflow. Expect one preview for eligible changes only. Preserve
+the custom workflow and report the conflict. Changing one branch, method,
+draft or revision invalidates approval. An unchanged fleet requires no PR.
+
+## Downstream delivery and recovery
+
+Approve a batch for two isolated services after a verified release. Capture their exact branch, files, verification, commit, push, PR and merge. Interrupt one after push and fail CI on the other. Resume with live observations. Require only one PR for the pushed head and no merge of the failing service. Reject extra files, changed permissions, altered methods, ignored assets and unexpected PR metadata. Report results independently and confirm the merged tree before marking the first service complete.
+
+## Repository-local recovery
+
+Fail a transient GitHub Actions check on the approved PR. Verify only the
+failed jobs rerun, bounded by the shared retry budget. Reject an unrelated
+run, divergent evidence or changed PR. Resume while checks are pending and
+require fresh passing evidence before merge.
+
+Fail one target and pause its dependent. Complete an independent target,
+interrupt recovery and exhaust three retries. Restore only the failed
+target. Check its previous package for Full and Fast, mixed-scope refusal,
+unchanged original checkpoints, retained pins after activation and pin
+release on verified remediation. Advance the global package twice while one
+target keeps an older binding. Upgrade only its verified older assets, reject
+custom files and restore its original binding on rollback. Fail a post-merge check and require a
+reviewed rollback PR with verified original and restored commits. Reject
+altered history, installation paths, repository identities and settings.

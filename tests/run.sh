@@ -184,6 +184,12 @@ assert (
 PY
 }
 
+test_downstream_retry_limit() {
+  local fixture="${TEST_TEMP_ROOT}/excess-retries.json"
+  mutate_json "${STATE_MODEL}" "${fixture}" 'payload["downstreamRecoveryPolicy"]["maxRetries"] = 4'
+  ! python3 "${ROOT_DIR}/scripts/validate_state_machine.py" "${fixture}" >/dev/null 2>&1
+}
+
 test_state_model_rejects_reconciliation_bypass() {
   local fixture="${TEST_TEMP_ROOT}/reconciliation-bypass.json"
   mutate_json "${STATE_MODEL}" "${fixture}" \
@@ -1991,7 +1997,7 @@ test_runtime_safety_contract() {
     grep -Fq 'exactly two top-level worker roles' "${CONTROLLER_DIR}/references/quality-loop.md" && \
     grep -Fq 'Dispatch both top-level workers concurrently before awaiting either one' "${CONTROLLER_DIR}/references/quality-loop.md" && \
     grep -Fq 'controller creates one accepted local ticket commit' "${CONTROLLER_DIR}/SKILL.md" && \
-    grep -Fq 'Never merge or close issues directly' "${CONTROLLER_DIR}/SKILL.md" && \
+    grep -Fq 'Only an explicit automatic choice can enter' "${CONTROLLER_DIR}/SKILL.md" && \
     grep -Fq '.agents/runs/<feature-id>.json' "${CONTROLLER_DIR}/references/checkpoints.md" && \
     grep -Fq 'Delivery Gate' "${CONTROLLER_DIR}/references/delivery.md"
 }
@@ -2090,7 +2096,8 @@ run_test "Contract preview, approvals, drift and receipt validation" python3 "${
 run_test "Home navigation and standalone resolution" python3 "${ROOT_DIR}/tests/project_resolution.py"
 run_test "Multi-repository identity, artifact routing and scheduler isolation" python3 "${ROOT_DIR}/tests/multi_repository_acceptance.py"
 run_test "Draft and final delivery scopes and recovery" python3 "${ROOT_DIR}/tests/draft_delivery_acceptance.py"
-run_test "Combined feature delivery evidence and independent repository approvals" python3 "${ROOT_DIR}/tests/feature_delivery_acceptance.py"
+run_test "Merged issue repair and Resume" python3 -B "${ROOT_DIR}/tests/issue_repair_acceptance.py"
+run_test "Combined feature delivery evidence and single Final PR Gate" python3 "${ROOT_DIR}/tests/feature_delivery_acceptance.py"
 run_test "valid repository setup passes" test_valid_setup_output
 run_test "setup routes AGENTS and CLAUDE instruction files" test_setup_routes_instruction_files
 run_test "setup previews and refuses unconfirmed writes" test_setup_requires_confirmation_and_previews
@@ -2151,6 +2158,13 @@ run_test "runtime safety contract is wired" test_runtime_safety_contract
 run_test "standalone Home permission setup observes authorization and approved changes" python3 -B "${ROOT_DIR}/tests/home_permissions_acceptance.py"
 run_test "Home permission E2E evidence accounting and fixture isolation" python3 -B "${ROOT_DIR}/tests/home_permissions_e2e_acceptance.py"
 run_test "AI Workflow product Changesets drafts preserve reviewed release intent" python3 -B "${ROOT_DIR}/tests/changeset_acceptance.py"
+run_test "Downstream retry limit" test_downstream_retry_limit
+run_test "Downstream recovery and repository versions" python3 -B "${ROOT_DIR}/tests/downstream_recovery_acceptance.py"
+run_test "Downstream delivery and recovery" python3 -B "${ROOT_DIR}/tests/downstream_delivery_acceptance.py"
+run_test "Downstream batch plan and single approval" python3 -B "${ROOT_DIR}/tests/downstream_plan_acceptance.py"
+run_test "Recursive Home release inventory" python3 -B "${ROOT_DIR}/tests/home_inventory_acceptance.py"
+run_test "Same-session product activation and Run retention" python3 -B "${ROOT_DIR}/tests/product_activation_acceptance.py"
+run_test "Final PR Gate product Release orchestration" python3 -B "${ROOT_DIR}/tests/product_release_acceptance.py"
 run_test "Release readiness and reviewed platform limits" python3 -B "${ROOT_DIR}/tests/release_readiness_acceptance.py"
 run_test "Release PR automation prepares synchronized product versions" python3 -B "${ROOT_DIR}/tests/release_pr_acceptance.py"
 run_test "old ship-feature controller is not published" test_old_controller_is_not_published
