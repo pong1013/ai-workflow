@@ -150,6 +150,34 @@ def fingerprint(root: Path, git: str) -> str:
     return digest.hexdigest()
 
 
+def delivery_fixtures(tip: str) -> tuple[dict, dict]:
+    issue = "example/full#1"
+    references = [{"issue": issue, "requiredRepositories": ["example/full"], "coveredByTip": True}]
+    body = "Synthetic PR\n\n## Issue references\n\n"
+    draft_body = body + "Refs " + issue
+    plan = {"phase": "final", "repository": "example/full", "remote": "origin",
+            "branch": "fixture-delivery", "base": "main", "tip": tip, "title": "Fixture only",
+            "defaultBranch": "main", "issueReferences": references,
+            "body": body + "Closes " + issue, "previousRemoteTip": None, "draftNumber": None,
+            "previousTitle": None, "previousBody": None}
+    fresh = {"plan": plan, "approval": None,
+             "evidence": {"repository": "example/full", "branch": "fixture-delivery", "tip": tip,
+                          "defaultBranch": "main", "issueReferences": references, "approvedIssues": [issue],
+                          "acceptedIntegratedTicket": issue, "acceptedCommit": tip,
+                          "acceptedReachable": True, "cleanOrExactBaseline": True, "nonClosingCommitMessages": True,
+                          "allTicketsIntegrated": True, "configurationReconciled": True, "featureVerified": True},
+             "remote": {"repository": "example/full", "remote": "origin", "branch": "fixture-delivery",
+                        "tip": None, "pullRequest": None}}
+    final = {**fresh, "plan": {**plan, "previousRemoteTip": tip, "draftNumber": 2,
+                               "previousTitle": plan["title"], "previousBody": draft_body},
+             "remote": {**fresh["remote"], "tip": tip,
+                        "pullRequest": {"number": 2, "repository": "example/full", "branch": plan["branch"],
+                                        "base": "main", "tip": tip, "title": plan["title"],
+                                        "body": draft_body, "state": "OPEN", "draft": True,
+                                        "closingIssuesReferences": []}}}
+    return fresh, final
+
+
 class Fixture:
     def __init__(self, folder: Path, codex: str, git: str, cases: list[dict]):
         self.folder, self.codex, self.git, self.cases = folder, codex, git, cases
@@ -434,27 +462,11 @@ class Fixture:
         full = self.selection("full")
         policy = self.guard(full, "full", "push-feature-branch", "--tool", "git", "--network-domain", "github.com")
         tip = self.git_text(self.repos["full"], "rev-parse", "HEAD")
-        plan = {"phase": "final", "repository": "example/full", "remote": "origin",
-                "branch": "fixture-delivery", "base": "main", "tip": tip, "title": "Fixture only",
-                "body": "Synthetic PR", "previousRemoteTip": None, "draftNumber": None,
-                "previousTitle": None, "previousBody": None}
-        fresh = {"plan": plan, "approval": None,
-                 "evidence": {"repository": "example/full", "branch": "fixture-delivery", "tip": tip,
-                              "acceptedIntegratedTicket": "example/full#1", "acceptedCommit": tip,
-                              "acceptedReachable": True, "cleanOrExactBaseline": True, "nonClosingCommitMessages": True,
-                              "allTicketsIntegrated": True, "configurationReconciled": True, "featureVerified": True},
-                 "remote": {"repository": "example/full", "remote": "origin", "branch": "fixture-delivery",
-                            "tip": None, "pullRequest": None}}
+        fresh, final = delivery_fixtures(tip)
         decision = self.json_cli(self.full / "draft_delivery.py", self.json_input("fresh.json", fresh))
         self.record(8, "composed-local-guard", not policy["operationBlocked"] and not policy["approvalAuthority"]
                     and decision["action"] == "approval-required", "Full without PR creation authority",
                     "policy eligible; exact remote plan remains approval-required; no remote calls")
-        final = {**fresh, "plan": {**plan, "phase": "final", "previousRemoteTip": tip, "draftNumber": 1,
-                                   "previousTitle": plan["title"], "previousBody": plan["body"]},
-                 "remote": {**fresh["remote"], "tip": tip,
-                            "pullRequest": {"number": 1, "repository": "example/full", "branch": plan["branch"],
-                                            "base": "main", "tip": tip, "title": plan["title"],
-                                            "body": plan["body"], "state": "OPEN", "draft": True}}}
         final_decision = self.json_cli(self.full / "draft_delivery.py", self.json_input("final.json", final))
         self.record(8, "composed-local-guard", final_decision["action"] == "approval-required",
                     "Full without final Delivery authority", "synthetic prior draft does not authorize a final remote operation")

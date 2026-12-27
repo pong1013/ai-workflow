@@ -43,6 +43,20 @@ class HomePermissionsE2EAcceptance(unittest.TestCase):
     def evidence(status, layer="composed-local-guard"):
         return {"layer": layer, "status": status, "check": "synthetic check", "detail": "fixture evidence"}
 
+    def test_full_delivery_fixtures_require_approval(self):
+        fresh, prior = self.harness.delivery_fixtures("a" * 40)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, request in (("fresh", fresh), ("prior-draft", prior)):
+                with self.subTest(name=name):
+                    path = Path(folder) / f"{name}.json"
+                    path.write_text(json.dumps(request))
+                    result = subprocess.run(
+                        [sys.executable, "-B", ROOT / "skills/ai-workflow/scripts/draft_delivery.py", path],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["action"], "approval-required")
+
     def test_scenario_status_preserves_failed_blocked_limited_and_live_pending(self):
         for observations, expected in (
             ([], "blocked"),
