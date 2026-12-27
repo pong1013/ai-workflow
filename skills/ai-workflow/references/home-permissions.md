@@ -92,8 +92,8 @@ Deny repositories to test access.
 - Only at approved Delivery, check
   `create-pull-request`, `push-feature-branch`, `update-pull-request` or
   `mark-pull-request-ready` exactly as applicable. Full is required for each
-  managed repository's remote delivery, in addition to the repository's
-  approved Delivery Gate and live host access. Verify
+  managed repository's remote delivery, in addition to the approved batch covering that repository
+  at the Final PR Gate and live host access. Verify
   the actual destination and applicable tool/domain policy before every call,
   including after a successful partial operation.
 

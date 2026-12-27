@@ -29,8 +29,9 @@ flowchart LR
     CR -->|"configuration-reconciled"| F["Complete verification + $code-review"]
     CR -->|"owned findings"| I
     F --> V["Combined integration verification"]
-    V --> D["Delivery Gate per changed repo"]
-    D --> PR["Push + create ready PR"]
+    V --> D["Single Final PR Gate"]
+    D -->|"manual or auto"| PR["Push + create ready PRs"]
+    D -->|"defer"| HOLD["Save local progress for Resume"]
     PR --> DONE["All required deliveries verified"]
     V -->|"verified no changes"| DONE
 ```
@@ -313,7 +314,7 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
-- **Delivery Gate:** after complete feature verification, review and combined integration acceptance against all pinned repository revisions, including separate Implementation and Quality Agent passes on every original requirement, separately authorizes each changed repository’s displayed final push and creation of a ready-for-review PR. Approval enters `delivery-approved`; completion requires every changed repository’s verified final effects and all no-change scopes’ pinned evidence. A fully no-change feature completes without a pull request.
+- **Delivery Gate (Final PR Gate):** after complete verification, review, combined integration checks and independent Implementation and Quality acceptance of every requirement, review one batch of all changed repositories. Choose manual merge, automatic merge or defer. Manual and automatic modes authorize the displayed pushes and ready PRs. Automatic merge still requires the applicable merge policy and checks. Deferring preserves local work for Resume without any remote action. A fully unchanged feature requires no PR or decision.
 
 All tickets stay local until Delivery. On Resume, any legacy draft requires verified identity and explicit final approval for update and ready. The controller records each remote effect and observes live GitHub state before retrying an uncertain action. See the [delivery procedure](skills/ai-workflow/references/delivery.md#local-ticket-delivery).
 

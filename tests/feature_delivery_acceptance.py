@@ -1,4 +1,4 @@
-"""Validate combined revision evidence and independent final repository deliveries."""
+"""Validate combined revision evidence and a single Final PR Gate."""
 
 import copy
 import hashlib
@@ -109,12 +109,11 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             self.assertEqual(result.returncode == 0, valid, result.stdout + result.stderr)
             return json.loads(result.stdout) if valid else None
 
-    def authorize(self, data, *indexes):
-        digest = self.invoke(data)["integrationHash"]
-        for index in indexes:
-            delivery = data["repositories"][index]["delivery"]
-            delivery["approval"] = approved(delivery["plan"]) | {"integrationHash": digest}
-        return digest
+    def authorize(self, data, mode="manual"):
+        preview = self.invoke(data)
+        data["decision"] = {"mode": mode, "reference": "explicit batch decision",
+                            "batchHash": preview["decisionHashes"][mode]}
+        return preview["integrationHash"]
 
     def shared_issue_instance(self):
         data = instance()
@@ -135,7 +134,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
 
     def test_final_aggregate_requires_consistent_shared_issue_scope(self):
         data = self.shared_issue_instance()
-        self.authorize(data, 0, 1)
+        self.authorize(data)
         for scope in data["repositories"]:
             ready(scope)
         self.assertTrue(self.invoke(data)["complete"])
@@ -217,13 +216,13 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             accept(data)
             self.invoke(data, valid=False)
         data = instance()
-        self.authorize(data, 0, 1)
+        self.authorize(data)
         data["requirements"][0] = "Different requirement"
         self.invoke(data, valid=False)
         data = instance()
         data["repositories"].reverse()
         accept(data)
-        before = self.authorize(data, 0, 1)
+        before = self.authorize(data)
         data["acceptance"]["quality"]["results"][0]["evidence"] = "fresh evidence"
         result = self.invoke(data)
         self.assertNotEqual(before, result["integrationHash"])
@@ -232,35 +231,62 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
 
     def test_outstanding_ticket_in_one_repository_blocks_all_delivery(self):
         data = instance()
-        self.authorize(data, 0, 1)
+        self.authorize(data)
         evidence = data["repositories"][1]["delivery"]["evidence"]
         evidence["allTicketsIntegrated"] = False
         self.invoke(data, valid=False)
         del evidence["allTicketsIntegrated"]
         self.invoke(data, valid=False)
 
-    def test_each_repository_requires_its_own_final_approval(self):
+    def test_one_final_gate_controls_all_changed_repositories(self):
+        for mode, action in (("manual", "push"), ("auto", "push"), ("defer", "deferred")):
+            data = instance()
+            initial = self.invoke(data)
+            self.assertFalse(initial["complete"])
+            for result in initial["repositories"].values():
+                self.assertEqual(result["action"], "approval-required")
+            self.authorize(data, mode)
+            result = self.invoke(data)
+            self.assertFalse(result["complete"])
+            self.assertEqual(result["mode"], mode)
+            for scope in result["repositories"].values():
+                self.assertEqual(scope["action"], action)
+
+    def test_gate_rejects_stale_batches_and_cannot_escalate_on_resume(self):
         data = instance()
-        initial = self.invoke(data)
-        self.assertFalse(initial["complete"])
-        self.assertEqual(initial["repositories"]["example/backend"]["action"], "approval-required")
-        self.assertEqual(initial["repositories"]["example/frontend"]["action"], "approval-required")
-        digest = self.authorize(data, 0)
-        approved_backend = self.invoke(data)
-        self.assertEqual(approved_backend["integrationHash"], digest)
-        self.assertEqual(approved_backend["repositories"]["example/backend"]["action"], "push")
-        self.assertEqual(approved_backend["repositories"]["example/frontend"]["action"], "approval-required")
-        self.assertFalse(approved_backend["complete"])
-        # A backend approval cannot be reused for an otherwise-identical frontend plan.
-        drafted = data["repositories"][1]["delivery"]
-        drafted["approval"] = data["repositories"][0]["delivery"]["approval"].copy()
-        routed = self.invoke(data)
-        self.assertEqual(routed["repositories"]["example/frontend"]["action"], "exception")
-        self.assertFalse(routed["complete"])
+        self.authorize(data)
+        for mutation in ("mode", "plan", "selection"):
+            with self.subTest(mutation=mutation):
+                changed = copy.deepcopy(data)
+                if mutation == "mode":
+                    changed["decision"]["mode"] = "auto"
+                elif mutation == "plan":
+                    changed["repositories"][0]["delivery"]["plan"]["title"] = "New plan"
+                else:
+                    changed["selectedRepositories"].reverse()
+                result = self.invoke(changed)
+                for scope in result["repositories"].values():
+                    self.assertEqual(scope["action"], "exception")
+        for field, value in (("reference", " "), ("mode", "unknown")):
+            changed = copy.deepcopy(data)
+            changed["decision"][field] = value
+            self.invoke(changed, valid=False)
+        delivery = data["repositories"][0]["delivery"]
+        delivery["approval"] = approved(delivery["plan"])
+        self.invoke(data, valid=False)
+
+    def test_drift_cannot_authorize_even_an_unaffected_new_push(self):
+        data = instance()
+        self.authorize(data)
+        data["repositories"][1]["delivery"]["remote"]["tip"] = "f" * 40
+        result = self.invoke(data)
+        self.assertEqual(result["decisionHashes"], {})
+        for scope in result["repositories"].values():
+            self.assertEqual(scope["action"], "exception")
 
     def test_successful_backend_delivery_is_retained_while_frontend_recovers(self):
         data = instance()
-        self.authorize(data, 0, 1)
+        self.authorize(data)
         backend, frontend = data["repositories"]
         ready(backend)
         frontend["delivery"]["remote"]["tip"] = frontend["tip"]
@@ -275,7 +301,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
 
     def test_remote_drift_in_one_repository_preserves_other_observed_success(self):
         data = instance()
-        self.authorize(data, 0, 1)
+        self.authorize(data)
         backend, frontend = data["repositories"]
         ready(backend)
         frontend["delivery"]["remote"]["tip"] = "f" * 40
@@ -289,7 +315,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
                            ("verificationEvidence", hash_text("another test evidence"))):
             with self.subTest(key=key):
                 data = instance()
-                self.authorize(data, 0, 1)
+                self.authorize(data)
                 data["repositories"][1][key] = value
                 self.invoke(data, valid=False)
         for change in ("omitted", "duplicate", "unselected"):
@@ -328,7 +354,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
 
     def test_recomputed_integration_check_invalidates_old_delivery_approval(self):
         data = instance()
-        digest = self.authorize(data, 0, 1)
+        digest = self.authorize(data)
         data["integration"]["checks"][0]["evidence"] = "new-output"
         self.invoke(data, valid=False)
         accept(data)
@@ -346,7 +372,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             {field: frontend[field] for field in ("tip", "diffHash", "verificationEvidence")}
         )
         accept(data)
-        self.authorize(data, 0)
+        self.authorize(data)
         ready(data["repositories"][0])
         self.assertTrue(self.invoke(data)["complete"])
         for key, value in (("unchangedVerified", False), ("delivery", final_instance()),
@@ -371,13 +397,14 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 self.invoke(data, valid=False)
 
-    def test_model_requires_aggregate_evidence_and_per_repository_delivery_gate(self):
+    def test_model_requires_aggregate_evidence_and_single_final_gate(self):
         model = json.loads(MODEL.read_text())
         self.assertEqual(model["featureDeliveryPolicy"], {
             "helper": "scripts/feature_delivery.py",
             "verification": "exact-all-selected-repository-revisions",
             "acceptance": "independent-implementation-and-quality-per-requirement",
-            "approval": "per-repository-plan-and-integration-hash",
+            "approval": "single-batch-plans-and-integration-hash",
+            "choices": ["manual", "auto", "defer"],
             "recovery": "preserve-proven-effects-and-revalidate",
             "completion": "every-changed-ready-or-verified-no-change",
             "issueReferences": "consistent-approved-issue-scopes",
@@ -397,7 +424,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         validate(changed, False)
         for event, gate in (("feature-review-passed", "feature-integration-verified"),
                             ("delivery-succeeded", "delivery-operations-succeeded"),
-                            ("approve-next-repository-delivery", "delivery"),
+                            ("defer-delivery", "delivery"),
                             ("delivery-no-changes", "delivery-operations-succeeded")):
             changed = copy.deepcopy(model)
             transition = next(x for x in changed["transitions"] if x["event"] == event)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate final per-repository actions against one verified feature snapshot.
+"""Evaluate a single Final PR Gate against one verified feature snapshot.
 
 This checks consistency of observations only. The controller must independently
 verify all evidence and approval references before performing any operation.
@@ -167,6 +167,25 @@ def evaluate(instance: dict) -> dict:
     acceptance = instance["acceptance"]
     verify_acceptance(candidate, acceptance)
     integration_hash = digest({"candidate": candidate, "acceptance": acceptance})
+    plans = {}
+    for name in selected:
+        if scopes[name]["changed"]:
+            delivery = scopes[name]["delivery"]
+            if delivery.get("approval") is not None:
+                raise DeliveryError("per-repository approvals cannot replace the Final PR Gate")
+            plans[name] = {"plan": delivery["plan"], "evidence": delivery["evidence"]}
+    choices = {
+        mode: digest({"selectedRepositories": selected, "integrationHash": integration_hash,
+                      "plans": plans, "mode": mode})
+        for mode in ("manual", "auto", "defer") if plans
+    }
+    decision = instance.get("decision")
+    mode = None
+    if decision is not None:
+        mode = required_text(decision, "mode")
+        reference = required_text(decision, "reference")
+        if mode not in choices:
+            raise DeliveryError("invalid Final PR Gate choice")
     results = {}
     for name in sorted(scopes):
         scope = scopes[name]
@@ -178,14 +197,27 @@ def evaluate(instance: dict) -> dict:
             plan = delivery["plan"]
             if plan.get("phase") != "final" or plan.get("repository") != name or plan.get("tip") != scope["tip"]:
                 raise DeliveryError("final delivery plan does not match verified repository revision")
-            approval = delivery.get("approval")
-            if approval is not None and approval.get("integrationHash") != integration_hash:
-                raise DeliveryError("approval refers to different integration evidence")
-            results[name] = evaluate_delivery(delivery)
+            if decision is not None and decision.get("batchHash") != choices[mode]:
+                raise DeliveryError("decision refers to a different batch")
+            approval = None
+            if mode in ("manual", "auto"):
+                approval = {"reference": reference, "planHash": digest(plan)}
+            result = evaluate_delivery({**delivery, "approval": approval})
+            if mode == "defer":
+                result["action"] = "deferred"
+            results[name] = result
         except (DeliveryError, KeyError, TypeError, AttributeError) as error:
             results[name] = {"action": "exception", "reason": str(error)}
+    if any(result["action"] == "exception" for result in results.values()):
+        choices = {}
+        mode = None
+        for name, result in results.items():
+            if result["action"] not in ("complete", "no-change", "exception"):
+                results[name] = {"action": "exception", "reason": "batch blocked by another repository"}
     return {
         "integrationHash": integration_hash,
+        "decisionHashes": choices,
+        "mode": mode,
         "repositories": results,
         "complete": all(result["action"] in ("complete", "no-change") for result in results.values()),
     }

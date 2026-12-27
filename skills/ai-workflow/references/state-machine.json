@@ -63,7 +63,7 @@
     {"from": "feature-review", "event": "owned-findings", "to": "ticket-work", "gate": null, "automatic": true},
     {"from": "feature-review", "event": "feature-review-passed", "to": "delivery", "gate": "feature-integration-verified", "automatic": true},
     {"from": "delivery", "event": "approve-delivery", "to": "delivery-approved", "gate": "delivery", "automatic": false},
-    {"from": "delivery-approved", "event": "approve-next-repository-delivery", "to": "delivery-approved", "gate": "delivery", "automatic": false},
+    {"from": "delivery", "event": "defer-delivery", "to": "delivery", "gate": "delivery", "automatic": false},
     {"from": "delivery", "event": "delivery-no-changes", "to": "complete", "gate": "delivery-operations-succeeded", "automatic": true},
     {"from": "delivery-approved", "event": "delivery-succeeded", "to": "complete", "gate": "delivery-operations-succeeded", "automatic": true},
     {"from": "exception", "event": "decision-received", "to": "$resume", "gate": "exception", "automatic": false}
@@ -217,7 +217,7 @@
     "blocksOn": ["invalid-provenance", "broken-hash-chain", "missing-event", "changed-baseline-hunk", "unexplained-mutation"]
   },
   "pullRequestPolicy": {"helper": "scripts/draft_delivery.py", "scope": "per-changed-repository", "trigger": "delivery-approved", "ticketDelivery": "local-only", "approval": "exact-repository-branch-tip-and-pr-content", "completion": "verified-ready-pull-request", "recovery": "observe-before-retrying", "issueReferences": "qualified-related-only-until-complete-single-pr-scope"},
-  "featureDeliveryPolicy": {"helper": "scripts/feature_delivery.py", "verification": "exact-all-selected-repository-revisions", "acceptance": "independent-implementation-and-quality-per-requirement", "approval": "per-repository-plan-and-integration-hash", "recovery": "preserve-proven-effects-and-revalidate", "completion": "every-changed-ready-or-verified-no-change", "issueReferences": "consistent-approved-issue-scopes"},
+  "featureDeliveryPolicy": {"helper": "scripts/feature_delivery.py", "verification": "exact-all-selected-repository-revisions", "acceptance": "independent-implementation-and-quality-per-requirement", "approval": "single-batch-plans-and-integration-hash", "choices": ["manual", "auto", "defer"], "recovery": "preserve-proven-effects-and-revalidate", "completion": "every-changed-ready-or-verified-no-change", "issueReferences": "consistent-approved-issue-scopes"},
   "deliveryPolicy": {
     "requiresReconciliation": true,
     "pendingChanges": "clean-or-exact-unchanged-baseline-unrelated",
