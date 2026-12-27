@@ -82,11 +82,15 @@ print(json.dumps(responses[path]))
 
     def test_action_uses_only_trusted_base_and_repository_variable(self):
         workflow = yaml.load((ROOT / ".github/workflows/issue-repair.yml").read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"]["pull_request_target"], {"types": ["closed"]})
+        self.assertNotIn("pull_request_target", workflow["on"])
+        self.assertEqual(workflow["on"]["pull_request"], {"types": ["closed"]})
         job = workflow["jobs"]["audit"]
         self.assertEqual(job["permissions"], {"contents": "read", "issues": "write", "pull-requests": "read"})
-        self.assertIn("github.event_name == 'pull_request_target'", job["if"])
+        self.assertIn("github.event_name == 'pull_request'", job["if"])
         self.assertIn("pull_request.merged == true", job["if"])
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job["if"])
+        self.assertIn("github.event.pull_request.base.ref == github.event.repository.default_branch", job["if"])
+        self.assertIn("github.event.pull_request.base.sha != ''", job["if"])
         checkout, run = job["steps"]
         self.assertEqual(checkout["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
         self.assertEqual(checkout["with"]["persist-credentials"], "false")
@@ -94,6 +98,19 @@ print(json.dumps(responses[path]))
         self.assertNotIn("--cross-repo", run["run"])
         self.assertNotIn("${{", run["run"])
         self.assertIn("issue_repair.py", run["run"])
+
+    def test_first_deployment_warns_to_replay_without_repair(self):
+        workflow = yaml.load((ROOT / ".github/workflows/issue-repair.yml").read_text(), Loader=yaml.BaseLoader)
+        run = workflow["jobs"]["audit"]["steps"][-1]
+        env = dict(PATH=str(self.home) + os.pathsep + os.environ["PATH"], GITHUB_REPOSITORY=REPO,
+                   PR_NUMBER="20", GITHUB_ACTIONS="true", AI_WORKFLOW_GRANT=json.dumps(self.grant))
+        result = subprocess.run(["bash", "-ec", run["run"]], env=env, cwd=self.home,
+                                capture_output=True, text=True, check=True)
+        self.assertIn("::warning::", result.stdout)
+        self.assertIn("Audit skipped", result.stdout)
+        self.assertIn("Audit merged issue scope", result.stdout)
+        self.assertIn("#20", result.stdout)
+        self.assertEqual(self.writes(), [])
 
     def test_dispatch_audits_merged_pr_read_only_from_default_branch(self):
         workflow = yaml.load((ROOT / ".github/workflows/issue-repair.yml").read_text(), Loader=yaml.BaseLoader)
