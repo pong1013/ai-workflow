@@ -219,6 +219,10 @@ class ContractSetup(unittest.TestCase):
         self.verify_tracker_rule_upgrade(
             "- Draft pull requests use fully qualified non-closing `Refs owner/repository#number` lines. A final approved PR may use `Closes owner/repository#number` only when its own verified tip covers the issue’s complete required single-repository scope. Shared multi-PR issues retain non-closing references and the controller reports that automatic closure is unavailable. `$ai-workflow` never merges or directly closes issues.")
 
+    def test_migration_updates_repair_grant(self):
+        self.verify_tracker_rule_upgrade(
+            "- Legacy draft pull requests and commits use qualified non-closing references. Final PRs targeting the default branch use `Closes owner/repository#number` for each fully covered issue owned by and scoped solely to that repository. Use `Refs owner/repository#number` otherwise. Verify actual closing associations before and after ready. Only an explicitly approved automatic Final PR Gate can authorize a verified merge under applicable project rules. Never directly close issues.")
+
     def verify_tracker_rule_upgrade(self, old):
         self.customize_setup()
         tracker = self.root / "docs/agents/issue-tracker.md"

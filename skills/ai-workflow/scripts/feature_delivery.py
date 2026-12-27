@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
+from issue_repair import validate_grant
 from draft_delivery import DeliveryError, digest, evaluate as evaluate_delivery, repo_name, required_text, sha
 
 
@@ -185,6 +186,38 @@ def auto_merge(delivery: dict, result: dict) -> None:
         result.update(action="merge", method=policy["method"], number=pull["number"], tip=pull["tip"])
 
 
+def issue_grant(scopes, results, mode, decision, integration_hash):
+    """Expose only the exact optional repair scope in a verified Final PR Gate."""
+    deliveries = {name: scope["delivery"] for name, scope in scopes.items() if scope["changed"]}
+    if mode not in ("auto", "manual") or not any(
+            "issueRepair" in item["plan"] for item in deliveries.values()):
+        return None
+    if any(results[name]["action"] not in ("merge", "complete", "wait-for-checks", "wait-for-batch")
+           for name in deliveries):
+        return None
+    repair = next(iter(deliveries.values()))["plan"]["issueRepair"]
+    grant = dict(parent=repair["parent"], integrationHash=integration_hash,
+                 batchHash=decision["batchHash"], mode=mode, pulls={}, issues={})
+    for name, item in deliveries.items():
+        plan = item["plan"]
+        if digest(plan.get("issueRepair")) != digest(repair):
+            raise DeliveryError("conflicting issue repair authorization")
+        pull = item["remote"]["pullRequest"]
+        if pull["state"] != "OPEN" or plan["base"] != plan["defaultBranch"]:
+            return None
+        grant["pulls"][name] = dict(number=pull["number"], tip=plan["tip"], base=plan["base"])
+        for ref in plan["issueReferences"]:
+            issue = ref["issue"]
+            required = sorted(set(ref["requiredRepositories"]) & deliveries.keys())
+            record = grant["issues"].setdefault(issue, dict(
+                id=repair["ids"][issue], required=required, covered=True))
+            record["covered"] &= ref["coveredByTip"]
+    if set(repair["ids"]) != set(grant["issues"]):
+        raise DeliveryError("repair identities differ from the approved graph")
+    validate_grant(grant)
+    return grant
+
+
 def evaluate(instance: dict) -> dict:
     selected = instance["selectedRepositories"]
     if (not isinstance(selected, list) or not selected
@@ -286,6 +319,7 @@ def evaluate(instance: dict) -> dict:
                 results[name] = {"action": "wait-for-batch"}
     return {
         "integrationHash": integration_hash,
+        "issueGrant": issue_grant(scopes, results, mode, decision, integration_hash),
         "decisionHashes": choices,
         "mode": mode,
         "repositories": results,

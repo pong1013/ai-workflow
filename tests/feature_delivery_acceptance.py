@@ -125,6 +125,22 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
                             "batchHash": preview["decisionHashes"][mode]}
         return preview["integrationHash"]
 
+    def test_issue_grant_needs_explicit_approved_scope_and_verified_ready_prs(self):
+        data = self.shared_issue_instance()
+        for scope in data["repositories"]:
+            scope["delivery"]["plan"]["issueRepair"] = {
+                "parent": "example/home#22", "ids": {"example/home#22": 10,
+                    "example/backend#22": 11, "example/frontend#22": 12}}
+        self.authorize(data)
+        self.assertIsNone(self.invoke(data).get("issueGrant"))
+        for scope in data["repositories"]:
+            ready(scope)
+        grant = self.invoke(data)["issueGrant"]
+        self.assertEqual(grant["issues"]["example/home#22"]["required"], ["example/backend", "example/frontend"])
+        self.assertEqual(grant["issues"]["example/frontend#22"]["id"], 12)
+        data["repositories"][0]["delivery"]["plan"]["issueRepair"]["ids"]["example/home#22"] = 999
+        self.assertIsNone(self.invoke(data).get("issueGrant"))
+
     def shared_issue_instance(self):
         data = instance()
         for scope in data["repositories"]:

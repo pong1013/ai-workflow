@@ -87,6 +87,9 @@ EXPECTED_OPERATIONS = {
     ("create-pull-request", "delivery-approved", "delivery"),
     ("update-pull-request", "delivery-approved", "delivery"),
     ("mark-pull-request-ready", "delivery-approved", "delivery"),
+    ("publish-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
+    ("mirror-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
+    ("repair-merged-issue", ("delivery-approved", "resume", "complete"), "issue-repair-authority"),
     ("merge-pull-request", "delivery-approved", "auto-merge-authority"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
 }
@@ -133,6 +136,10 @@ EXPECTED_AUTHORITIES = {
     "pull-request-created": ("state-evidence", ()),
     "pull-request-ready": ("state-evidence", ()),
     "ci-repair-eligible": ("state-evidence", ()),
+    "repair-scope-approved": ("state-evidence", ()),
+    "required-merges-verified": ("state-evidence", ()),
+    "repair-grant-authority": ("composite", ("delivery", "feature-integration-verified", "repair-scope-approved")),
+    "issue-repair-authority": ("composite", ("repair-grant-authority", "required-merges-verified")),
     "auto-merge-verified": ("state-evidence", ()),
     "auto-merge-authority": ("composite", ("delivery", "feature-integration-verified", "auto-merge-verified")),
     "feature-integration-verified": ("state-evidence", ()),
@@ -244,6 +251,9 @@ EXPECTED_HOME_PERMISSION_POLICY = {
         "create-pull-request": {'action': 'pr', 'target': 'content'},
         "update-pull-request": {'action': 'pr', 'target': 'content'},
         "mark-pull-request-ready": {'action': 'pr', 'target': 'content'},
+        "publish-issue-repair-grant": {"action": "pr", "target": "content"},
+        "mirror-issue-repair-grant": {"action": "pr", "target": "tracker"},
+        "repair-merged-issue": {"action": "pr", "target": "tracker"},
         "merge-pull-request": {'action': 'pr', 'target': 'content'},
         "create-deferred-configuration-follow-up": {'action': 'read', 'target': 'tracker'},
         "read-repository": {'action': 'read', 'target': 'content'},
@@ -1583,6 +1593,8 @@ def main() -> None:
         errors.append("interaction policy differs from the workflow contract")
     if "draftDeliveryPolicy" in model or model.get("pullRequestPolicy") != EXPECTED_PULL_REQUEST_POLICY:
         errors.append("pull request policy differs from the workflow contract")
+    if model.get("issueRepairPolicy") != {"helper": "scripts/issue_repair.py", "trigger": ["merged", "resume"], "authority": "issue-repair-authority"}:
+        errors.append("issue repair policy differs from the workflow contract")
     if model.get("featureDeliveryPolicy") != EXPECTED_FEATURE_DELIVERY_POLICY:
         errors.append("feature delivery policy differs from the workflow contract")
     if model.get("deliveryPolicy") != EXPECTED_DELIVERY_POLICY:

@@ -97,7 +97,12 @@ def tracker_destination(selection: dict, name: str, operation: str, ticket_id: s
     """Check the exact routed artifact and return its affected repositories."""
     specification = selection.get("specification")
     tickets = selection.get("tickets", [])
-    if operation == "create-parent-specification-issue":
+    if operation in {"repair-merged-issue", "mirror-issue-repair-grant"}:
+        rows = [row for row in [specification, *tickets] if row and row.get("issue") == ticket_id]
+        if (not ticket_id or len(rows) != 1 or rows[0]["repository"] != name
+                or not re.fullmatch(re.escape(name) + r"#[1-9][0-9]*", ticket_id)):
+            raise SetupError("repair requires the exact routed qualified issue")
+    elif operation == "create-parent-specification-issue":
         rows = [specification] if specification else []
     elif operation in {"create-ticket-sub-issues", "link-tracker-relationships"}:
         if not ticket_id:
