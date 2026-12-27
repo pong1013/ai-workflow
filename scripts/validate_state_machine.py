@@ -45,6 +45,7 @@ EXPECTED_EDGES = {
     ("delivery", "approve-delivery", "delivery-approved", "delivery", False),
     ("delivery", "defer-delivery", "delivery", "delivery", False),
     ("delivery", "delivery-no-changes", "complete", "delivery-operations-succeeded", True),
+    ("delivery-approved", "repair-ci", "ticket-work", "ci-repair-eligible", True),
     ("delivery-approved", "delivery-succeeded", "complete", "delivery-operations-succeeded", True),
     ("exception", "decision-received", "$resume", "exception", False),
 }
@@ -86,6 +87,7 @@ EXPECTED_OPERATIONS = {
     ("create-pull-request", "delivery-approved", "delivery"),
     ("update-pull-request", "delivery-approved", "delivery"),
     ("mark-pull-request-ready", "delivery-approved", "delivery"),
+    ("merge-pull-request", "delivery-approved", "auto-merge-authority"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
 }
 TERMINAL = {"complete", "cancelled", "blocked"}
@@ -130,6 +132,9 @@ EXPECTED_AUTHORITIES = {
     "push-succeeded": ("state-evidence", ()),
     "pull-request-created": ("state-evidence", ()),
     "pull-request-ready": ("state-evidence", ()),
+    "ci-repair-eligible": ("state-evidence", ()),
+    "auto-merge-verified": ("state-evidence", ()),
+    "auto-merge-authority": ("composite", ("delivery", "feature-integration-verified", "auto-merge-verified")),
     "feature-integration-verified": ("state-evidence", ()),
     "all-required-repository-deliveries-verified": ("state-evidence", ()),
     "delivery-operations-succeeded": (
@@ -239,6 +244,7 @@ EXPECTED_HOME_PERMISSION_POLICY = {
         "create-pull-request": {'action': 'pr', 'target': 'content'},
         "update-pull-request": {'action': 'pr', 'target': 'content'},
         "mark-pull-request-ready": {'action': 'pr', 'target': 'content'},
+        "merge-pull-request": {'action': 'pr', 'target': 'content'},
         "create-deferred-configuration-follow-up": {'action': 'read', 'target': 'tracker'},
         "read-repository": {'action': 'read', 'target': 'content'},
         "test-repository": {'action': 'test', 'target': 'content'},
@@ -400,7 +406,8 @@ EXPECTED_FEATURE_DELIVERY_POLICY = {
     "approval": "single-batch-plans-and-integration-hash",
     "choices": ["manual", "auto", "defer"],
     "recovery": "preserve-proven-effects-and-revalidate",
-    "completion": "every-changed-ready-or-verified-no-change",
+    "completion": "manual-ready-auto-merged-or-verified-no-change",
+    "autoMerge": {"method": "repository-policy-or-squash", "maxCiRepairs": 3},
     "issueReferences": "consistent-approved-issue-scopes",
 }
 EXPECTED_DELIVERY_POLICY = {

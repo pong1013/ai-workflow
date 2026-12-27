@@ -129,6 +129,56 @@ def verify_acceptance(candidate: dict, acceptance: dict) -> None:
             required_text(result, "evidence")
 
 
+def supports_auto(policy: dict) -> bool:
+    if not isinstance(policy, dict) or "requiredMethod" not in policy:
+        return False
+    allowed = policy.get("allowedMethods")
+    if (not isinstance(allowed, list) or not allowed
+            or any(value not in ("merge", "rebase", "squash") for value in allowed)
+            or len(set(allowed)) != len(allowed)):
+        return False
+    required = policy["requiredMethod"]
+    if required is None and "squash" in allowed:
+        required = "squash"
+    return (policy.get("method") in allowed and required in (None, policy["method"])
+            and type(policy.get("ciConfigured")) is bool
+            and type(policy.get("repairs")) is int and 0 <= policy["repairs"] <= 3)
+
+
+def auto_merge(delivery: dict, result: dict) -> None:
+    """Advance only after PR identity and batch acceptance were independently validated."""
+    remote = delivery["remote"]
+    pull = remote["pullRequest"]
+    live = remote.get("merge")
+    policy = delivery["plan"]["mergePolicy"]
+    if (not isinstance(live, dict) or live.get("withinScope") is not True
+            or type(live.get("number")) is not int
+            or any(live.get(key) != pull[key] for key in ("repository", "number", "tip"))
+            or digest(live.get("policy")) != digest(policy)):
+        raise DeliveryError("unverified or stale merge observation")
+    if pull["state"] == "OPEN" and any(live.get(key) is not None for key in
+                                       ("batchHash", "mergeCommit", "resultVerified")):
+        raise DeliveryError("open PR has contradictory merge receipt")
+    checks = live.get("checks")
+    reviews = live.get("reviews")
+    valid = ("passed", "pending", "failed") if policy["ciConfigured"] else ("not-configured",)
+    if (checks not in valid or reviews not in ("approved", "not-required", "pending")
+            or type(live.get("mergeable")) is not bool):
+        raise DeliveryError("unknown check or review state")
+    if pull["state"] == "MERGED":
+        if checks not in ("passed", "not-configured") or reviews == "pending" or not live["mergeable"]:
+            raise DeliveryError("missing pre-merge checks")
+        result.update(mergeCommit=live["mergeCommit"])
+    elif checks == "failed":
+        if policy["repairs"] >= 3:
+            raise DeliveryError("CI repair limit reached")
+        result.update(action="repair-ci", attempt=policy["repairs"] + 1)
+    elif checks == "pending" or reviews == "pending" or not live["mergeable"]:
+        result["action"] = "wait-for-checks"
+    else:
+        result.update(action="merge", method=policy["method"], number=pull["number"], tip=pull["tip"])
+
+
 def evaluate(instance: dict) -> dict:
     selected = instance["selectedRepositories"]
     if (not isinstance(selected, list) or not selected
@@ -179,6 +229,8 @@ def evaluate(instance: dict) -> dict:
                       "plans": plans, "mode": mode})
         for mode in ("manual", "auto", "defer") if plans
     }
+    if any(not supports_auto(item["plan"].get("mergePolicy")) for item in plans.values()):
+        choices.pop("auto", None)
     decision = instance.get("decision")
     mode = None
     if decision is not None:
@@ -202,7 +254,10 @@ def evaluate(instance: dict) -> dict:
             approval = None
             if mode in ("manual", "auto"):
                 approval = {"reference": reference, "planHash": digest(plan)}
-            result = evaluate_delivery({**delivery, "approval": approval})
+            result = evaluate_delivery({**delivery, "approval": approval},
+                                       auto_batch=choices["auto"] if mode == "auto" else None)
+            if mode == "auto" and result["action"] == "complete":
+                auto_merge(delivery, result)
             if mode == "defer":
                 result["action"] = "deferred"
             results[name] = result
@@ -214,6 +269,15 @@ def evaluate(instance: dict) -> dict:
         for name, result in results.items():
             if result["action"] not in ("complete", "no-change", "exception"):
                 results[name] = {"action": "exception", "reason": "batch blocked by another repository"}
+    elif mode == "auto":
+        # Never merge one PR before its peers clear their checks. In particular,
+        # pause the entire batch while repairing a candidate that must change.
+        actions = {result["action"] for result in results.values()}
+        for name, result in results.items():
+            if "repair-ci" in actions and result["action"] not in ("repair-ci", "complete", "no-change"):
+                results[name] = {"action": "wait-for-repair"}
+            elif result["action"] == "merge" and actions - {"merge", "complete", "no-change"}:
+                results[name] = {"action": "wait-for-batch"}
     return {
         "integrationHash": integration_hash,
         "decisionHashes": choices,

@@ -55,7 +55,7 @@ $code-review
 
 `$grilling` interviews one decision at a time through a design tree. `$grill-with-docs` uses that interview together with `$domain-modeling` to record settled repository terms and decisions. During an `$ai-workflow` run, each reply identifies the active stage or Gate, progress, the pending decision or blocker, and the next step. Grill replies show the current question number, its prerequisite, and known queued decisions; the queue is recalculated after each answer.
 
-`$triage`, GitLab, Linear, Jira, local-Markdown tracker execution, automatic merge, and direct issue closure are outside this release.
+`$triage`, GitLab, Linear, Jira, local-Markdown tracker execution, and direct issue closure are outside this release.
 
 ## Fast workflow
 
@@ -314,7 +314,7 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
-- **Delivery Gate (Final PR Gate):** after complete verification, review, combined integration checks and independent Implementation and Quality acceptance of every requirement, review one batch of all changed repositories. Choose manual merge, automatic merge or defer. Manual and automatic modes authorize the displayed pushes and ready PRs. Automatic merge still requires the applicable merge policy and checks. Deferring preserves local work for Resume without any remote action. A fully unchanged feature requires no PR or decision.
+- **Delivery Gate (Final PR Gate):** after complete verification, review, combined integration checks and independent Implementation and Quality acceptance of every requirement, review one batch of all changed repositories. Choose manual merge, automatic merge or defer. Manual and automatic modes authorize the displayed pushes and ready PRs. Only [automatic merge](skills/ai-workflow/references/delivery.md#automatic-merge-and-ci-repair) permits the controller to merge after live CI and required reviews pass. Respect the project strategy, defaulting to squash. Verified absence of CI permits local double acceptance with the same branch protections. At most three in-scope CI repairs may run per repository, each changed candidate requires repeat verification and a new batch decision. Deferring preserves local work for Resume without any remote action. A fully unchanged feature requires no PR or decision.
 
 All tickets stay local until Delivery. On Resume, any legacy draft requires verified identity and explicit final approval for update and ready. The controller records each remote effect and observes live GitHub state before retrying an uncertain action. See the [delivery procedure](skills/ai-workflow/references/delivery.md#local-ticket-delivery).
 

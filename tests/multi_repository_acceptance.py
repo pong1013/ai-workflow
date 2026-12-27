@@ -157,12 +157,13 @@ class MultiRepositoryAcceptance(unittest.TestCase):
             "push-feature-branch": (False, False),
             "update-pull-request": (False, False),
             "mark-pull-request-ready": (False, False),
+            "merge-pull-request": (False, False),
         }
         for operation, allowed in stages.items():
             for repository, expected in zip(("example/backend", "example/frontend"), allowed):
                 with self.subTest(operation=operation, repository=repository):
                     extra = (("--network-domain", "github.com", "--tool", "gh")
-                             if operation in {"create-pull-request", "update-pull-request", "mark-pull-request-ready"}
+                             if operation in {"create-pull-request", "update-pull-request", "mark-pull-request-ready", "merge-pull-request"}
                              else ("--network-domain", "github.com", "--tool", "git")
                              if operation == "push-feature-branch" else ())
                     result = self.guard(selected, repository, operation, *extra)
@@ -177,6 +178,7 @@ class MultiRepositoryAcceptance(unittest.TestCase):
             ("push-feature-branch", "delivery", "git"),
             ("update-pull-request", "delivery", "gh"),
             ("mark-pull-request-ready", "delivery", "gh"),
+            ("merge-pull-request", "auto-merge-authority", "gh"),
         ):
             result = self.guard(selected, "example/frontend", operation,
                                 "--network-domain", "github.com", "--tool", tool)

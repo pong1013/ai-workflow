@@ -31,6 +31,10 @@ def repository_scope(name, *, changed=True):
             delivery[section]["repository"] = name
         delivery["evidence"]["acceptedIntegratedTicket"] = f"{name}#22"
         delivery["remote"]["pullRequest"]["repository"] = name
+        delivery["plan"]["mergePolicy"] = {
+            "method": "squash", "requiredMethod": None, "allowedMethods": ["squash", "merge"],
+            "ciConfigured": True, "repairs": 0,
+        }
         delivery["approval"] = None
     review = ({"outcome": "pass"} if changed else
               {"outcome": "not-applicable", "reason": "Pinned revision has no owned diff"})
@@ -238,6 +242,107 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         del evidence["allTicketsIntegrated"]
         self.invoke(data, valid=False)
 
+    def auto_batch(self):
+        data = instance()
+        for scope in data["repositories"]:
+            ready(scope)
+            delivery = scope["delivery"]
+            delivery["remote"]["merge"] = {
+                "repository": scope["repository"], "number": delivery["remote"]["pullRequest"]["number"],
+                "tip": scope["tip"], "checks": "passed", "reviews": "approved",
+                "mergeable": True, "policy": copy.deepcopy(delivery["plan"]["mergePolicy"]),
+                "withinScope": True,
+            }
+        self.authorize(data, "auto")
+        return data
+
+    def test_auto_requires_exact_live_merge_checks(self):
+        data = self.auto_batch()
+        result = self.invoke(data)
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["repositories"]["example/backend"]["action"], "merge")
+        self.assertEqual(result["repositories"]["example/backend"]["method"], "squash")
+        for key, value in (("checks", "pending"), ("reviews", "pending"), ("mergeable", False)):
+            changed = copy.deepcopy(data)
+            changed["repositories"][0]["delivery"]["remote"]["merge"][key] = value
+            self.assertEqual(self.invoke(changed)["repositories"]["example/backend"]["action"],
+                             "wait-for-checks")
+        for key, value in (("number", 999), ("tip", "a" * 40), ("repository", "example/other"),
+                           ("checks", "not-configured"), ("reviews", "unknown"), ("withinScope", False),
+                           ("batchHash", "invalid"), ("resultVerified", True), ("mergeCommit", "c" * 40)):
+            changed = copy.deepcopy(data)
+            changed["repositories"][0]["delivery"]["remote"]["merge"][key] = value
+            result = self.invoke(changed)
+            self.assertEqual(result["mode"], None)
+            self.assertTrue(all(s["action"] == "exception" for s in result["repositories"].values()))
+
+    def test_auto_method_and_no_ci_require_batch_bound_policy(self):
+        data = self.auto_batch()
+        del data["decision"]
+        delivery = data["repositories"][0]["delivery"]
+        policy = delivery["plan"]["mergePolicy"]
+        for change in ({"method": "merge"}, {"requiredMethod": "merge"},
+                       {"allowedMethods": []}, {"allowedMethods": ["squash", "squash"]},
+                       {"ciConfigured": None}, {"repairs": True}, {"repairs": 4}):
+            invalid = copy.deepcopy(data)
+            invalid["repositories"][0]["delivery"]["plan"]["mergePolicy"].update(change)
+            choices = self.invoke(invalid)["decisionHashes"]
+            self.assertNotIn("auto", choices)
+            self.assertIn("manual", choices)
+        policy.update(method="merge", requiredMethod="merge", ciConfigured=False)
+        live = delivery["remote"]["merge"]
+        live.update(policy=copy.deepcopy(policy), checks="not-configured", reviews="not-required")
+        self.authorize(data, "auto")
+        self.assertEqual(self.invoke(data)["repositories"]["example/backend"]["method"], "merge")
+        policy.update(method="squash", requiredMethod=None)
+        self.assertIsNone(self.invoke(data)["mode"])
+
+    def test_failed_ci_pauses_batch_and_caps_repairs_at_three(self):
+        for attempts in range(4):
+            data = self.auto_batch()
+            del data["decision"]
+            delivery = data["repositories"][0]["delivery"]
+            delivery["plan"]["mergePolicy"]["repairs"] = attempts
+            live = delivery["remote"]["merge"]
+            live.update(checks="failed", mergeable=False)
+            live["policy"]["repairs"] = attempts
+            self.authorize(data, "auto")
+            result = self.invoke(data)
+            self.assertFalse(result["complete"])
+            self.assertEqual(result["repositories"]["example/backend"]["action"],
+                             "repair-ci" if attempts < 3 else "exception")
+            self.assertNotEqual(result["repositories"]["example/frontend"]["action"], "merge")
+
+    def test_auto_completion_requires_verified_merge_readback(self):
+        data = self.auto_batch()
+        for scope in data["repositories"]:
+            remote = scope["delivery"]["remote"]
+            remote["tip"] = None
+            remote["pullRequest"]["state"] = "MERGED"
+            remote["merge"].update(mergeCommit="c" * 40, resultVerified=True,
+                                   batchHash=data["decision"]["batchHash"])
+        self.assertTrue(self.invoke(data)["complete"])
+        for key, value in (("resultVerified", False), ("mergeCommit", "missing"), ("batchHash", ""),
+                           ("number", 42), ("tip", "d" * 40)):
+            changed = copy.deepcopy(data)
+            changed["repositories"][1]["delivery"]["remote"]["merge"][key] = value
+            self.assertFalse(self.invoke(changed)["complete"])
+
+    def test_repair_reuses_ready_pr_only_under_new_approval(self):
+        data = self.auto_batch()
+        delivery = data["repositories"][0]["delivery"]
+        plan = delivery["plan"]
+        plan.update(repairNumber=17, draftNumber=None, previousBody=None, previousTitle=None)
+        plan["mergePolicy"]["repairs"] = 1
+        remote = delivery["remote"]
+        remote["tip"] = remote["pullRequest"]["tip"] = plan["previousRemoteTip"]
+        self.assertIsNone(self.invoke(data)["mode"])
+        del data["decision"]
+        self.authorize(data, "auto")
+        self.assertEqual(self.invoke(data)["repositories"]["example/backend"]["action"], "push")
+        remote["pullRequest"] = None
+        self.assertIsNone(self.invoke(data)["mode"])
+
     def test_one_final_gate_controls_all_changed_repositories(self):
         for mode, action in (("manual", "push"), ("auto", "push"), ("defer", "deferred")):
             data = instance()
@@ -406,7 +511,8 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             "approval": "single-batch-plans-and-integration-hash",
             "choices": ["manual", "auto", "defer"],
             "recovery": "preserve-proven-effects-and-revalidate",
-            "completion": "every-changed-ready-or-verified-no-change",
+            "completion": "manual-ready-auto-merged-or-verified-no-change",
+            "autoMerge": {"method": "repository-policy-or-squash", "maxCiRepairs": 3},
             "issueReferences": "consistent-approved-issue-scopes",
         })
 
@@ -419,6 +525,9 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
 
         validate(model, True)
+        changed = copy.deepcopy(model)
+        changed["featureDeliveryPolicy"]["autoMerge"]["maxCiRepairs"] = 4
+        validate(changed, False)
         changed = copy.deepcopy(model)
         del changed["featureDeliveryPolicy"]["acceptance"]
         validate(changed, False)

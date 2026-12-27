@@ -124,7 +124,14 @@ def validate_plan(plan: dict) -> None:
     verify_body(required_text(plan, "title"), required_text(plan, "body"), issue_reference_lines(plan))
     previous_tip = sha(plan, "previousRemoteTip", nullable=True)
     number = plan["draftNumber"]
-    if previous_tip is None:
+    repair = plan.get("repairNumber")
+    if repair is not None:
+        attempts = plan["mergePolicy"]["repairs"]
+        if (type(repair) is not int or repair < 1 or previous_tip in (None, plan["tip"])
+                or type(attempts) is not int or not 1 <= attempts <= 3
+                or any(plan.get(k) is not None for k in ("draftNumber", "previousTitle", "previousBody"))):
+            raise DeliveryError("invalid CI repair plan")
+    elif previous_tip is None:
         if number is not None or plan.get("previousTitle") is not None or plan.get("previousBody") is not None:
             raise DeliveryError("new PR cannot replace prior draft metadata")
     else:
@@ -151,14 +158,14 @@ def verify_evidence(plan: dict, evidence: dict) -> None:
             raise DeliveryError(f"final delivery requires {key}")
 
 
-def verify_pr(plan: dict, pull: dict) -> None:
+def verify_pr(plan: dict, pull: dict, state: str = "OPEN") -> None:
     if not isinstance(pull, dict):
         raise DeliveryError("invalid pull request observation")
     for key in ("repository", "branch", "base"):
         if pull.get(key) != plan[key]:
             raise DeliveryError(f"pull request {key} drift")
-    if pull.get("state") != "OPEN" or type(pull.get("draft")) is not bool:
-        raise DeliveryError("pull request must be open with known draft status")
+    if pull.get("state") != state or type(pull.get("draft")) is not bool:
+        raise DeliveryError("unexpected pull request state or draft status")
     number = pull.get("number")
     if type(number) is not int or number < 1:
         raise DeliveryError("invalid pull request number")
@@ -167,18 +174,36 @@ def verify_pr(plan: dict, pull: dict) -> None:
     required_text(pull, "body")
 
 
-def next_remote_action(plan: dict, remote: dict) -> str:
+def next_remote_action(plan: dict, remote: dict, auto_batch: str | None = None) -> str:
     for key in ("repository", "remote", "branch"):
         if remote.get(key) != plan[key]:
             raise DeliveryError(f"remote {key} differs from plan")
     tip = sha(remote, "tip", nullable=True)
     target = plan["tip"]
     previous = plan["previousRemoteTip"]
+    pull = remote["pullRequest"]
+    if auto_batch and pull and pull.get("state") == "MERGED":
+        verify_pr(plan, pull, "MERGED")
+        receipt = remote["merge"]
+        sha(receipt, "mergeCommit")
+        expected_number = plan.get("repairNumber") or plan["draftNumber"]
+        if (receipt.get("batchHash") != auto_batch or receipt.get("resultVerified") is not True
+                or tip not in (target, None) or pull["draft"]
+                or expected_number not in (None, pull["number"])
+                or any(pull[k] != plan[k] for k in ("title", "body", "tip"))):
+            raise DeliveryError("unverified auto merge result")
+        return "complete"
     if tip not in (previous, target):
         raise DeliveryError("remote branch tip drift")
-    if "pullRequest" not in remote:
-        raise DeliveryError("missing pull request observation")
-    pull = remote["pullRequest"]
+    if plan.get("repairNumber") is not None:
+        verify_pr(plan, pull)
+        if (pull["number"] != plan["repairNumber"] or pull["draft"]
+                or any(pull[k] != plan[k] for k in ("title", "body"))
+                or pull["tip"] not in (previous, tip)):
+            raise DeliveryError("CI repair PR drift")
+        if tip == previous:
+            return "push"
+        return "complete" if pull["tip"] == target else "wait-for-pr-tip"
     if previous is None:
         if pull is None:
             return "push" if tip is None else "create-pr"
@@ -212,11 +237,11 @@ def next_remote_action(plan: dict, remote: dict) -> str:
     return "update-draft" if observed != final else "mark-ready"
 
 
-def evaluate(instance: dict) -> dict:
+def evaluate(instance: dict, *, auto_batch: str | None = None) -> dict:
     plan = instance["plan"]
     validate_plan(plan)
     verify_evidence(plan, instance["evidence"])
-    action = next_remote_action(plan, instance["remote"])
+    action = next_remote_action(plan, instance["remote"], auto_batch)
     plan_hash = digest(plan)
     approval = instance.get("approval")
     if approval is None:

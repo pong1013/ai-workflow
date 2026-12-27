@@ -1991,7 +1991,7 @@ test_runtime_safety_contract() {
     grep -Fq 'exactly two top-level worker roles' "${CONTROLLER_DIR}/references/quality-loop.md" && \
     grep -Fq 'Dispatch both top-level workers concurrently before awaiting either one' "${CONTROLLER_DIR}/references/quality-loop.md" && \
     grep -Fq 'controller creates one accepted local ticket commit' "${CONTROLLER_DIR}/SKILL.md" && \
-    grep -Fq 'Never merge or close issues directly' "${CONTROLLER_DIR}/SKILL.md" && \
+    grep -Fq 'Only an explicit automatic choice can enter' "${CONTROLLER_DIR}/SKILL.md" && \
     grep -Fq '.agents/runs/<feature-id>.json' "${CONTROLLER_DIR}/references/checkpoints.md" && \
     grep -Fq 'Delivery Gate' "${CONTROLLER_DIR}/references/delivery.md"
 }
