@@ -2,6 +2,46 @@
 
 After a [reviewed Workflow update](../../update-ai-workflow/SKILL.md) identifies required repository migration, explicitly choose the Root Home or Project Home from which to manage the affected repositories. A Project Home can manage its own repository and its selected children without requiring a Root Home session. This is a separate repair procedure, using [single-repository migration](project-migration.md) for each repository. A compatible upgrade needs no repository edits.
 
+## Recursive release inventory
+
+After the approved product release returns `activation-verified`, the retained
+controller rechecks `batchHash`, `releaseId` and the activated package against
+the verified release checkout. Run the registered read-only comparison from
+that exact clean checkout, which supplies both the released Setup rules and
+the GitHub Actions file. Do not switch the controlling Run version.
+
+```bash
+python3 -B <verified-release>/skills/ai-workflow/scripts/home_migration.py <authorized-launch-home> --inventory
+```
+
+Use the registered launch Home and its existing route grants. Without a known
+authorized Home, report the inventory as pending. This mode never accepts
+migration, selection or approval arguments. It enumerates each declared direct
+child and expands readable Project Homes using their own decisions. Never
+search neighboring directories. Denied or locally unenrolled children are
+reported by selector without reading their contents. A blocked Home leaves its
+subtree uninspected. A matched policy still requires actual host capability.
+
+Keep the report with the release identity. Each verified row binds its exact
+selector, canonical checkout, repository, read route and source hashes. Compare
+the legacy Contract, recognized tracker migrations, project verification policy,
+and both issue-repair assets. A path difference calls for review, never blind
+replacement of a customized file. Include the project's own restrictions and
+any additional approved policy changes in the later plan. Use `groups` to:
+
+- Skip `compatible` rows with no required change, including Skills-only updates.
+- Pass only `needs-migration` selectors and their `differences` to preview.
+  Revalidate the route, source hashes, Run dependencies and requested operation
+  permissions before preparing or applying changes.
+- Collect `permission` requests together, including lower access levels on
+  repositories needing delivery. Do not raise permissions automatically.
+- Report `conflict` (including cycles, duplicate identities, unsafe paths or
+  ambiguous policy) and `unknown` (unresolved checkouts) separately. Do not
+  propose writes for either group. Continue independent verified scopes.
+
+The inventory grants no write, PR or merge authority. The default manual
+migration flow below continues to require explicit selectors.
+
 ## Discover authorized scope
 
 Start with the exact launch checkout and current Session authority. Run the read-only coordinator from the current Workflow package:

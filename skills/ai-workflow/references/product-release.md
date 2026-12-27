@@ -142,7 +142,7 @@ an unverified prior version or an interrupted install and follow
 
 Record `batchHash`, `releaseId`, `previous` and `active` separately from the Run
 binding. Revalidate each required retained binding. Continue with the authorized
-Home compatibility inventory in this conversation using the verified release as
+[recursive Home inventory](home-migration.md#recursive-release-inventory) in this conversation using the verified release as
 the comparison target. Do not request another Skill invocation. This step makes
 no downstream edits or PRs. New Runs can select the new version. Keep this Run
 and all other started Runs on their original versions, including after Resume.

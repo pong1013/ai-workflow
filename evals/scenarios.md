@@ -631,3 +631,12 @@ Install once, repeat the observation and confirm no second activation. Check
 both retained bindings and new Run selection. Vary the USER home, prior binding,
 release ID, publication status, repository, tag, source tree or installed Skill.
 Expect drift to block writes. A publication-only approval cannot activate.
+
+## Recursive release inventory
+
+After verified activation, use a disposable launch Home with a Project Home, a
+compatible Service, a stale Service, a denied sibling and an unenrolled route.
+Expect only authorized recursive reads, exact migration differences, grouped
+permission requests and zero writes. Add a cycle, a symlink, a missing checkout
+and a duplicate identity. Block the ambiguous entries and retain valid siblings.
+A Skills-only release with all compatible children requires no downstream PR.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -17,6 +18,7 @@ sys.path.insert(0, str(SKILLS / "setup-matt-pocock-skills/scripts"))
 import project_migration as migration
 from check_permissions import check
 from configure_repository import SetupError, canonical_json, sha256_text
+from runtime_permissions import RUNTIME, load_manifest
 from resolve_feature import validate_route_identities
 from resolve_project import navigation_for, selector_parts
 from setup_permissions import DECISIONS, current_level, home_identity, read_policy, read_target
@@ -203,15 +205,104 @@ def coordinate(root: Path, entries: dict, approvals: dict | None, *, process_rep
     return report
 
 
+REPAIR_ASSETS = (Path(".github/workflows/issue-repair.yml"),
+                 Path("skills/ai-workflow/scripts/issue_repair.py"))
+
+
+def inventory_row(route: dict) -> dict:
+    """Compare against this verified release checkout, without applying Setup."""
+    root = Path(route["root"])
+    policy = migration.discover(root)
+    if policy["git"]["repository"] != route["repository"]:
+        raise SetupError("inventory repository identity drifted")
+    differences = []
+    if policy["legacyContract"]:
+        differences.append(str(migration.CONTRACT_PATH))
+    tracker = migration.read_text(root / migration.TRACKER)
+    if migration.migrate_github_tracker(tracker) != tracker:
+        differences.append(str(migration.TRACKER))
+    else:
+        migration.validate_setup(root, policy["git"]["remote"])
+    hashes = dict(policy["sourceHashes"])
+    for path in REPAIR_ASSETS:
+        expected = read_target(SKILLS.parent, path)
+        if not expected:
+            raise SetupError("inventory requires the complete verified release checkout")
+        current = read_target(root, path)
+        hashes[str(path)] = None if current is None else "sha256:" + hashlib.sha256(current).hexdigest()
+        if current != expected:
+            differences.append(str(path))
+    return {"status": "needs-migration" if differences else "compatible",
+            "differences": differences, "sourceHashes": hashes}
+
+
+def inventory(root: Path) -> dict:
+    """Walk declared routes breadth first, never inferring children from disk."""
+    source = {"root": str(root), "repository": home_identity(root)["trackerRepository"]}
+    enrolled = load_manifest(read_target(root, RUNTIME)).get("routes", {})
+    rows = children(root)
+    routes = {}
+    seen = {}
+    for row in rows:
+        selector = row["selector"]
+        identity = row["repository"].casefold()
+        if identity == source["repository"].casefold():
+            row.update(status="conflict", reason="cyclic Home navigation to launch repository")
+            continue
+        if row["permissionLevel"] == "Deny" or selector not in enrolled:
+            row.update(status="denied", reason="missing approved read route or local grant")
+            continue
+        enrollment = enrolled[selector]
+        if (not isinstance(enrollment, dict) or not isinstance(enrollment.get("ancestry"), list)
+                or any(not isinstance(hop, dict) or "lexicalRoot" in hop for hop in enrollment["ancestry"])):
+            row.update(status="conflict", reason="invalid or symlinked enrollment requires explicit review")
+            continue
+        if identity in seen:
+            for item in (seen[identity], row):
+                item.update(status="conflict", reason="duplicate repository in inventory")
+            continue
+        seen[identity] = row
+        try:
+            route = authorized(root, source, selector, "read")
+            if route["repository"] != row["repository"] or route["permissionLevel"] != row["permissionLevel"]:
+                raise SetupError("inventory route drifted")
+            validate_route_identities(source, [*routes.values(), route])
+            routes[selector] = route
+            row.update(root=route["root"], readPermission=route)
+            if route["route"][-1]["target"]["role"] == "project-home":
+                rows.extend(children(Path(route["root"]), selector + "/"))
+            row.update(inventory_row(route))
+        except (SetupError, OSError, ValueError, RuntimeError) as error:
+            error_report(row, error)
+            if isinstance(error, PermissionBlocked) and row["status"] == "conflict" and not error.evidence.get("route"):
+                row["status"] = "unknown"
+    conflicts = {row["selector"] for row in rows if row["status"] == "conflict"}
+    groups = {key: [] for key in ("compatible", "needs-migration", "permission", "conflict", "unknown")}
+    for row in rows:
+        if any(row["selector"].startswith(parent + "/") for parent in conflicts):
+            row.update(status="conflict", reason="ambiguous or conflicting ancestor")
+        status = row["status"]
+        if status == "denied" or (status == "needs-migration" and row["permissionLevel"] != "Full"):
+            status = "permission"
+        groups[status].append(row["selector"])
+    return {"launch": source, "repositories": rows, "groups": groups}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("home", type=Path)
+    parser.add_argument("--inventory", action="store_true", help="Read-only recursive release comparison")
     parser.add_argument("--selection", type=Path, help="JSON object of explicit selectors and reviewed drafts")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--confirmed", action="store_true")
     parser.add_argument("--approve", nargs=2, action="append", default=[], metavar=("SELECTOR", "TOKEN"))
     args = parser.parse_args()
     try:
+        if args.inventory:
+            if args.selection is not None or args.apply or args.confirmed or args.approve:
+                raise SetupError("inventory is read-only and cannot accept selection or approval options")
+            print(json.dumps(inventory(args.home.resolve(strict=True)), ensure_ascii=False, indent=2))
+            return
         entries = selection_entries(args.selection)
         approvals = dict(args.approve)
         if args.apply:

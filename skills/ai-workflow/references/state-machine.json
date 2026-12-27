@@ -235,6 +235,7 @@
     "blocksOn": ["invalid-provenance", "broken-hash-chain", "missing-event", "changed-baseline-hunk", "unexplained-mutation"]
   },
   "pullRequestPolicy": {"helper": "scripts/draft_delivery.py", "scope": "per-changed-repository", "trigger": "delivery-approved", "ticketDelivery": "local-only", "approval": "exact-repository-branch-tip-and-pr-content", "completion": "verified-ready-pull-request", "recovery": "observe-before-retrying", "issueReferences": "exact-live-links-for-covered-local-default-branch-issues"},
+  "downstreamInventoryPolicy": {"helper": "scripts/home_migration.py", "argument": "--inventory", "trigger": "activation-verified", "scope": "registered-authorized-descendants", "readOnly": true},
   "productActivationPolicy": {"helper": "scripts/product_activation.py", "trigger": "release-verified", "authority": "product-activation-authority", "retainRunBindings": true},
   "productReleasePolicy": {"helper": "scripts/product_release.py", "repository": "pong1013/ai-workflow", "authority": "product-release-authority", "verification": "always-fresh"},
   "issueRepairPolicy": {"helper": "scripts/issue_repair.py", "trigger": ["merged", "resume"], "authority": "issue-repair-authority"},
