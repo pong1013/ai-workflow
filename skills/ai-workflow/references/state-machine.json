@@ -221,7 +221,7 @@
     "legacyCheckpointWithoutEvidence": "unverified",
     "blocksOn": ["invalid-provenance", "broken-hash-chain", "missing-event", "changed-baseline-hunk", "unexplained-mutation"]
   },
-  "pullRequestPolicy": {"helper": "scripts/draft_delivery.py", "scope": "per-changed-repository", "trigger": "delivery-approved", "ticketDelivery": "local-only", "approval": "exact-repository-branch-tip-and-pr-content", "completion": "verified-ready-pull-request", "recovery": "observe-before-retrying", "issueReferences": "qualified-related-only-until-complete-single-pr-scope"},
+  "pullRequestPolicy": {"helper": "scripts/draft_delivery.py", "scope": "per-changed-repository", "trigger": "delivery-approved", "ticketDelivery": "local-only", "approval": "exact-repository-branch-tip-and-pr-content", "completion": "verified-ready-pull-request", "recovery": "observe-before-retrying", "issueReferences": "exact-live-links-for-covered-local-default-branch-issues"},
   "featureDeliveryPolicy": {"helper": "scripts/feature_delivery.py", "verification": "exact-all-selected-repository-revisions", "acceptance": "independent-implementation-and-quality-per-requirement", "approval": "single-batch-plans-and-integration-hash", "choices": ["manual", "auto", "defer"], "recovery": "preserve-proven-effects-and-revalidate", "completion": "manual-ready-auto-merged-or-verified-no-change", "autoMerge": {"method": "repository-policy-or-squash", "maxCiRepairs": 3}, "issueReferences": "consistent-approved-issue-scopes"},
   "deliveryPolicy": {
     "requiresReconciliation": true,

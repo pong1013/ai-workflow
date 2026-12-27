@@ -35,6 +35,11 @@ def new_pr_instance():
         "previousRemoteTip": None, "draftNumber": None,
         "previousTitle": None, "previousBody": None,
     }
+    plan["defaultBranch"] = "main"
+    plan["issueReferences"] = [
+        {"issue": "example/backend#22", "requiredRepositories": ["example/backend"], "coveredByTip": True}
+    ]
+    plan["body"] += "\n\n## Issue references\n\nCloses example/backend#22"
     return {
         "plan": plan,
         "approval": approved(plan),
@@ -42,7 +47,9 @@ def new_pr_instance():
             "repository": plan["repository"], "branch": plan["branch"],
             "tip": FIRST, "acceptedIntegratedTicket": "example/backend#22",
             "acceptedCommit": FIRST, "acceptedReachable": True,
-            "nonClosingCommitMessages": True,
+            "nonClosingCommitMessages": True, "defaultBranch": "main",
+            "approvedIssues": ["example/backend#22"],
+            "issueReferences": copy.deepcopy(plan["issueReferences"]),
             "cleanOrExactBaseline": True, "configurationReconciled": True,
             "featureVerified": True, "allTicketsIntegrated": True,
         },
@@ -59,15 +66,18 @@ def pull_request(plan, number=17, draft=True):
         "branch": plan["branch"], "base": plan["base"], "tip": plan["tip"],
         "title": plan["title"], "body": plan["body"], "state": "OPEN",
         "draft": draft,
+        "closingIssuesReferences": [line[7:] for line in plan["body"].splitlines()
+                                    if line.startswith("Closes ")],
     }
 
 
 def final_instance():
     instance = new_pr_instance()
     old = instance["plan"].copy()
+    old["body"] = old["body"].replace("Closes ", "Refs ")
     instance["plan"].update(
         phase="final", tip=FINAL, title="OAuth completed",
-        body="Final verified scope", previousRemoteTip=FIRST, draftNumber=17,
+        body="Final verified scope\n\n## Issue references\n\nCloses example/backend#22", previousRemoteTip=FIRST, draftNumber=17,
         previousTitle=old["title"], previousBody=old["body"],
     )
     instance["approval"] = approved(instance["plan"])
@@ -108,8 +118,81 @@ class DraftDeliveryAcceptance(unittest.TestCase):
         plan["body"] = ("Verified scope\n\n## Issue references\n\n"
                         "Refs example/home#22\nCloses example/backend#22\nRefs example/backend#23")
         instance["evidence"]["issueReferences"] = copy.deepcopy(plan["issueReferences"])
+        instance["evidence"]["approvedIssues"] = [r["issue"] for r in plan["issueReferences"]]
         instance["approval"] = approved(plan)
         return instance
+
+    def test_same_tip_draft_requires_all_seven_actual_links(self):
+        data = final_instance()
+        plan, pull = data["plan"], data["remote"]["pullRequest"]
+        issues = [f"example/backend#{n}" for n in range(13, 20)]
+        plan["issueReferences"] = [
+            {"issue": issue, "requiredRepositories": [plan["repository"]], "coveredByTip": True}
+            for issue in issues
+        ]
+        data["evidence"].update(acceptedIntegratedTicket=issues[1], approvedIssues=issues,
+                                issueReferences=copy.deepcopy(plan["issueReferences"]))
+        plan["previousRemoteTip"] = data["remote"]["tip"] = pull["tip"] = FINAL
+        plan["draftNumber"] = pull["number"] = 20
+        plan["previousBody"] = pull["body"] = "Accepted\n\n## Issue references\n\n" + "\n".join(
+            "Refs " + issue for issue in issues)
+        plan["body"] = plan["previousBody"].replace("Refs ", "Closes ")
+        data["approval"] = approved(plan)
+        self.invoke(data, "update-draft")
+        pull["closingIssuesReferences"] = [issues[0]]
+        self.invoke(data, valid=False)
+        pull.update(title=plan["title"], body=plan["body"])
+        for links in (None, [], issues[1:], issues + issues[:1], issues + ["example/home#13"]):
+            pull["closingIssuesReferences"] = links
+            self.invoke(data, valid=False)
+        pull["closingIssuesReferences"] = issues[::-1]
+        self.invoke(data, "mark-ready")
+        pull["draft"] = False
+        self.invoke(data, "complete")
+        del pull["closingIssuesReferences"]
+        self.invoke(data, valid=False)
+
+    def test_graph_omissions_prior_draft_drift_and_untyped_evidence_block(self):
+        for mutation in ("missing", "empty", "ticket", "coverage", "prior", "default"):
+            with self.subTest(mutation=mutation):
+                data = final_instance()
+                plan, evidence = data["plan"], data["evidence"]
+                if mutation == "missing":
+                    evidence["approvedIssues"].append("example/backend#23")
+                elif mutation == "empty":
+                    plan["issueReferences"] = evidence["issueReferences"] = evidence["approvedIssues"] = []
+                    plan["body"] = "No references"
+                elif mutation == "ticket":
+                    evidence["acceptedIntegratedTicket"] = "example/other#22"
+                elif mutation == "coverage":
+                    evidence["issueReferences"][0]["coveredByTip"] = 1
+                elif mutation == "prior":
+                    plan["previousBody"] += "\nRefs example/backend#23"
+                    data["remote"]["pullRequest"]["body"] = plan["previousBody"]
+                else:
+                    evidence["defaultBranch"] = "trunk"
+                data["approval"] = approved(plan)
+                self.invoke(data, valid=False)
+
+    def test_foreign_tracker_and_nondefault_base_stay_nonclosing(self):
+        for foreign in (True, False):
+            data = self.issue_scope("new")
+            plan = data["plan"]
+            if foreign:
+                plan["issueReferences"][2].update(issue="example/other#23", coveredByTip=True)
+                plan["body"] = plan["body"].replace("example/backend#23", "example/other#23")
+                issue = "example/other#23"
+            else:
+                plan["defaultBranch"] = data["evidence"]["defaultBranch"] = "trunk"
+                issue = "example/backend#22"
+                plan["body"] = plan["body"].replace("Closes ", "Refs ")
+            data["evidence"]["issueReferences"] = copy.deepcopy(plan["issueReferences"])
+            data["evidence"]["approvedIssues"] = [r["issue"] for r in plan["issueReferences"]]
+            data["approval"] = approved(plan)
+            self.invoke(data, "push")
+            plan["body"] = plan["body"].replace("Refs " + issue, "Closes " + issue)
+            data["approval"] = approved(plan)
+            self.invoke(data, valid=False)
 
     def test_final_closes_only_fully_covered_single_pr_scope(self):
         final = self.issue_scope("legacy")
@@ -292,7 +375,8 @@ class DraftDeliveryAcceptance(unittest.TestCase):
         instance["remote"]["pullRequest"]["tip"] = FINAL
         self.invoke(instance, "update-draft")
         instance["remote"]["pullRequest"].update(
-            title=instance["plan"]["title"], body=instance["plan"]["body"]
+            title=instance["plan"]["title"], body=instance["plan"]["body"],
+            closingIssuesReferences=["example/backend#22"]
         )
         self.invoke(instance, "mark-ready")
         instance["remote"]["pullRequest"]["draft"] = False

@@ -41,7 +41,7 @@ def repo_name(value: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", value))
 
 
-def digest(plan: dict) -> str:
+def digest(plan: object) -> str:
     encoded = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
@@ -59,8 +59,8 @@ def reject_issue_markers(value: str) -> None:
 
 
 def issue_reference_lines(plan: dict) -> list[str]:
-    references = plan.get("issueReferences", [])
-    if not isinstance(references, list):
+    references = plan.get("issueReferences")
+    if not isinstance(references, list) or not references:
         raise DeliveryError("invalid issue references")
     seen = set()
     lines = []
@@ -80,7 +80,9 @@ def issue_reference_lines(plan: dict) -> list[str]:
         covered = reference.get("coveredByTip")
         if type(covered) is not bool:
             raise DeliveryError("missing verified issue coverage")
-        closing = required == [plan["repository"]] and covered
+        closing = (covered and required == [plan["repository"]]
+                   and issue.split("#")[0] == plan["repository"]
+                   and plan["base"] == plan["defaultBranch"])
         lines.append(("Closes " if closing else "Refs ") + issue)
     return lines
 
@@ -106,6 +108,8 @@ def verify_prior_draft_body(plan: dict) -> None:
         raise DeliveryError("prior draft contains unsafe or malformed issue references")
     if len({line.casefold() for line in lines}) != len(lines):
         raise DeliveryError("prior draft contains duplicate issue references")
+    if not {line[5:] for line in lines} <= {ref["issue"] for ref in plan["issueReferences"]}:
+        raise DeliveryError("final plan drops prior draft issues")
     verify_body(required_text(plan, "previousTitle"), body, lines)
 
 
@@ -114,7 +118,7 @@ def validate_plan(plan: dict) -> None:
         raise DeliveryError("invalid delivery phase")
     if not repo_name(required_text(plan, "repository")):
         raise DeliveryError("invalid repository identity")
-    for key in ("remote", "branch", "base"):
+    for key in ("remote", "branch", "base", "defaultBranch"):
         value = required_text(plan, key)
         if value.startswith("-") or any(c.isspace() for c in value):
             raise DeliveryError(f"invalid {key}")
@@ -141,13 +145,16 @@ def validate_plan(plan: dict) -> None:
 
 
 def verify_evidence(plan: dict, evidence: dict) -> None:
-    for key in ("repository", "branch", "tip"):
+    for key in ("repository", "branch", "tip", "defaultBranch"):
         if evidence.get(key) != plan[key]:
             raise DeliveryError(f"live integration {key} differs from plan")
     ticket = required_text(evidence, "acceptedIntegratedTicket")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*", ticket):
         raise DeliveryError("accepted ticket identity must be qualified")
-    if evidence.get("issueReferences", []) != plan.get("issueReferences", []):
+    issues = [ref["issue"] for ref in plan["issueReferences"]]
+    if evidence.get("approvedIssues") != issues or ticket not in issues:
+        raise DeliveryError("plan omits or changes the approved issue graph")
+    if digest(evidence.get("issueReferences")) != digest(plan["issueReferences"]):
         raise DeliveryError("issue scopes and coverage differ from verified evidence")
     sha(evidence, "acceptedCommit")
     for key in ("acceptedReachable", "cleanOrExactBaseline", "nonClosingCommitMessages"):
@@ -171,7 +178,13 @@ def verify_pr(plan: dict, pull: dict, state: str = "OPEN") -> None:
         raise DeliveryError("invalid pull request number")
     sha(pull, "tip")
     required_text(pull, "title")
-    required_text(pull, "body")
+    body = required_text(pull, "body")
+    expected = {line[7:] for line in issue_reference_lines(plan)
+                if body == plan["body"] and line.startswith("Closes ")}
+    links = pull.get("closingIssuesReferences")
+    if (not isinstance(links, list) or len(links) != len(expected)
+            or any(not isinstance(issue, str) for issue in links) or set(links) != expected):
+        raise DeliveryError("live closing issue associations differ from approved content")
 
 
 def next_remote_action(plan: dict, remote: dict, auto_batch: str | None = None) -> str:

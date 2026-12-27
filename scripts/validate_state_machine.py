@@ -397,7 +397,7 @@ EXPECTED_PULL_REQUEST_POLICY = {
     "approval": "exact-repository-branch-tip-and-pr-content",
     "completion": "verified-ready-pull-request",
     "recovery": "observe-before-retrying",
-    "issueReferences": "qualified-related-only-until-complete-single-pr-scope",
+    "issueReferences": "exact-live-links-for-covered-local-default-branch-issues",
 }
 EXPECTED_FEATURE_DELIVERY_POLICY = {
     "helper": "scripts/feature_delivery.py",

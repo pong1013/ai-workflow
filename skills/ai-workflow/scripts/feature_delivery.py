@@ -76,7 +76,8 @@ def snapshot(scope: dict) -> dict:
 def verify_shared_issue_scopes(scopes: dict) -> None:
     """Reject contradictory issue scope evidence across approved PR bundles."""
     known = {}
-    for scope in scopes.values():
+    observed = {}
+    for name, scope in scopes.items():
         delivery = scope.get("delivery")
         if not isinstance(delivery, dict):
             continue
@@ -101,6 +102,11 @@ def verify_shared_issue_scopes(scopes: dict) -> None:
                 if key in known and known[key] != set(required):
                     raise DeliveryError("inconsistent required scope for the same issue")
                 known[key] = set(required)
+                observed.setdefault(key, set()).add(name)
+    changed = {name for name, scope in scopes.items() if scope.get("changed") is True}
+    for issue, required in known.items():
+        if required & changed != observed[issue]:
+            raise DeliveryError("issue absent from a required changed repository")
 
 
 def verify_acceptance(candidate: dict, acceptance: dict) -> None:

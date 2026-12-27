@@ -35,6 +35,12 @@ def repository_scope(name, *, changed=True):
             "method": "squash", "requiredMethod": None, "allowedMethods": ["squash", "merge"],
             "ciConfigured": True, "repairs": 0,
         }
+        for field in ("plan", "evidence"):
+            delivery[field]["issueReferences"][0].update(issue=f"{name}#22", requiredRepositories=[name])
+        delivery["evidence"]["approvedIssues"] = [f"{name}#22"]
+        for field in ("body", "previousBody"):
+            delivery["plan"][field] = delivery["plan"][field].replace("example/backend", name)
+        delivery["remote"]["pullRequest"]["body"] = delivery["plan"]["previousBody"]
         delivery["approval"] = None
     review = ({"outcome": "pass"} if changed else
               {"outcome": "not-applicable", "reason": "Pinned revision has no owned diff"})
@@ -134,7 +140,13 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             delivery["plan"]["body"] = (
                 f"Verified scope\n\n## Issue references\n\nRefs example/home#22\nCloses {name}#22")
             delivery["evidence"]["issueReferences"] = copy.deepcopy(refs)
+            delivery["evidence"]["approvedIssues"] = [r["issue"] for r in refs]
         return data
+
+    def test_shared_issue_required_on_every_changed_repository(self):
+        data = self.shared_issue_instance()
+        data["repositories"][1] = repository_scope("example/frontend")
+        self.invoke(data, valid=False)
 
     def test_final_aggregate_requires_consistent_shared_issue_scope(self):
         data = self.shared_issue_instance()
