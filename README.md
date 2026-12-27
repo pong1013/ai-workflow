@@ -348,3 +348,7 @@ See the [release readiness procedure](docs/release-management.md#before-merging)
 MIT licensed. See [UPSTREAM.md](UPSTREAM.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the pinned Matt Pocock sources, adaptations, and license notice.
 
 Full Workflow defers new Grill knowledge proposals into their approved ticket. When validated Setup or earlier Grill edits are already pending, the controller retains that checkout and uses [an approved scoped handoff](skills/ai-workflow/references/workspace-and-contract.md#pre-ticket-handoff) into a clean isolated ticket worktree. The original receipt and source stay available for reconciliation.
+
+### Release AI Workflow from the Final PR Gate
+
+For AI Workflow itself the same gate can authorize the displayed next stable version, changelog and generated Release PR. After the feature merges, the controller follows the [product release procedure](skills/ai-workflow/references/product-release.md) through fresh formal verification and stable read-back. Other services never inherit release permission. Review [release evidence requirements](docs/release-management.md) before approval.

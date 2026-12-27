@@ -12,6 +12,8 @@ Resolve `approvalReference` against actual current-task user approval; structura
 
 Never create a merge-triggered branch or Feature Run. After confirming the originating PR merged, a later explicitly requested follow-up run requires its own new Workspace Gate before any branch/worktree mutation. No new baseline-acceptance Gate is introduced.
 
+For product delivery only, include [product release](product-release.md) in the Final PR Gate and use its additional completion conditions.
+
 ## Ticket commit
 
 After a ticket passes focused checks and independent Quality acceptance, show the exact run-owned changes to commit (if any) and the proposed message with a fully qualified non-closing reference to the GitHub ticket (for example, `Refs owner/repository#number`). GitHub can close issues through commit messages as well as PR bodies. Never use a closing keyword with an issue reference in a run-owned commit message. For cross-repository tickets follow [multi-repository acceptance](multi-repository.md#workspace-evidence-and-parallel-review) in each changed repository and record verified no-change scopes. Use the [shared local commit procedure](harness.md#git) for this exact ticket in its approved ticket worktree. Follow the [integration procedure](workspace-and-contract.md#ticket-workspaces-and-integration) and prove the accepted commit is on the integration branch before advancing the ticket or unblocking dependents.

@@ -186,6 +186,22 @@ def auto_merge(delivery: dict, result: dict) -> None:
         result.update(action="merge", method=policy["method"], number=pull["number"], tip=pull["tip"])
 
 
+PRODUCT = "pong1013/ai-workflow"
+
+
+def product_release(plan: dict) -> dict:
+    release = plan["productRelease"]
+    if (plan.get("repository") != PRODUCT or plan.get("base") != "main"
+            or plan.get("defaultBranch") != "main" or plan.get("branch") == "changeset-release/main"
+            or not isinstance(release, dict)
+            or set(release) != {"version", "changelog", "featureTree", "preparedTree"}
+            or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", release["version"])
+            or sha(release, "featureTree") == sha(release, "preparedTree")):
+        raise DeliveryError("expected a prepared stable product release on main")
+    required_text(release, "changelog")
+    return release
+
+
 def issue_grant(scopes, results, mode, decision, integration_hash):
     """Expose only the exact optional repair scope in a verified Final PR Gate."""
     deliveries = {name: scope["delivery"] for name, scope in scopes.items() if scope["changed"]}
@@ -256,12 +272,17 @@ def evaluate(instance: dict) -> dict:
     acceptance = instance["acceptance"]
     verify_acceptance(candidate, acceptance)
     integration_hash = digest({"candidate": candidate, "acceptance": acceptance})
+    release = None
     plans = {}
     for name in selected:
         if scopes[name]["changed"]:
             delivery = scopes[name]["delivery"]
             if delivery.get("approval") is not None:
                 raise DeliveryError("per-repository approvals cannot replace the Final PR Gate")
+            if "productRelease" in delivery["plan"]:
+                if name != PRODUCT:
+                    raise DeliveryError("release authorization applies only to AI Workflow")
+                release = product_release(delivery["plan"])
             plans[name] = {"plan": delivery["plan"], "evidence": delivery["evidence"]}
     choices = {
         mode: digest({"selectedRepositories": selected, "integrationHash": integration_hash,
@@ -317,7 +338,14 @@ def evaluate(instance: dict) -> dict:
                 results[name] = {"action": "wait-for-repair"}
             elif result["action"] == "merge" and actions - {"merge", "complete", "no-change"}:
                 results[name] = {"action": "wait-for-batch"}
+    grant = None
+    if release and mode in ("auto", "manual") and all(
+            result["action"] in ("complete", "merge", "no-change") for result in results.values()):
+        pull = scopes[PRODUCT]["delivery"]["remote"]["pullRequest"]
+        grant = dict(release, repository=PRODUCT, featureNumber=pull["number"],
+                     featureTip=pull["tip"], batchHash=decision["batchHash"])
     return {
+        "releaseGrant": grant,
         "integrationHash": integration_hash,
         "issueGrant": issue_grant(scopes, results, mode, decision, integration_hash),
         "decisionHashes": choices,

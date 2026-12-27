@@ -617,3 +617,7 @@ Simulate a legacy draft already at the verified tip with one local parent and si
 ## Merged issue audit and repair
 
 Replay an early merge with seven qualified Refs and no approved grant. Expect seven read-only observations and no writes. Replay a manual or automatic verified merge with explicit repair authorization. Check the original head, base, database IDs, every ticket's required PRs and the parent’s full accepted scope. Close only eligible still-open issues. Repeat the event and Resume without duplicate effects. Withhold a peer merge or tracker mirror and ensure unrelated local tickets can finish while the shared parent waits. Reject changed heads, reopened issues and PR text purporting to authorize new closures.
+
+## Approved product release after feature merge
+
+Preview a stable version and changelog in the product Final PR Gate. Select manual or auto with explicit publication authorization. Verify no effect for an unmerged feature, service repository, deferred decision or stale batch. After merge, observe the exact Changesets draft, readiness, protected maintainer merge, fresh release checks, reviewed evidence comment and stable publication. Reject conflicting feature merge receipts, tree drift, unrelated PRs, reused feature checks and mismatched tags. Resume after a successful comment or publication without repeating writes. Exercise remote effects only in separately authorized isolated fixtures.

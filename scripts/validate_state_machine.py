@@ -90,6 +90,7 @@ EXPECTED_OPERATIONS = {
     ("publish-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
     ("mirror-issue-repair-grant", "delivery-approved", "repair-grant-authority"),
     ("repair-merged-issue", ("delivery-approved", "resume", "complete"), "issue-repair-authority"),
+    ("advance-product-release", "delivery-approved", "product-release-authority"),
     ("merge-pull-request", "delivery-approved", "auto-merge-authority"),
     ("create-deferred-configuration-follow-up", "exception", "exception"),
 }
@@ -139,6 +140,8 @@ EXPECTED_AUTHORITIES = {
     "repair-scope-approved": ("state-evidence", ()),
     "required-merges-verified": ("state-evidence", ()),
     "repair-grant-authority": ("composite", ("delivery", "feature-integration-verified", "repair-scope-approved")),
+    "product-release-verified-step": ("state-evidence", ()),
+    "product-release-authority": ("composite", ("delivery", "feature-integration-verified", "product-release-verified-step")),
     "issue-repair-authority": ("composite", ("repair-grant-authority", "required-merges-verified")),
     "auto-merge-verified": ("state-evidence", ()),
     "auto-merge-authority": ("composite", ("delivery", "feature-integration-verified", "auto-merge-verified")),
@@ -254,6 +257,7 @@ EXPECTED_HOME_PERMISSION_POLICY = {
         "publish-issue-repair-grant": {"action": "pr", "target": "content"},
         "mirror-issue-repair-grant": {"action": "pr", "target": "tracker"},
         "repair-merged-issue": {"action": "pr", "target": "tracker"},
+        "advance-product-release": {"action": "pr", "target": "content"},
         "merge-pull-request": {'action': 'pr', 'target': 'content'},
         "create-deferred-configuration-follow-up": {'action': 'read', 'target': 'tracker'},
         "read-repository": {'action': 'read', 'target': 'content'},
@@ -1593,6 +1597,12 @@ def main() -> None:
         errors.append("interaction policy differs from the workflow contract")
     if "draftDeliveryPolicy" in model or model.get("pullRequestPolicy") != EXPECTED_PULL_REQUEST_POLICY:
         errors.append("pull request policy differs from the workflow contract")
+    release_helper = "scripts/product_release.py"
+    if model.get("productReleasePolicy") != {
+        "helper": release_helper, "repository": "pong1013/ai-workflow",
+        "authority": "product-release-authority", "verification": "always-fresh"
+    } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / release_helper).is_file():
+        errors.append("missing or invalid product release policy")
     if model.get("issueRepairPolicy") != {"helper": "scripts/issue_repair.py", "trigger": ["merged", "resume"], "authority": "issue-repair-authority"}:
         errors.append("issue repair policy differs from the workflow contract")
     if model.get("featureDeliveryPolicy") != EXPECTED_FEATURE_DELIVERY_POLICY:
