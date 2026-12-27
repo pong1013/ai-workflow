@@ -55,3 +55,6 @@ jobs:
         run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
       - if: steps.scope.outputs.mode != 'preview'
         run: make verify
+      - name: Exercise upgrade and rollback before the Release PR merges
+        if: github.event_name == 'pull_request' && github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository
+        run: python3 -B evals/workflow_lifecycle_e2e.py --candidate-ref HEAD

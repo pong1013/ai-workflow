@@ -117,7 +117,9 @@ disabled for that PR.
 ### Before merging
 
 The Verify job for a same-repository Release PR prints a readiness summary.
-Review it before merging. To regenerate it from a complete checkout with a
+Review it before merging. This job also exercises installation, migration and
+rollback in a disposable fixture before the merge. Repeat the exercise at the
+exact release commit during publication. To regenerate it from a complete checkout with a
 read-only GitHub token in `GH_TOKEN`, run `python3 -B scripts/publish_release.py . report`.
 The report lists requirements. A preview grants no permission to publish.
 

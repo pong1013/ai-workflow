@@ -21,10 +21,12 @@ import tempfile
 
 
 LEGACY_REF = "d5f867a21eeca33cb5500166295abf328e6d9b34"
+ROUTE_REF = "621a9f77b79eb3a0bb516fc414ef97ba66d2250f"  # Published v0.3.0
 WORKFLOW = "ai-workflow/scripts"
 UPDATE = "update-ai-workflow/scripts/update_workflow.py"
 SETUP = "setup-matt-pocock-skills/scripts"
 CONTRACT = ".agents/project-contract.md"
+TRACKER = "docs/agents/issue-tracker.md"
 
 
 def write_json(path, value):
@@ -99,10 +101,11 @@ class Fixture:
             # The predecessor is a deliberately synthetic managed package with
             # the genuine old Contract-only validator. It exercises rollback
             # and reverse migration while retaining managed Run support.
-            validator = source / "skills" / SETUP / "validate_setup.py"
-            validator.write_bytes(subprocess.check_output(
-                ["git", "-C", str(self.root), "show",
-                 f"{self.legacy_ref}:skills/{SETUP}/validate_setup.py"], env=self.env))
+            # The validator imports its tracker rules from configure_repository.
+            for script in ("validate_setup.py", "configure_repository.py"):
+                relative = f"skills/{SETUP}/{script}"
+                (source / relative).write_bytes(subprocess.check_output(
+                    ["git", "-C", str(self.root), "show", f"{self.legacy_ref}:{relative}"], env=self.env))
         self.git(source, "init", "-q", "--template=")
         commit = self.commit(source, f"Disposable simulated release {version}")
         self.git(source, "tag", f"v{version}")
@@ -194,7 +197,8 @@ class Fixture:
     def report(self, status):
         return write_json(self.scratch / "summary.json", {
             "status": status, "candidateSourceCommit": self.candidate_ref,
-            "legacySourceCommit": self.legacy_ref, "fixture": "local composed lifecycle",
+            "legacySourceCommit": self.legacy_ref, "routeSourceCommit": ROUTE_REF,
+            "fixture": "local composed lifecycle",
             "simulated": ["official GitHub release metadata and provenance", "approval references",
                           "terminal completion of one synthetic Run", "injected promotion failure",
                           "Codex version probe for local generated permission profiles"],
@@ -207,6 +211,45 @@ class Fixture:
                            "live GitHub discovery and formal Release publication (E2E-28)",
                            "live multi-level Home permission enforcement"],
         })
+
+
+def tracker_draft(repository):
+    """Review the single obsolete delivery rule in the historical Setup fixture."""
+    lines = (repository / TRACKER).read_text().splitlines(keepends=True)
+    index, = [i for i, line in enumerate(lines) if line.startswith("- Draft pull requests use fully qualified")]
+    old = lines[index].rstrip()
+    rule = ("- Keep draft and commit references non-closing. Follow the installed GitHub flow for "
+            "verified single-repository closing references, authorized merges and issue repairs.")
+    lines[index] = rule + "\n"
+    return "".join(lines), {f"{TRACKER}:{index + 1}": {
+        "original": old, "target": TRACKER, "excerpt": rule,
+        "reason": "Use the installed delivery rules while retaining repository identity and local restrictions.",
+    }}
+
+
+def migration_draft(scratch, repository):
+    contract = (repository / CONTRACT).read_text().splitlines()
+    structural = {"# Project Contract", "## Verification", "- Status: complete", "## Knowledge",
+                  "## Work artifacts", "## Workspace", "## Delivery"}
+    kept = [line for line in contract if line.strip() and line not in structural]
+    start = "<!-- ai-workflow:agent-skills:start -->"
+    managed = start + (repository / "CLAUDE.md").read_text().split(start)[1]
+    old_check = "- Project checks: `tests/run.sh`"
+    new_check = "Run `tests/run.sh` for focused tests."
+    policy = scratch / f"{repository.name}-migration.md"
+    policy.write_text(managed + "\n## Project policy\n\n" + "\n".join(kept).replace(old_check, new_check) + "\n")
+    dispositions = {
+        f"{CONTRACT}:{index + 1}": {"original": line, "target": "AGENTS.md",
+                                   "excerpt": new_check if line == old_check else line,
+                                   "reason": "Preserve the existing instruction in reviewed policy."}
+        for index, line in enumerate(contract) if line in kept
+    }
+    updated, tracker_review = tracker_draft(repository)
+    tracker = scratch / f"{repository.name}-tracker.md"
+    tracker.write_text(updated)
+    review = write_json(scratch / f"{repository.name}-migration-review.json", {**dispositions, **tracker_review})
+    return {"trackerFile": str(tracker), "agentsFile": str(policy), "reviewFile": str(review),
+            "dependencyReview": "Complete isolated fixture checkpoint and worker inventory"}
 
 
 def exercise(f):
@@ -304,36 +347,29 @@ except workflow.InstallationError as error:
     assert not (native / CONTRACT).exists() and not f.policy(native)["legacyContract"]
     assert "verified" in f.command("make", "verify", cwd=native)
     f.mark("native AGENTS-only Setup and actual complete verification")
-    for repository in (native, legacy):
+    # Isolate the Contract preflight from the earlier tracker validation.
+    contract_only = scratch / "contract-only"
+    f.setup(contract_only, contract_only.name, old_source / "skills", legacy=True)
+    (contract_only / TRACKER).write_text(tracker_draft(contract_only)[0])
+    for repository in (native, contract_only):
         for controller, resolver in [("ai-workflow", "ai-workflow/scripts/resolve_feature.py"),
                                      ("fast-workflow", "fast-workflow/scripts/resolve_fast.py")]:
+            if repository == contract_only:
+                assert "obsolete generated conventions" in f.cli(live / resolver, legacy, success=False)
             selection = write_json(scratch / "selection.json", f.json(live / resolver, repository))
             result = f.cli(live / WORKFLOW / "run_version.py", "preflight", "--controller", controller,
                            "--selection", selection, success=repository == native)
             assert json.loads(result)["ready"] == (repository == native)
+    assert f.snapshot(legacy) == before
     f.mark("actual Full/Fast project resolvers and preflight accept native and block legacy")
 
     contract = legacy / CONTRACT
     original = {name: (legacy / name).read_bytes() if (legacy / name).exists() else None
                 for name in ["AGENTS.md", CONTRACT, "CLAUDE.md", "docs/agents/issue-tracker.md", "docs/agents/domain.md"]}
-    lines = contract.read_text().splitlines()
-    structure = {"# Project Contract", "## Verification", "- Status: complete", "## Knowledge",
-                 "## Work artifacts", "## Workspace", "## Delivery"}
-    kept = [line for line in lines if line.strip() and line not in structure]
-    start = "<!-- ai-workflow:agent-skills:start -->"
-    managed_block = start + (legacy / "CLAUDE.md").read_text().split(start)[1]
-    old_check, new_check = "- Project checks: `tests/run.sh`", "Run `tests/run.sh` for focused tests."
-    draft = scratch / "migration-agents.md"
-    draft.write_text(managed_block + "\n## Project policy\n\n" + "\n".join(kept).replace(old_check, new_check) + "\n")
-    review = write_json(scratch / "migration-review.json", {
-        f"{CONTRACT}:{index + 1}": {"original": line, "target": "AGENTS.md",
-                                     "excerpt": new_check if line == old_check else line,
-                                     "reason": "Preserve the existing instruction in reviewed policy."}
-        for index, line in enumerate(lines) if line in kept
-    })
+    entry = migration_draft(scratch, legacy)
     migration = live / WORKFLOW / "project_migration.py"
-    migration_args = [legacy, "--agents-file", draft, "--review-file", review,
-                      "--dependency-review", "fixture complete isolated dependency inventory"]
+    migration_args = [legacy, "--agents-file", entry["agentsFile"], "--review-file", entry["reviewFile"],
+                      "--tracker-file", entry["trackerFile"], "--dependency-review", entry["dependencyReview"]]
     before = f.snapshot(legacy)
     assert "dependency" in f.cli(migration, *migration_args, success=False)
     assert f.snapshot(legacy) == before
@@ -395,6 +431,7 @@ except workflow.InstallationError as error:
     output = f.cli(migration, *migration_args, "--apply", "--confirmed", "--plan-token", token)
     backup = Path(re.search(r"Completed migration backup retained: (.+)", output)[1].strip())
     assert not contract.exists() and backup.is_dir() and not f.policy(legacy)["legacyContract"]
+    assert (legacy / TRACKER).read_bytes() == Path(entry["trackerFile"]).read_bytes()
     assert "verified" in f.command("make", "verify", cwd=legacy)
     f.mark("forward migration preserves policy in AGENTS, retains backup and verifies")
 
@@ -448,16 +485,19 @@ def exercise_home(f):
     scratch, home = f.scratch, f.home
     candidate_skills = scratch / "candidate/skills"
     legacy_skills = scratch / "actual-old/skills"
+    # v0.3.0 accepts both native Homes and services with pre-upgrade trackers.
+    f.archive(ROUTE_REF, scratch / "route-source")
+    route_skills = scratch / "route-source/skills"
     service_a, service_b = scratch / "service-a", scratch / "service-b"
     compatible, project, root = scratch / "compatible", scratch / "project-home", scratch / "root-home"
     denied, unselected = scratch / "absent-denied", scratch / "absent-unselected"
     f.setup(service_a, service_a.name, legacy_skills, legacy=True)
     f.setup(service_b, service_b.name, legacy_skills, legacy=True)
-    f.setup(compatible, compatible.name, candidate_skills)
-    f.setup(project, project.name, candidate_skills, pointers=(
+    f.setup(compatible, compatible.name, route_skills)
+    f.setup(project, project.name, route_skills, pointers=(
         ("first", service_a), ("second", service_b), ("compatible", compatible),
         ("denied", denied), ("unselected", unselected)))
-    f.setup(root, root.name, candidate_skills, pointers=(("project", project),))
+    f.setup(root, root.name, route_skills, pointers=(("project", project),))
     # Only the deterministic permission profile generation capability is
     # simulated through --version. No Codex command sandbox or user config is used.
     bin_dir = scratch / "profile-capability-bin"
@@ -469,7 +509,9 @@ def exercise_home(f):
     (home / "config.toml").write_text("".join(
         f"[projects.{json.dumps(str(repository))}]\ntrust_level = \"trusted\"\n"
         for repository in (root, project)))
-    permission_script = candidate_skills / "setup-home-repo-permissions/scripts/setup_permissions.py"
+    # These routes were authorized before the upgrade, while the old
+    # tracker was still valid. The candidate must honor those grants.
+    permission_script = route_skills / "setup-home-repo-permissions/scripts/setup_permissions.py"
 
     def permissions(repository, *options):
         preview = f.json(permission_script, repository, *options)
@@ -493,27 +535,8 @@ def exercise_home(f):
     assert not declarations["repositories"] and len(declarations["declaredChildren"]) == 1
     assert declarations["declaredChildren"][0]["selector"] == "project"
 
-    def draft(repository):
-        contract = (repository / CONTRACT).read_text().splitlines()
-        structural = {"# Project Contract", "## Verification", "- Status: complete", "## Knowledge",
-                      "## Work artifacts", "## Workspace", "## Delivery"}
-        kept = [line for line in contract if line.strip() and line not in structural]
-        start = "<!-- ai-workflow:agent-skills:start -->"
-        managed = start + (repository / "CLAUDE.md").read_text().split(start)[1]
-        old_check = "- Project checks: `tests/run.sh`"
-        new_check = "Run `tests/run.sh` for focused tests."
-        policy = scratch / f"{repository.name}-migration.md"
-        policy.write_text(managed + "\n## Project policy\n\n" + "\n".join(kept).replace(old_check, new_check) + "\n")
-        review = write_json(scratch / f"{repository.name}-migration-review.json", {
-            f"{CONTRACT}:{index + 1}": {"original": line, "target": "AGENTS.md",
-                                       "excerpt": new_check if line == old_check else line,
-                                       "reason": "Preserve the existing instruction in reviewed policy."}
-            for index, line in enumerate(contract) if line in kept
-        })
-        return {"agentsFile": str(policy), "reviewFile": str(review),
-                "dependencyReview": "Complete isolated fixture checkpoint and worker inventory"}
-
-    entries = {"project/first": draft(service_a), "project/second": draft(service_b),
+    entries = {"project/first": migration_draft(scratch, service_a),
+               "project/second": migration_draft(scratch, service_b),
                "project/compatible": {}, "project/denied": {}}
     selection = write_json(scratch / "home-selection.json", entries)
     def rows(report):
