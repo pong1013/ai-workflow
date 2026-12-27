@@ -18,7 +18,15 @@ Verify the full JSON on read-back. Record each success, failure, plan identity a
 
 ## Actions and Resume
 
-Deploy the reviewed `.github/workflows/issue-repair.yml` and `skills/ai-workflow/scripts/issue_repair.py` together at the same paths on each participating repository’s default branch through its approved update PR. Include both file hashes in the downstream preview. Existing compatible installations need no change. Do not replace custom files without explicit review. The Actions job runs the trusted base revision only, with the grant from repository variables. Its default token repairs only same-repository issues. For private peers or foreign trackers use the authenticated Resume path below. Never expose broad organization credentials to PR code.
+Deploy the reviewed `.github/workflows/issue-repair.yml` and `skills/ai-workflow/scripts/issue_repair.py` together at the same paths on each participating repository’s default branch through its approved update PR. Include both file hashes in the downstream preview. Existing compatible installations need no change. Do not replace custom files without explicit review. The automatic Actions job runs the trusted base revision only, with the grant from repository variables. Its default token repairs only same-repository issues. For private peers or foreign trackers use the authenticated Resume path below. Never expose broad organization credentials to PR code.
+
+A first deployment can lack the workflow or helper at the pre-merge base. If the automatic job never started or the base lacked the helper, verify the reviewed files on the default branch, then run **Audit merged issue scope** from that branch with the merged PR number. For example, with the verified repository and default branch in shell variables, run:
+
+```bash
+gh workflow run issue-repair.yml --repo "$repo" --ref "$default_branch" -f pr=92
+```
+
+Check the `audit-only` job log for the expected PR and each local qualified reference. A skipped job is not evidence of a successful audit. This dispatch has read-only permissions, ignores repair grants and cannot close issues. Compare its report against the approved scope and use Resume below for any authorized repairs.
 
 When a merge is observed, including on Resume after a manual delivery, check `read-tracker` for the authorized routes, read each PR by number even if its branch was deleted, and independently verify live heads, targets, identities, merged changes and current authority. Keep audit history even for delivered Runs. Do not resume cancelled Runs. For each merged PR, use:
 

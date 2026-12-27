@@ -77,6 +77,12 @@ class ChangesetAcceptance(unittest.TestCase):
         }
         return files, self.git("status", "--porcelain"), self.git("show-ref"), self.git("remote", "-v")
 
+    def test_product_drafting_precedes_integrated_review(self):
+        controller = (ROOT / "skills/ai-workflow/SKILL.md").read_text()
+        draft = controller.index("(references/release-management.md)")
+        self.assertLess(draft, controller.index("enter `configuration-reconciliation`"))
+        self.assertIn("scripts/changeset_release.py", controller[:draft + 500])
+
     def test_preview_recommends_minor_without_writing_or_releasing(self):
         self.reviewed_draft()
         before = self.snapshot()
