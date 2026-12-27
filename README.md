@@ -313,7 +313,7 @@ Configuration reconciliation validates action-level provenance against the live 
 - **Specification Gate:** approves and publishes one exact GitHub parent issue.
 - **Ticket Breakdown Gate:** approves and publishes the exact ticket set and blocker graph.
 - **Exception Gate:** resolves new consequential decisions, conflicts, missing capability, unsafe state, or a loop with no new evidence.
-- **Delivery Gate:** after complete feature verification, review and combined integration acceptance against all pinned repository revisions, separately authorizes each changed repository’s displayed final push and creation of a ready-for-review PR. Approval enters `delivery-approved`; completion requires every changed repository’s verified final effects and all no-change scopes’ pinned evidence. A fully no-change feature completes without a pull request.
+- **Delivery Gate:** after complete feature verification, review and combined integration acceptance against all pinned repository revisions, including separate Implementation and Quality Agent passes on every original requirement, separately authorizes each changed repository’s displayed final push and creation of a ready-for-review PR. Approval enters `delivery-approved`; completion requires every changed repository’s verified final effects and all no-change scopes’ pinned evidence. A fully no-change feature completes without a pull request.
 
 All tickets stay local until Delivery. On Resume, any legacy draft requires verified identity and explicit final approval for update and ready. The controller records each remote effect and observes live GitHub state before retrying an uncertain action. See the [delivery procedure](skills/ai-workflow/references/delivery.md#local-ticket-delivery).
 

@@ -603,3 +603,7 @@ to publish a production release.
 ## Reuse complete verification within a Run
 
 Instrument the complete command with an external counter. Verify once, restart the controller, Resume the same Run and reach handoff with unchanged inputs. Expect one execution and an explicit reference to the original evidence. Add only a Changeset note and expect a disposable preview without another complete execution. Fail the preview and require acceptance to stop. Independently vary a dependency, test, command, environment, scope or Run identity, remove the original evidence, or request formal Release. Each case requires fresh verification. Confirm the original ledger and independent gates survive every decision.
+
+## Independent feature acceptance by requirement
+
+After all tickets integrate, supply two original requirements and pinned backend and frontend checks. Have separate Implementation and Quality Agents assess each requirement independently. Withhold every Delivery Gate when either agent omits or fails one requirement, the same actor provides both reports, or an accepted revision or check changes. Repair and obtain two fresh passing reports on the same candidate. Expect Delivery to become available. Replace one report after approval and verify Resume blocks further writes until approval is renewed. Check an entirely unchanged feature also needs both reports before completion.

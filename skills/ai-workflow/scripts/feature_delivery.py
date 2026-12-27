@@ -102,6 +102,33 @@ def verify_shared_issue_scopes(scopes: dict) -> None:
                     raise DeliveryError("inconsistent required scope for the same issue")
                 known[key] = set(required)
 
+
+def verify_acceptance(candidate: dict, acceptance: dict) -> None:
+    requirements = candidate["requirements"]
+    if (not isinstance(requirements, list) or not requirements
+            or any(not isinstance(item, str) or not item.strip() for item in requirements)
+            or len(set(requirements)) != len(requirements)):
+        raise DeliveryError("invalid approved requirements")
+    if not isinstance(acceptance, dict) or set(acceptance) != {"implementation", "quality"}:
+        raise DeliveryError("both requirement acceptance reports are required")
+    expected = digest(candidate)
+    agents = set()
+    for role, report in acceptance.items():
+        agent = required_text(report, "agent").strip().casefold()
+        if agent in agents:
+            raise DeliveryError("requirement acceptance agents must be independent")
+        agents.add(agent)
+        if report.get("candidateHash") != expected:
+            raise DeliveryError(f"{role} accepted a different candidate")
+        results = report.get("results")
+        if not isinstance(results, list) or len(results) != len(requirements):
+            raise DeliveryError(f"incomplete {role} acceptance")
+        for requirement, result in zip(requirements, results):
+            if result.get("requirement") != requirement or result.get("outcome") != "pass":
+                raise DeliveryError(f"{role} has not passed every approved requirement")
+            required_text(result, "evidence")
+
+
 def evaluate(instance: dict) -> dict:
     selected = instance["selectedRepositories"]
     if (not isinstance(selected, list) or not selected
@@ -131,11 +158,15 @@ def evaluate(instance: dict) -> dict:
             raise DeliveryError("integration check has not passed")
         required_text(check, "command")
         required_text(check, "evidence")
-    integration_hash = digest({
+    candidate = {
         "repositories": [snapshots[name] for name in sorted(snapshots)],
         "checks": checks,
         "independentReview": True,
-    })
+        "requirements": instance["requirements"],
+    }
+    acceptance = instance["acceptance"]
+    verify_acceptance(candidate, acceptance)
+    integration_hash = digest({"candidate": candidate, "acceptance": acceptance})
     results = {}
     for name in sorted(scopes):
         scope = scopes[name]

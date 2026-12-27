@@ -54,7 +54,8 @@ def repository_scope(name, *, changed=True):
 def instance():
     repositories = [repository_scope("example/backend"),
                     repository_scope("example/frontend")]
-    return {
+    data = {
+        "requirements": ["Accept valid tokens", "Reject expired tokens"],
         "selectedRepositories": [x["repository"] for x in repositories],
         "repositories": repositories,
         "integration": {
@@ -64,6 +65,28 @@ def instance():
                         "outcome": "pass", "evidence": "integration-output"}],
             "independentReview": True,
         },
+    }
+    accept(data)
+    return data
+
+
+def accept(data):
+    fields = ("repository", "tip", "diffHash", "verificationEvidence",
+              "changed", "standardsReview", "specReview")
+    candidate = {
+        "requirements": data["requirements"],
+        "repositories": [{k: scope[k] for k in fields}
+                         for scope in sorted(data["repositories"], key=lambda x: x["repository"])],
+        "checks": data["integration"]["checks"],
+        "independentReview": True,
+    }
+    candidate_hash = hash_text(json.dumps(candidate, sort_keys=True, separators=(",", ":")))
+    data["acceptance"] = {
+        role: {"agent": agent, "candidateHash": candidate_hash,
+               "results": [{"requirement": requirement, "outcome": "pass",
+                            "evidence": f"{agent} report {index}"}
+                           for index, requirement in enumerate(data["requirements"])]}
+        for role, agent in (("implementation", "alice"), ("quality", "bob"))
     }
 
 
@@ -152,6 +175,60 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         # The frontend's independent evidence still proves the shared obligation,
         # even though its plan is invalid. No backend action should be available.
         self.invoke(data, valid=False)
+
+    def test_missing_independent_requirement_acceptance_blocks_delivery(self):
+        data = instance()
+        data.pop("acceptance", None)
+        self.invoke(data, valid=False)
+
+    def test_both_agents_must_pass_each_original_requirement_independently(self):
+        for role in ("implementation", "quality"):
+            for change in ("absent", "same-agent", "blank", "omitted", "duplicate",
+                           "wrong", "failed", "no-evidence", "stale"):
+                with self.subTest(role=role, change=change):
+                    data = instance()
+                    reports = data["acceptance"]
+                    report = reports[role]
+                    results = report["results"]
+                    if change == "absent":
+                        del reports[role]
+                    elif change == "same-agent":
+                        reports["quality"]["agent"] = " Alice "
+                    elif change == "blank":
+                        report["agent"] = " "
+                    elif change == "omitted":
+                        results.pop()
+                    elif change == "duplicate":
+                        results.append(results[0].copy())
+                    elif change == "wrong":
+                        results[1]["requirement"] = "Unapproved"
+                    elif change == "failed":
+                        results[1]["outcome"] = "fail"
+                    elif change == "no-evidence":
+                        results[0]["evidence"] = ""
+                    else:
+                        report["candidateHash"] = hash_text("old candidate")
+                    self.invoke(data, valid=False)
+
+    def test_requirements_and_both_reports_are_pinned_to_integration(self):
+        for invalid in ([], [" "], ["A", "A"], [None]):
+            data = instance()
+            data["requirements"] = invalid
+            accept(data)
+            self.invoke(data, valid=False)
+        data = instance()
+        self.authorize(data, 0, 1)
+        data["requirements"][0] = "Different requirement"
+        self.invoke(data, valid=False)
+        data = instance()
+        data["repositories"].reverse()
+        accept(data)
+        before = self.authorize(data, 0, 1)
+        data["acceptance"]["quality"]["results"][0]["evidence"] = "fresh evidence"
+        result = self.invoke(data)
+        self.assertNotEqual(before, result["integrationHash"])
+        for action in result["repositories"].values():
+            self.assertEqual(action["action"], "exception")
 
     def test_outstanding_ticket_in_one_repository_blocks_all_delivery(self):
         data = instance()
@@ -253,6 +330,8 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         data = instance()
         digest = self.authorize(data, 0, 1)
         data["integration"]["checks"][0]["evidence"] = "new-output"
+        self.invoke(data, valid=False)
+        accept(data)
         result = self.invoke(data)
         self.assertNotEqual(result["integrationHash"], digest)
         self.assertFalse(result["complete"])
@@ -266,6 +345,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         data["integration"]["revisions"][1].update(
             {field: frontend[field] for field in ("tip", "diffHash", "verificationEvidence")}
         )
+        accept(data)
         self.authorize(data, 0)
         ready(data["repositories"][0])
         self.assertTrue(self.invoke(data)["complete"])
@@ -296,6 +376,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
         self.assertEqual(model["featureDeliveryPolicy"], {
             "helper": "scripts/feature_delivery.py",
             "verification": "exact-all-selected-repository-revisions",
+            "acceptance": "independent-implementation-and-quality-per-requirement",
             "approval": "per-repository-plan-and-integration-hash",
             "recovery": "preserve-proven-effects-and-revalidate",
             "completion": "every-changed-ready-or-verified-no-change",
@@ -311,6 +392,9 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
 
         validate(model, True)
+        changed = copy.deepcopy(model)
+        del changed["featureDeliveryPolicy"]["acceptance"]
+        validate(changed, False)
         for event, gate in (("feature-review-passed", "feature-integration-verified"),
                             ("delivery-succeeded", "delivery-operations-succeeded"),
                             ("approve-next-repository-delivery", "delivery"),
@@ -338,6 +422,7 @@ class FeatureDeliveryAcceptance(unittest.TestCase):
             {k: x[k] for k in ("repository", "tip", "diffHash", "verificationEvidence")}
             for x in data["repositories"]
         ]
+        accept(data)
         self.assertTrue(self.invoke(data)["complete"])
 
 

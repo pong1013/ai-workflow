@@ -396,6 +396,7 @@ EXPECTED_PULL_REQUEST_POLICY = {
 EXPECTED_FEATURE_DELIVERY_POLICY = {
     "helper": "scripts/feature_delivery.py",
     "verification": "exact-all-selected-repository-revisions",
+    "acceptance": "independent-implementation-and-quality-per-requirement",
     "approval": "per-repository-plan-and-integration-hash",
     "recovery": "preserve-proven-effects-and-revalidate",
     "completion": "every-changed-ready-or-verified-no-change",
