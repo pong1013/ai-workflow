@@ -19,6 +19,8 @@ DOMAINS = {
     "skills/ai-workflow/scripts/release_discovery.py": {"lifecycle", "release"},
     ".github/workflows/": {"release"},
     "scripts/publish_release.py": {"release"},
+    "scripts/watch_macos.py": {"release"},
+    "scripts/reuse_pr_verify.py": {"release"},
     "scripts/release_readiness.py": {"release"},
     "scripts/changeset_release.py": {"release"},
     "scripts/prepare_release_pr.py": {"release"},
@@ -106,10 +108,10 @@ def report(candidate, base, affected):
         "## Release readiness",
         f"Candidate `{candidate}`",
         f"Previous stable commit `{base or 'none'}`",
-        "Required automated checks: release provenance, metadata, make verify, official Skill and repository Plugin validation, "
-        "packaging, installation, update and rollback.",
+        "Required automated checks: release provenance, metadata, main Verify on the exact release SHA, "
+        "official Skill and repository Plugin validation, packaging, installation, update and rollback.",
         "Required external records: " + ", ".join(sorted(ALWAYS | affected)),
         "Unchanged since stable: " + (", ".join(sorted(LIVE - affected)) or "none"),
-        "Hosted Ubuntu and macOS required by default. Review platform exceptions explicitly.",
+        "Main Verify requires Ubuntu and records a macOS pass or an automatic three-minute queue skip.",
         "This preview is not approval. Recompute on the human merge commit.",
     ])

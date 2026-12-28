@@ -14,11 +14,12 @@ concurrency:
 
 jobs:
   verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    name: verify (ubuntu-latest)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -42,6 +43,16 @@ jobs:
           if [[ "$(python3 -B scripts/ci_scope.py "$BASE" "$GITHUB_SHA")" == preview ]]; then
             echo "mode=preview" >> "$GITHUB_OUTPUT"
           fi
+      - name: Look up prior PR verification
+        id: prior
+        if: github.event_name == 'push' && github.repository == 'pong1013/ai-workflow'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python3 -B scripts/reuse_pr_verify.py
+      - name: Accept verified PR Ubuntu result
+        if: steps.prior.outputs.reused == 'true'
+        run: echo 'The merged tree already passed Ubuntu make verify in its PR.'
       - if: steps.scope.outputs.mode == 'preview'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -51,10 +62,51 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run release:prepare
-      - if: steps.scope.outputs.mode != 'preview'
+      - if: steps.scope.outputs.mode != 'preview' && steps.prior.outputs.reused != 'true'
         run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
-      - if: steps.scope.outputs.mode != 'preview'
+      - if: steps.scope.outputs.mode != 'preview' && steps.prior.outputs.reused != 'true'
         run: make verify
       - name: Exercise upgrade and rollback before the Release PR merges
         if: github.event_name == 'pull_request' && github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository
         run: python3 -B evals/workflow_lifecycle_e2e.py --candidate-ref HEAD
+      - name: Record verified PR tree
+        id: pr-tree
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && steps.scope.outputs.mode != 'preview'
+        continue-on-error: true
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD^1)" = "$PR_BASE"
+          tree=$(git rev-parse 'HEAD^{tree}')
+          name="ubuntu-verify-pr-$PR_NUMBER-base-$PR_BASE-tree-$tree-attempt-$GITHUB_RUN_ATTEMPT"
+          printf '%s\n' "$name" > "$RUNNER_TEMP/verified-pr-tree.txt"
+          printf 'name=%s\n' "$name" >> "$GITHUB_OUTPUT"
+      - name: Publish verified PR tree
+        if: steps.pr-tree.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.pr-tree.outputs.name }}
+          path: ${{ runner.temp }}/verified-pr-tree.txt
+          if-no-files-found: error
+
+  watch-macos:
+    name: Verify macOS result
+    if: github.event_name == 'push' && github.repository == 'pong1013/ai-workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Wait for macOS or cancel its unassigned run
+        run: python3 -B scripts/watch_macos.py
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

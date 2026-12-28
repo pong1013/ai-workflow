@@ -33,16 +33,18 @@ def require(condition: bool, message: str) -> None:
         raise DraftError(message)
 
 
-def api(path: str, *, payload: dict | None = None, missing: bool = False):
+def api(path: str, *, payload: dict | None = None, missing: bool = False, method: str | None = None):
     request = Request(API + path, data=json.dumps(payload).encode() if payload is not None else None,
+                      method=method,
                       headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}",
                                "Accept": "application/vnd.github+json", "Content-Type": "application/json",
                                "X-GitHub-Api-Version": "2022-11-28"})
     try:
         with build_opener(NoRedirect()).open(request, timeout=30) as response:
-            return json.load(response)
+            body = response.read()
+            return json.loads(body) if body else None
     except HTTPError as error:
-        if missing and error.code == 404 and payload is None:
+        if missing and error.code == 404 and request.get_method() == "GET":
             return None
         raise DraftError(f"GitHub API request failed ({error.code}) for {path}") from None
 
@@ -146,7 +148,7 @@ def check_capacity(job_id: int, commit: str) -> None:
     job = api(f"/actions/jobs/{job_id}")
     require(job["head_sha"] == commit and job["name"] == "verify (macos-latest)"
             and job["conclusion"] in {"cancelled", "failure"} and job["steps"] == []
-            and not job.get("runner_name"), "macOS failure was not an unallocated runner")
+            and not job.get("runner_id") and not job.get("runner_name"), "macOS failure was not an unallocated runner")
     run = api(f"/actions/runs/{job['run_id']}")
     require(run["path"] == ".github/workflows/verify.yml" and run["event"] == "push"
             and run["head_branch"] == "main" and run["head_sha"] == commit,
@@ -154,6 +156,61 @@ def check_capacity(job_id: int, commit: str) -> None:
     annotations = api(f"/check-runs/{job_id}/annotations")
     require(any("job was not acquired by Runner of type hosted" in a["message"]
                 for a in annotations), "missing hosted capacity evidence")
+
+
+def main_push_run(workflow: str, commit: str) -> dict | None:
+    path = f"/actions/workflows/{workflow}/runs?branch=main&event=push&head_sha={commit}&per_page=2"
+    result = api(path, missing=True)
+    if result is None or (result["total_count"] == 0 and not result["workflow_runs"]):
+        return None
+    require(result["total_count"] == len(result["workflow_runs"]) == 1,
+            f"expected one {workflow} run for main at {commit}")
+    run = result["workflow_runs"][0]
+    require(run["path"] == f".github/workflows/{workflow}" and run["event"] == "push" and
+            run["head_branch"] == "main" and run["head_sha"] == commit and
+            run["repository"]["full_name"] == run["head_repository"]["full_name"] == REPOSITORY,
+            f"unexpected {workflow} run identity")
+    return run
+
+
+def attempt_jobs(run: dict) -> list[dict]:
+    run_id = positive_id(run["id"])
+    attempt = positive_id(run["run_attempt"])
+    result = api(f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    jobs = result["jobs"]
+    require(result["total_count"] == len(jobs) and all(
+        job["run_id"] == run_id and job["run_attempt"] == attempt and job["head_sha"] == run["head_sha"]
+        for job in jobs), "incomplete or mismatched workflow jobs")
+    return jobs
+
+
+def require_main_verification(commit: str, local_mac: bool) -> None:
+    run = main_push_run("verify.yml", commit)
+    require(run is not None and run["status"] == "completed", "wait for Verify on the release main commit")
+    run_id = positive_id(run["id"])
+    result = api(f"/actions/runs/{run_id}/jobs?filter=all&per_page=100")
+    require(result["total_count"] == len(result["jobs"]), "incomplete Main CI results")
+    jobs = {}
+    # A partial re-run only replaces the restarted jobs.
+    for job in sorted(result["jobs"], key=lambda job: positive_id(job["run_attempt"])):
+        require(job["run_id"] == run_id and job["head_sha"] == commit, "mismatched Main CI result")
+        jobs[job["name"]] = job
+    ubuntu = jobs.get("verify (ubuntu-latest)", {})
+    require(ubuntu.get("conclusion") == "success" and any(
+        step["name"] in {"Run make verify", "Accept verified PR Ubuntu result"} and step["conclusion"] == "success"
+        for step in ubuntu.get("steps", [])
+    ), "main Verify must record a passing Ubuntu result for the release commit")
+    mac_watch = jobs.get("Verify macOS result")
+    if mac_watch is not None:
+        require(run["conclusion"] == "success" and mac_watch["conclusion"] == "success",
+                "the macOS test or its three-minute queue check must pass on the release main commit")
+    else:
+        # Previously merged release candidates used the Ubuntu/macOS matrix.
+        mac = jobs.get("verify (macos-latest)", {})
+        if mac.get("conclusion") != "success":
+            require(local_mac and mac, "macOS Verify requires a pass or reviewed runner capacity evidence")
+            check_capacity(positive_id(mac["id"]), commit)
+    print(f"Reused main Verify run {run['id']} for {commit}")
 
 
 def verify_evidence(root: Path, pr: dict, comment_id: int) -> tuple[str, bool]:
@@ -174,7 +231,7 @@ def verify_evidence(root: Path, pr: dict, comment_id: int) -> tuple[str, bool]:
     return hashlib.sha256(body.encode()).hexdigest(), "macos" in records
 
 
-def authorize(root: Path) -> tuple[str, str, bool]:
+def authorize(root: Path) -> tuple[str, str]:
     product_metadata(root)
     number, comment_id = event_ids()
     pr = approved_pr(number)
@@ -186,7 +243,8 @@ def authorize(root: Path) -> tuple[str, str, bool]:
     git(root, "merge-base", "--is-ancestor", candidate, main)
     verify_merge_files(root, pr)
     evidence_hash, local_mac = verify_evidence(root, pr, comment_id)
-    return candidate, evidence_hash, local_mac
+    require_main_verification(candidate, local_mac)
+    return candidate, evidence_hash
 
 
 def release_metadata(root: Path, commit: str) -> tuple[str, str]:
@@ -247,10 +305,9 @@ def checked_release(tag: str, notes: str) -> dict | None:
 
 
 def publish(root: Path) -> dict:
-    commit, evidence_hash, local_mac = authorize(root)
+    commit, evidence_hash = authorize(root)
     require(os.environ.get("VERIFIED_RELEASE_COMMIT") == commit and
-            os.environ.get("VERIFIED_EVIDENCE_HASH") == evidence_hash and
-            os.environ.get("VERIFIED_MAC_MODE") == ("local" if local_mac else "hosted"),
+            os.environ.get("VERIFIED_EVIDENCE_HASH") == evidence_hash,
             "verified candidate or gate evidence changed before publication")
     tag, notes = release_metadata(root, commit)
     existing_tag = tag_commit(tag)
@@ -302,9 +359,8 @@ def main() -> None:
             base = previous_stable(root, candidate)
             print(readiness.report(candidate, base, readiness.impact(root, base, candidate)))
         elif args.operation == "authorize":
-            commit, evidence_hash, local_mac = authorize(root)
+            commit, evidence_hash = authorize(root)
             with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-                output.write("mac_mode=" + ("local" if local_mac else "hosted") + "\n")
                 output.write(f"commit={commit}\nevidence_hash={evidence_hash}\n")
             print(f"Authorized release verification for {commit}")
         else:

@@ -35,7 +35,6 @@ jobs:
     outputs:
       commit: ${{ steps.candidate.outputs.commit }}
       evidence_hash: ${{ steps.candidate.outputs.evidence_hash }}
-      mac_mode: ${{ steps.candidate.outputs.mac_mode }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -52,10 +51,7 @@ jobs:
 
   verify:
     needs: authorize
-    strategy:
-      matrix:
-        os: ${{ fromJSON(needs.authorize.outputs.mac_mode == 'local' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -69,7 +65,6 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: python3 -m pip install --require-hashes --requirement requirements-dev.txt
       - name: Validate all Skills against the pinned OpenAI validator
-        if: runner.os == 'Linux'
         run: |
           validator="$RUNNER_TEMP/quick_validate.py"
           curl --fail --silent --show-error --retry 3 -o "$validator" \
@@ -78,9 +73,7 @@ jobs:
           for skill in skills/*; do
             python3 -B "$validator" "$skill"
           done
-      - run: make verify
       - name: Check staging, upgrades and rollback
-        if: runner.os == 'Linux'
         run: |
           bash evals/run-local.sh
           python3 -B evals/workflow_lifecycle_e2e.py --candidate-ref HEAD
@@ -114,5 +107,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERIFIED_RELEASE_COMMIT: ${{ needs.authorize.outputs.commit }}
-          VERIFIED_MAC_MODE: ${{ needs.authorize.outputs.mac_mode }}
           VERIFIED_EVIDENCE_HASH: ${{ needs.authorize.outputs.evidence_hash }}
