@@ -49,7 +49,10 @@ class HomeInventory(unittest.TestCase):
         self.grant(home, "--include-route", "project/api")
         report = self.inventory(home)
         rows = {row["selector"]: row for row in report["repositories"]}
-        self.assertEqual(set(rows), {"project", "project/api"})
+        self.assertEqual(set(rows), {".", "project", "project/api"})
+        self.assertEqual(rows["."]["readPermission"]["route"], [])
+        self.assertIsNone(rows["."]["permissionLevel"])
+        self.assertIn(".", report["groups"]["needs-migration"])
         self.assertIn(".agents/project-contract.md", rows["project"]["differences"])
         self.assertEqual(rows["project/api"]["differences"], [str(ACTION), str(REPAIR)])
         self.assertEqual(report["groups"]["permission"], ["project"])
@@ -68,7 +71,7 @@ class HomeInventory(unittest.TestCase):
         child.rename(self.folder / "unavailable")
         report = self.inventory(home)
         self.assertEqual(report["groups"]["permission"], ["api", "blocked"])
-        self.assertTrue(all("root" not in row for row in report["repositories"]))
+        self.assertTrue(all("root" not in row for row in report["repositories"] if row["selector"] != "."))
         self.cli(HELPER, home, "--inventory", "--apply", accepted=False)
 
     def test_group_unsafe_and_missing_routes_without_hiding_valid_sibling(self):
@@ -85,7 +88,7 @@ class HomeInventory(unittest.TestCase):
         report = self.inventory(home)
         self.assertEqual(report["groups"]["conflict"], ["api"])
         self.assertEqual(report["groups"]["unknown"], ["web"])
-        self.assertEqual(report["groups"]["needs-migration"], ["valid"])
+        self.assertEqual(report["groups"]["needs-migration"], [".", "valid"])
 
     def test_inventory_flags_checkout_symlink_for_explicit_review(self):
         target = self.configure("target", native_policy=True)
@@ -94,7 +97,7 @@ class HomeInventory(unittest.TestCase):
         self.grant(home, "--permission", "api", "Full")
         report = self.inventory(home)
         self.assertEqual(report["groups"]["conflict"], ["api"])
-        self.assertNotIn("sourceHashes", report["repositories"][0])
+        self.assertNotIn("sourceHashes", next(r for r in report["repositories"] if r["selector"] == "api"))
 
     def test_cycle_is_reported_without_visiting_launch_again(self):
         project = self.configure("project", "--home-project", "back", "../root", "example/root")

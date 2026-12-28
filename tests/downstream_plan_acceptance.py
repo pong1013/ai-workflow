@@ -42,7 +42,10 @@ class BatchPlan(unittest.TestCase):
         self.product.activate("--apply", "--plan-hash", self.product.activate()["planHash"])
         fixtures.MultiRepositoryAcceptance.profile_for_guard(self)
         self.api = self.configure("api", native_policy=True)
-        self.launch = self.configure("root", "--home-project", "api", "../api", "example/api")
+        self.launch = self.configure("root", "--home-project", "api", "../api", "example/api", native_policy=True)
+        for path in (ACTION, REPAIR):
+            (self.launch / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, self.launch / path)
         self.grant(self.launch, "--permission", "api", "Full")
         self.selection = {"api": dict(branch="update/workflow", base="main", method="squash",
                                       dependencyReview="reviewed linked checkouts and Home")}
@@ -123,7 +126,10 @@ class BatchPlan(unittest.TestCase):
 
     def test_legacy_contract_requires_reviewed_drafts_and_preserves_rules(self):
         self.api = self.configure("legacy")
-        self.launch = self.configure("other", "--home-project", "api", "../legacy", "example/legacy")
+        self.launch = self.configure("other", "--home-project", "api", "../legacy", "example/legacy", native_policy=True)
+        for path in (ACTION, REPAIR):
+            (self.launch / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, self.launch / path)
         self.grant(self.launch, "--permission", "api", "Full")
         (self.api / "Makefile").write_text("verify:\n\t@true\n")
         self.commit(self.api)
@@ -156,7 +162,7 @@ class BatchPlan(unittest.TestCase):
         result = self.preview()
         self.assertEqual(result["action"], "no-pr")
         self.assertIsNone(result["planHash"])
-        self.assertEqual(result["groups"]["compatible"], ["api"])
+        self.assertEqual(result["groups"]["compatible"], [".", "api"])
         (self.product.source / ACTION).write_text("changed after release")
         self.preview(valid=False)
 

@@ -276,13 +276,23 @@ def inventory(root: Path) -> dict:
             error_report(row, error)
             if isinstance(error, PermissionBlocked) and row["status"] == "conflict" and not error.evidence.get("route"):
                 row["status"] = "unknown"
+    # The launch checkout is self-managed, never a child grant. Keep it
+    # separate from traversal so a back edge still fails as a cycle.
+    local = dict(source, selector=".", permissionLevel=None)
+    try:
+        route = authorized(root, source, ".", "read")
+        local.update(readPermission=route)
+        local.update(inventory_row(route))
+    except (SetupError, OSError, ValueError, RuntimeError) as error:
+        error_report(local, error)
+    rows.insert(0, local)
     conflicts = {row["selector"] for row in rows if row["status"] == "conflict"}
     groups = {key: [] for key in ("compatible", "needs-migration", "permission", "conflict", "unknown")}
     for row in rows:
         if any(row["selector"].startswith(parent + "/") for parent in conflicts):
             row.update(status="conflict", reason="ambiguous or conflicting ancestor")
         status = row["status"]
-        if status == "denied" or (status == "needs-migration" and row["permissionLevel"] != "Full"):
+        if status == "denied" or (status == "needs-migration" and row is not local and row["permissionLevel"] != "Full"):
             status = "permission"
         groups[status].append(row["selector"])
     return {"launch": source, "repositories": rows, "groups": groups}

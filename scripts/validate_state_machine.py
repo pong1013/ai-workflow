@@ -1622,7 +1622,7 @@ def main() -> None:
     inventory_helper = "scripts/home_migration.py"
     if model.get("downstreamInventoryPolicy") != {
         "helper": inventory_helper, "argument": "--inventory", "trigger": "activation-verified",
-        "scope": "registered-authorized-descendants", "readOnly": True,
+        "scope": "launch-home-and-registered-authorized-descendants", "readOnly": True,
     } or not (Path(__file__).resolve().parent.parent / "skills/ai-workflow" / inventory_helper).is_file():
         errors.append("missing or invalid downstream inventory policy")
     activation_helper = "scripts/product_activation.py"

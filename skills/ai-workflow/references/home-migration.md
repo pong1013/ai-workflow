@@ -16,7 +16,8 @@ python3 -B <verified-release>/skills/ai-workflow/scripts/home_migration.py <auth
 
 Use the registered launch Home and its existing route grants. Without a known
 authorized Home, report the inventory as pending. This mode never accepts
-migration, selection or approval arguments. It enumerates each declared direct
+migration, selection or approval arguments. It checks the launch Home itself once as `.` (Root Home or Project Home),
+then reports each declared direct
 child and expands readable Project Homes using their own decisions. Never
 search neighboring directories. Denied or locally unenrolled children are
 reported by selector without reading their contents. A blocked Home leaves its
@@ -44,7 +45,12 @@ migration flow below continues to require explicit selectors.
 
 ## Release batch preview
 
-After recursive inventory, prepare the selection for all eligible descendants
+After recursive inventory, prepare the selection for all eligible repositories,
+including `.` when the launch Home needs changes. Do not omit an unselected
+Home from the blocked report. A self-managed Home has no parent grant.
+Check its own live tool and network policy, actual workspace capabilities
+and repository approval rules for delivery and recovery. Keep the same
+batch approval requirement for the launch Home and eligible descendants
 in this same conversation. Skip the product repository. Use the complete clean
 release checkout verified by the controller. The registered
 [read-only planner](../scripts/downstream_plan.py) repeats publication and

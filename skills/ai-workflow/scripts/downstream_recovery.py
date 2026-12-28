@@ -7,7 +7,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from downstream_delivery import evaluate, atomic_write, check, content_hash, read_target, git
+from downstream_delivery import evaluate, atomic_write, guard_operation, content_hash, read_target, git
 from run_version import PINS, binding_for, repository_bindings, retained_package
 from workflow_version import json_bytes, locations, read_manifest, verify_live
 from downstream_plan import require, required_text, unique_keys
@@ -36,8 +36,7 @@ def restore(launch, row, step, write):
     if pending and not write:
         return dict(repository=name, action="restore", paths=[str(item[0]) for item in pending])
     if pending:
-        guard = check(Path(launch["root"]), key, "write", require_setup=False)
-        require(not guard["operationBlocked"] and guard["route"] == row["route"], "write denied")
+        guard_operation(launch, row, "write")
         for path, original, expected in pending:
             require(content_hash(read_target(root, path)) == expected, "modified during restoration")
             if original is None:
