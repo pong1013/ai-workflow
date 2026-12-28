@@ -165,7 +165,7 @@ record needs a reviewed HTTPS link to the candidate, commands, results and any
 limitations. A single report may cover several areas if individually traceable.
 The maintainer verifies artifact contents. The workflow validates the comment
 author, PR, candidate, baseline, structure and URLs, then rechecks the comment
-digest and selected runner mode before publishing.
+digest and main Verify result before publishing.
 
 | Area | Required observations |
 | --- | --- |
@@ -182,13 +182,20 @@ limitation use `{"status":"limited","reason":"<unobserved behavior and risk>","m
 For an unavailable official Plugin validator use the same fields with
 `"status":"unavailable"`. The repository validator must still pass.
 
-Ubuntu and macOS are both required by default. Only when GitHub failed to assign
-a hosted macOS runner for that exact main commit may the maintainer supply an
-additional `macos` record with status `unavailable`, all four risk fields above,
-a numeric `job` ID and `"localVerify":"passed"`. Link the reviewed macOS
-`make verify` log for the exact SHA. The workflow checks the job identity,
-empty steps, absent runner and GitHub capacity annotation. A test failure or
-ordinary cancellation does not qualify. Ubuntu always runs.
+Wait for the main push Verify run on the exact release SHA. Publication uses
+that run's Ubuntu and macOS monitor results. The Ubuntu job can reuse the prior
+PR's full verification when the recorded base and tested tree match the merge.
+The monitor accepts
+a macOS pass or records a skip if the job was still waiting for a runner after
+three minutes. Publication runs the pinned OpenAI Skill validator and the
+staging, upgrade and rollback checks on a fresh Ubuntu checkout.
+
+For release commits verified by the older Ubuntu/macOS matrix, a GitHub
+runner capacity failure still needs a reviewed `macos` record with status
+`unavailable`, the risk fields above, the numeric `job` ID and
+`"localVerify":"passed"`. Link the reviewed local macOS log for the exact SHA.
+The workflow checks the job identity, empty steps, absent runner and GitHub
+capacity annotation.
 
 The comment triggers the workflow. To retry on main use **Publish stable
 Release → Run workflow** with the merged PR number and comment ID. Review

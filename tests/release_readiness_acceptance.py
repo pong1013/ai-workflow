@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import publish_release as release
 import release_readiness as policy
+import watch_macos
 from changeset_release import DraftError
 
 SHA = "a" * 40
@@ -146,14 +147,71 @@ class Readiness(unittest.TestCase):
                 self.assertNotEqual(updated, digest)
 
     def test_publication_rejects_change_after_authorization(self):
-        env = {"VERIFIED_RELEASE_COMMIT": SHA, "VERIFIED_EVIDENCE_HASH": "approved",
-               "VERIFIED_MAC_MODE": "hosted"}
-        for candidate, digest, local in (("b" * 40, "approved", False),
-                                          (SHA, "changed", False), (SHA, "approved", True)):
+        env = {"VERIFIED_RELEASE_COMMIT": SHA, "VERIFIED_EVIDENCE_HASH": "approved"}
+        for candidate, digest in (("b" * 40, "approved"), (SHA, "changed")):
             with patch.dict(release.os.environ, env), patch.object(release, "api") as api, \
-                    patch.object(release, "authorize", return_value=(candidate, digest, local)):
+                    patch.object(release, "authorize", return_value=(candidate, digest)):
                 self.assertRaises(DraftError, release.publish, ROOT)
                 api.assert_not_called()
+
+    def test_main_verify_binds_results_to_canonical_push_and_reuses_partial_rerun(self):
+        repo = {"full_name": release.REPOSITORY}
+        run = dict(id=7, path=".github/workflows/verify.yml", event="push", head_branch="main",
+                   head_sha=SHA, repository=repo, head_repository=repo, status="completed", conclusion="success")
+        ubuntu = dict(name="verify (ubuntu-latest)", run_id=7, run_attempt=1, head_sha=SHA,
+                      conclusion="success", steps=[dict(name="Run make verify", conclusion="success")])
+        monitor = dict(name="Verify macOS result", run_id=7, run_attempt=2, head_sha=SHA, conclusion="success")
+        responses = {
+            f"/actions/workflows/verify.yml/runs?branch=main&event=push&head_sha={SHA}&per_page=2":
+                dict(total_count=1, workflow_runs=[run]),
+            "/actions/runs/7/jobs?filter=all&per_page=100":
+                dict(total_count=3, jobs=[monitor, ubuntu, dict(monitor, run_attempt=1, conclusion="failure")]),
+        }
+        with patch.object(release, "api", side_effect=lambda path, **kwargs: responses[path]):
+            release.require_main_verification(SHA, False)
+            with patch.dict(ubuntu, steps=[dict(name="Accept verified PR Ubuntu result", conclusion="success")]):
+                release.require_main_verification(SHA, False)
+            for item, change in ((run, dict(event="pull_request")), (run, dict(status="in_progress")),
+                                 (run, dict(head_sha="b" * 40)), (ubuntu, dict(steps=[])),
+                                 (ubuntu, dict(conclusion="failure")), (monitor, dict(conclusion="cancelled"))):
+                with self.subTest(change=change), patch.dict(item, change):
+                    self.assertRaises(DraftError, release.require_main_verification, SHA, False)
+
+    def test_macos_monitor_skips_only_after_three_minutes_unassigned(self):
+        job = dict(id=42, run_id=7, run_attempt=1, head_sha=SHA, name="verify (macos-latest)",
+                   status="queued", steps=[], runner_id=0, runner_name="")
+        run = dict(id=7, run_attempt=1, status="queued")
+        cancelled = dict(job, status="completed", conclusion="cancelled")
+        with patch.object(watch_macos, "main_push_run", side_effect=[
+                    run, run, dict(run, status="completed", conclusion="cancelled")]), \
+                patch.object(watch_macos, "attempt_jobs", side_effect=[[job], [job], [cancelled]]), \
+                patch.object(watch_macos, "queue_age", side_effect=[179, 180]), \
+                patch.object(watch_macos.time, "sleep"), \
+                patch.object(watch_macos, "api", side_effect=[job, None]) as api:
+            self.assertIn("macOS skipped", watch_macos.watch(SHA))
+            self.assertEqual([call.args[0] for call in api.call_args_list],
+                             ["/actions/jobs/42", "/actions/runs/7/cancel"])
+            self.assertEqual(api.call_args.kwargs, {"method": "POST"})
+
+    def test_macos_monitor_preserves_acquired_runner_and_rejects_external_cancellation(self):
+        job = dict(id=42, run_id=7, run_attempt=1, head_sha=SHA, name="verify (macos-latest)",
+                   status="queued", steps=[], runner_id=0, runner_name="")
+        run = dict(id=7, run_attempt=1, status="queued")
+        running = dict(job, status="in_progress", runner_id=1)
+        for conclusion in ("success", "failure", "cancelled"):
+            with self.subTest(conclusion=conclusion), \
+                    patch.object(watch_macos, "main_push_run", side_effect=[
+                        run, dict(run, status="completed", conclusion=conclusion)]), \
+                    patch.object(watch_macos, "attempt_jobs", side_effect=[
+                        [job], [dict(running, status="completed", conclusion=conclusion)]]), \
+                    patch.object(watch_macos, "queue_age", return_value=181), \
+                    patch.object(watch_macos.time, "sleep"), \
+                    patch.object(watch_macos, "api", return_value=running) as api:
+                if conclusion == "success":
+                    self.assertIn("macOS make verify passed", watch_macos.watch(SHA))
+                else:
+                    self.assertRaises(DraftError, watch_macos.watch, SHA)
+                api.assert_called_once_with("/actions/jobs/42")
 
     def test_policy_and_candidate_checkouts_are_separate(self):
         wf = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)

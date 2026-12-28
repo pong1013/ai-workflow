@@ -1,7 +1,6 @@
 """Acceptance of product-only Release PR automation and preparation."""
 import json
 import os
-import re
 import sys
 import subprocess
 import tempfile
@@ -16,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from changeset_release import DraftError
 import publish_release
+import reuse_pr_verify
 
 
 class VerificationAcceptance(unittest.TestCase):
@@ -30,22 +30,31 @@ class VerificationAcceptance(unittest.TestCase):
         concurrency = verify["concurrency"]
         self.assertIn("github.event.pull_request.number || github.run_id", concurrency["group"])
         self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
-        self.assertEqual(set(verify["jobs"]), {"verify"})
+        self.assertEqual(set(verify["jobs"]), {"verify", "watch-macos"})
         job = verify["jobs"]["verify"]
-        self.assertEqual(job["runs-on"], "${{ matrix.os }}")
-        platforms = ["ubuntu-latest", "macos-latest"]
-        matrix = job["strategy"]["matrix"]["os"]
-        branches = re.search(r"github.event_name == 'pull_request' && '([^']+)' [|][|] '([^']+)'", matrix)
-        self.assertIsNotNone(branches)
-        self.assertEqual(json.loads(branches[1]), ["ubuntu-latest"])
-        self.assertEqual(json.loads(branches[2]), platforms)
+        self.assertEqual(job["name"], "verify (ubuntu-latest)")
+        self.assertEqual(job["runs-on"], "ubuntu-latest")
+        monitor = verify["jobs"]["watch-macos"]
+        self.assertEqual(monitor["if"], "github.event_name == 'push' && github.repository == 'pong1013/ai-workflow'")
+        self.assertEqual(monitor["permissions"], {"actions": "write", "contents": "read"})
+        mac = workflow("verify-macos.yml")
+        self.assertEqual(mac["on"], {"push": {"branches": ["main"]}})
+        self.assertEqual(set(mac["jobs"]), {"verify"})
+        self.assertEqual(mac["jobs"]["verify"]["runs-on"], "macos-latest")
+        self.assertIn("make verify", [step.get("run") for step in mac["jobs"]["verify"]["steps"]])
         steps = job["steps"]
         scope = next(step for step in steps if step.get("id") == "scope")
         self.assertEqual(scope["if"], "github.event_name == 'pull_request'")
         self.assertIn("scripts/ci_scope.py", scope["run"])
         self.assertIn("mode=preview", scope["run"])
         self.assertEqual([step.get("if") for step in steps if step.get("run") == "make verify"],
-                         ["steps.scope.outputs.mode != 'preview'"])
+                         ["steps.scope.outputs.mode != 'preview' && steps.prior.outputs.reused != 'true'"])
+        reuse = next(step for step in steps if step.get("id") == "prior")
+        self.assertEqual(reuse["if"], "github.event_name == 'push' && github.repository == 'pong1013/ai-workflow'")
+        proof = next(step for step in steps if step.get("id") == "pr-tree")
+        self.assertIn("steps.scope.outputs.mode != 'preview'", proof["if"])
+        self.assertEqual(steps[-1]["if"], "steps.pr-tree.outcome == 'success'")
+        self.assertEqual(steps[-1]["name"], "Publish verified PR tree")
         self.assertEqual([step.get("if") for step in steps if "npm run release:prepare" in step.get("run", "")],
                          ["steps.scope.outputs.mode == 'preview'"])
         lifecycle = next(step for step in steps if "workflow_lifecycle_e2e.py" in step.get("run", ""))
@@ -56,9 +65,65 @@ class VerificationAcceptance(unittest.TestCase):
         self.assertIn("changeset-release/main' && '0'", steps[0]["with"]["fetch-depth"])
         self.assertNotIn("env", lifecycle)
         release = workflow("release.yml")["jobs"]["verify"]
-        self.assertIn('needs.authorize.outputs.mac_mode == \'local\'', release["strategy"]["matrix"]["os"])
-        self.assertIn('["ubuntu-latest","macos-latest"]', release["strategy"]["matrix"]["os"])
-        self.assertTrue(any(step.get("run") == "make verify" for step in release["steps"]))
+        self.assertEqual(release["runs-on"], "ubuntu-latest")
+        self.assertFalse(any(step.get("run") == "make verify" for step in release["steps"]))
+
+    def test_reuses_only_full_pr_verification_for_the_merged_base_and_tree(self):
+        commit, base, head, tree = (digit * 40 for digit in "abcd")
+        repo = {"full_name": publish_release.REPOSITORY}
+        pr = dict(number=42, merge_commit_sha=commit, state="closed", merged_at="timestamp",
+                  base=dict(ref="main", sha=base, repo=repo), head=dict(ref="feature", sha=head, repo=repo))
+        run = dict(id=7, run_number=8, run_attempt=2, path=".github/workflows/verify.yml", event="pull_request",
+                   head_sha=head, head_branch="feature", repository=repo, head_repository=repo,
+                   status="completed", conclusion="success")
+        steps = [dict(name=name, conclusion="success")
+                 for name in ("Run make verify", "Publish verified PR tree")]
+        job = dict(run_id=7, run_attempt=2, head_sha=head, name="verify (ubuntu-latest)",
+                   conclusion="success", steps=steps)
+        name = f"ubuntu-verify-pr-42-base-{base}-tree-{tree}-attempt-2"
+        artifact = dict(name=name, expired=False)
+
+        def response(path):
+            if path == f"/commits/{commit}/pulls?per_page=100":
+                return [pr]
+            if path == f"/actions/workflows/verify.yml/runs?event=pull_request&head_sha={head}&per_page=100":
+                return dict(workflow_runs=[run])
+            if path == "/actions/runs/7/attempts/2/jobs?per_page=100":
+                return dict(total_count=1, jobs=[job])
+            if path == f"/actions/runs/7/artifacts?name={name}":
+                return dict(total_count=1, artifacts=[artifact])
+            if path.startswith("/actions/runs/7/artifacts?name="):
+                return dict(total_count=0, artifacts=[])
+            self.fail(f"Unexpected API request: {path}")
+
+        with patch.object(reuse_pr_verify, "api", side_effect=response), \
+                patch.object(publish_release, "api", side_effect=response):
+            self.assertEqual(reuse_pr_verify.verified_pr_run(commit, base, tree), 7)
+            self.assertIsNone(reuse_pr_verify.verified_pr_run(commit, base, "e" * 40))
+            for item, change in ((pr["base"], dict(sha="e" * 40)), (pr, dict(merged_at=None)),
+                                 (run, dict(conclusion="failure")), (run, dict(head_branch="other")),
+                                 (steps[0], dict(conclusion="skipped")), (steps[1], dict(conclusion="failure")),
+                                 (artifact, dict(expired=True)), (artifact, dict(name=name.replace("attempt-2", "attempt-1")))):
+                with self.subTest(change=change), patch.dict(item, change):
+                    self.assertIsNone(reuse_pr_verify.verified_pr_run(commit, base, tree))
+
+    def test_main_only_skips_for_a_matching_single_merge_with_available_evidence(self):
+        commit, base, tree = (digit * 40 for digit in "abc")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp, "output")
+            summary = Path(tmp, "summary")
+            env = dict(GITHUB_SHA=commit, PUSH_BEFORE=base, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+            with patch.dict(os.environ, env), \
+                    patch.object(reuse_pr_verify, "git", return_value=f"{commit}\n{base}\n{tree}\n".encode()), \
+                    patch.object(reuse_pr_verify, "verified_pr_run", side_effect=[DraftError("unavailable"), 7]) as lookup:
+                with patch.dict(os.environ, PUSH_BEFORE="e" * 40):
+                    reuse_pr_verify.main()
+                    lookup.assert_not_called()
+                reuse_pr_verify.main()
+                self.assertFalse(output.exists())
+                reuse_pr_verify.main()
+                self.assertEqual(output.read_text(), "reused=true\n")
+                self.assertIn("actions/runs/7", summary.read_text())
 
     def test_only_changeset_notes_use_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -348,11 +413,11 @@ class PublicationAcceptance(unittest.TestCase):
                 return None
             self.fail(f"Unexpected API request: {path}")
 
-        with patch.object(publish_release, "authorize", return_value=(self.candidate, self.evidence_hash, False)), \
+        with patch.object(publish_release, "authorize", return_value=(self.candidate, self.evidence_hash)), \
                 patch.object(publish_release, "release_metadata", return_value=(self.tag, self.notes)), \
                 patch.object(publish_release, "api", side_effect=api), \
                 patch.dict(os.environ, {"VERIFIED_RELEASE_COMMIT": self.candidate,
-                                        "VERIFIED_MAC_MODE": "hosted", "VERIFIED_EVIDENCE_HASH": self.evidence_hash}):
+                                        "VERIFIED_EVIDENCE_HASH": self.evidence_hash}):
             return publish_release.publish(ROOT)
 
     def test_retry_requires_stable_discovery_to_match_candidate(self):

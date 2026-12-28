@@ -80,9 +80,9 @@ successful, complete queries. Null means proven absent, never an API error.
 3. `evidence`, `publication` and `release` start null. For `verify-release`,
    use the trusted product publication policy to run
    `python3 -B scripts/publish_release.py /path/to/clean-candidate report`
-   on that exact release merge. Execute fresh formal verification including
-   `make verify` and gather every impacted area's reviewed artifact and the
-   official validator evidence. Never substitute the feature pass. Require the
+   on that exact release merge. Check the main push Verify result for that
+   SHA and gather every impacted area's fresh reviewed artifact and the
+   official validator evidence. Require the
    maintainer's actual reviewed evidence and any separately required explicit
    risk acceptance. Missing evidence or new risks pause the affected operation.
    Construct the exact structured comment specified in the product guide. Set
